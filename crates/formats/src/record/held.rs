@@ -6,7 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::{
     ACCEPT_MATCHES_NOTHING, BENEATH_THE_TOP, DeclarationFinding, EXCEPTION_MATCHES_NOTHING,
     Finding, MATCHES_NOTHING, Mode, NOT_A_UNIT, NOT_EXHAUSTIVE, OUTSIDE, OVER_LIMIT, Place, Record,
-    RecordError, Related, RuleRecord, SAME_NAME, Shown, Split, State, UNITS_NEST, Verdict,
+    RecordError, Related, RuleRecord, SAME_NAME, Shown, Split, State, UNIMPORTABLE, UNITS_NEST,
+    Verdict,
 };
 
 /// Returns the refusal of statement `statement` at `name`.
@@ -277,6 +278,7 @@ fn holds_its_place(
     }
     let known = [
         MATCHES_NOTHING,
+        UNIMPORTABLE,
         NOT_EXHAUSTIVE,
         SAME_NAME,
         UNITS_NEST,

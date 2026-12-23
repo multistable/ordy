@@ -93,12 +93,12 @@ fn a_path_that_is_no_text_does_not_stand_as_text() {
     assert_eq!(read.standing, ["notes.txt"]);
 }
 
-/// A project's inferred root is its folder `src` where that is a link that is read through and a file stands under it, and its own folder where the link is left out (1.18, 1.56, 1.78).
+/// A project's folder `src` is inferred as a root after its own folder where that is a link that is read through and a file stands under it, and its own folder alone where the link is left out (1.18, 1.56, 1.78).
 ///
 /// Scenario: a tree lists `lib/core.py` and the link `src`, first to `lib`, which is read through, so that `src/core.py` stands, and then to `/opt/src`, outside the tree. Each time the roots are found for the top, whose file states nothing.
 ///
 /// Expected behavior:
-/// - with the link read through, the one root is `src`, inferred;
+/// - with the link read through, the roots are the top's own folder and then `src`, inferred;
 /// - with the link left out, the one root is the top's own folder, inferred.
 #[test]
 fn a_project_s_inferred_src_at_a_link_is_its_root_only_where_the_link_is_read_through() {
@@ -117,6 +117,6 @@ fn a_project_s_inferred_src_at_a_link_is_its_root_only_where_the_link_is_read_th
     let through = rooted("lib");
     let left_out = rooted("/opt/src");
 
-    assert_eq!(through, [inferred("src")]);
+    assert_eq!(through, [inferred(TOP), inferred("src")]);
     assert_eq!(left_out, [inferred(TOP)]);
 }

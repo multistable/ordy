@@ -56,6 +56,7 @@ pub use changed::{
     names_moved,
 };
 pub use codebase::{Codebase, LazyMode, TOP, Twice, Written, read_alike};
+pub use names::nameable;
 pub use pytest::{BASEDIR, CONFTEST};
 pub use read::{
     Entering, IMPORT_STATEMENT, LINKER, LINKER_READS, MECHANISMS, Missed, PARENT_PACKAGE, Relinked,

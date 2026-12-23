@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The list by project, as it is written and as a reader reads it and refuses it: what holds within the list, and what holds between it and the other lists of the roots (9.7 to 9.9, 2.9 and 2.10 of `docs/spec/profile.md`); `entry.rs` and `flat.rs` beside it hold more of each.
+//! The list by project, as it is written and as a reader reads it and refuses it: what holds within the list, and what holds between it and the other lists of the roots (9.7 to 9.9, 2.9 and 2.10 of `docs/spec/profile.md`); `entry.rs` and `flat.rs` beside it hold more of each, and `projects/rooted.rs` a project rooted at its folder and then its `src`.
 
 use serde_json::{Value, json};
 
@@ -7,17 +7,19 @@ use super::example::{DETAIL, example, expected_at, meets, planted, whole};
 use super::flat::{ADDS, FIRST, HELD_DROPPED, HELD_PASSED, HELD_USED};
 use crate::Profile;
 
+mod rooted;
+
 /// The list by project, by its path in a profile.
 const FIELD: &str = "roots.by_project";
 
 /// What the reader says that it expected where the projects do not stand in their order, each once.
 pub(super) const ORDER: &str = "projects each once, the top first and then in the order of their folders' paths, only the first without a `file`";
 /// What it says where a project's roots do not hold together.
-pub(super) const GIVES: &str = "projects that each have one root or more of their own, each once, none `given`, each `stated` by the project's own `file`, and an `inferred` one alone; and no root for a `why` of `link`";
+pub(super) const GIVES: &str = "projects that each have one root or more of their own, each once, none `given`, each `stated` by the project's own `file`, and `inferred` ones alone, the project's folder and then its `src` where two; and no root for a `why` of `link`";
 /// What it says where a project's roots dropped are not its own.
 pub(super) const DROPS: &str = "projects whose roots dropped are each stated by the project's own `file`, each once for a path judged, none of a folder that is a `stated` root of the project's own";
 /// What it says where a project passed over does not hold together.
-pub(super) const PASSED: &str = "projects that carry `why` only with a `file` and no root dropped: with their one `inferred` root for `form` or `invalid`, and with a `listed_at` that is another path than the `file` for `link`";
+pub(super) const PASSED: &str = "projects that carry `why` only with a `file` and no root dropped: with their `inferred` roots for `form` or `invalid`, and with a `listed_at` that is another path than the `file` for `link`";
 /// What it says where a project, or one of its two lists, is not written as the page writes it.
 pub(super) const LIST: &str = "`count`, how many items it names, the lesser of `total` and 100; `total`, how many there are; `truncated`, whether `total` is more than `count`; and the items";
 /// What it says, at `roots`, where something stands beside a root given.
@@ -137,12 +139,12 @@ fn a_reader_reads_the_top_that_holds_no_file_as_the_first_project() {
     );
 }
 
-/// A reader refuses a project whose roots do not hold together: none, one twice, one given, one stated by another file, or an inferred one beside another.
+/// A reader refuses a project whose roots do not hold together: none, one twice, one given, one stated by another file, an inferred one beside a stated one, and inferred ones other than the project's folder and then its `src`.
 ///
-/// Scenario: the example's profile is read with the roots of its top's project, which is rooted at `src`, stated by `pyproject.toml`, changed one way at a time: no root; `src` twice; `src` as `given`; `src` as stated by `tools/pyproject.toml`; and `src`, stated, beside `lib`, inferred.
+/// Scenario: the example's profile is read with the roots of its top's project, which is rooted at `src`, stated by `pyproject.toml`, changed one way at a time: no root; `src` twice; `src` as `given`; `src` as stated by `tools/pyproject.toml`; `src`, stated, beside `lib`, inferred; `src` alone, inferred, which is not the top; the top and `lib`, each inferred; and `src` and then the top, each inferred.
 ///
 /// Expected behavior:
-/// - each of the five is refused at `roots.by_project`, for a project's own roots.
+/// - each of the eight is refused at `roots.by_project`, for a project's own roots.
 #[test]
 fn a_reader_refuses_a_project_whose_roots_do_not_hold_together() {
     let own = || stated("src", "pyproject.toml");
@@ -152,12 +154,15 @@ fn a_reader_refuses_a_project_whose_roots_do_not_hold_together() {
         json!([{ "folder": "src", "source": "given" }]),
         json!([stated("src", "tools/pyproject.toml")]),
         json!([own(), inferred("lib")]),
+        json!([inferred("src")]),
+        json!([inferred("."), inferred("lib")]),
+        json!([inferred("src"), inferred(".")]),
     ];
 
     let refused = lists
         .map(|roots| said(move |profile| projects(profile)[0]["used"] = whole("roots", &roots)));
 
-    assert_eq!(refused, [Some(GIVES); 5]);
+    assert_eq!(refused, [Some(GIVES); 8]);
 }
 
 /// A reader refuses a project whose roots dropped are not its own: one stated by another file, or one of a folder that is a stated root of the project's own; and it reads a project that drops its own inferred root.

@@ -7,12 +7,15 @@ use super::{NO_CACHE, at, blank, profile_of};
 use crate::build::{Threads, read};
 use crate::profile::{Project, Root, Source};
 
-/// Returns the one root `folder`, inferred.
-fn inferred(folder: &str) -> Vec<Root> {
-    vec![Root {
-        folder: folder.to_owned(),
-        source: Source::Inferred,
-    }]
+/// Returns the roots `folders`, each inferred.
+fn inferred(folders: &[&str]) -> Vec<Root> {
+    folders
+        .iter()
+        .map(|folder| Root {
+            folder: (*folder).to_owned(),
+            source: Source::Inferred,
+        })
+        .collect()
 }
 
 /// A `pyproject.toml` is taken by its name at the path at which it stands, whatever the file whose bytes it holds is named.
@@ -94,7 +97,7 @@ fn a_pyproject_toml_through_a_link_is_listed_nowhere_where_a_path_of_it_is_no_te
     assert_eq!(profile.roots().passed(), []);
     let entry = |file: Option<&str>, folder: &str| Project {
         file: file.map(str::to_owned),
-        used: inferred(folder),
+        used: inferred(&[folder]),
         dropped: Vec::new(),
         why: None,
     };
@@ -104,12 +107,12 @@ fn a_pyproject_toml_through_a_link_is_listed_nowhere_where_a_path_of_it_is_no_te
     );
 }
 
-/// A project's inferred root is its folder `src` where that is a link that is read through and a file stands under it, and the project's own folder where the link is left out.
+/// A project's inferred roots are its own folder, then its folder `src` where that is a link that is read through and a file stands under it; its own folder alone where the link is left out.
 ///
 /// Scenario: a tree holds `lib/core.py` and the link `src`: once to the folder `lib`, and once to `/opt/src`, outside the tree. Each is read and profiled under the roots inferred.
 ///
 /// Expected behavior:
-/// - where the link is read through, the one root is `src`, inferred, and the codebase's files are `lib/core.py` and `src/core.py`;
+/// - where the link is read through, the roots are the top and `src`, inferred, and the codebase's files are `lib/core.py` and `src/core.py`;
 /// - where it is left out, the one root is the top, inferred, and the one file is `lib/core.py`.
 #[test]
 fn a_project_s_inferred_src_at_a_link_is_a_root_only_where_the_link_is_read_through() {
@@ -137,9 +140,9 @@ fn a_project_s_inferred_src_at_a_link_is_a_root_only_where_the_link_is_read_thro
     assert_eq!(
         through,
         (
-            inferred("src"),
+            inferred(&[".", "src"]),
             vec!["lib/core.py".to_owned(), "src/core.py".to_owned()]
         )
     );
-    assert_eq!(left, (inferred("."), vec!["lib/core.py".to_owned()]));
+    assert_eq!(left, (inferred(&["."]), vec!["lib/core.py".to_owned()]));
 }

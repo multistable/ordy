@@ -422,14 +422,14 @@ fn what_a_killed_run_left_is_given_its_mode_back_and_removed() {
     assert!(nothing.is_ok(), "{nothing:?}");
 }
 
-/// Each question is refused for the current folder where the program runs in no repository, in a repository with no working tree, and at a revision that the folder's history refuses.
+/// Each question is refused for the current folder where the program runs in no repository, in a repository with no working tree, in one whose configuration is two files or no TOML, and at a revision that the folder's history refuses.
 ///
-/// Scenario: the tree of the test above is prepared with `git`. The first example of each leaf that meets a reason where the current folder is such as it names is run, by `bash`: as written, from `/tmp`, for `no_repository`, and from `shop.git`, for `bare_repository`; and with `--at` after it, at `nope` from the prepared repository, for `no_such_revision`, at `HEAD~1` from `cut`, for `shallow_history`, and at `HEAD` from `thin`, for `missing_objects`, and from `hand`, for `invalid_path`; a reason whose folder no prepared tree gives is set apart.
+/// Scenario: the tree of the test above is prepared with `git`. The first example of each leaf that meets a reason where the current folder is such as it names is run, by `bash`: as written, from `/tmp`, for `no_repository`, from `shop.git`, for `bare_repository`, from `twofold`, which holds an `ordy.toml` and a `[tool.ordy]` table, for `two_configurations`, and from `garbled`, whose `ordy.toml` is no TOML, for `invalid_configuration`; and with `--at` after it, at `nope` from the prepared repository, for `no_such_revision`, at `HEAD~1` from `cut`, for `shallow_history`, and at `HEAD` from `thin`, for `missing_objects`, and from `hand`, for `invalid_path`; a reason whose folder no prepared tree gives is set apart.
 ///
 /// Expected behavior:
 /// - the repositories are made, and `/tmp` is in no repository on this machine;
 /// - the leaves that meet such reasons are `why`, `reach`, `dependents` and `query`;
-/// - each example run from `/tmp` is refused `no_repository`, each run from `shop.git` `bare_repository`, and each run at a revision with the reason of its folder's history, each with its reason's exit;
+/// - each example run from `/tmp` is refused `no_repository`, each run from `shop.git` `bare_repository`, each run from `twofold` `two_configurations`, each run from `garbled` `invalid_configuration`, and each run at a revision with the reason of its folder's history, each with its reason's exit;
 /// - the reasons set apart, for each of the four, are `inside_repository`, `unreadable_folder`, `not_a_tree` and `unbuilt_graph`, which `cli`'s stand-in proves.
 #[test]
 fn each_question_is_refused_for_the_folder_where_the_program_runs() {
@@ -447,6 +447,8 @@ fn each_question_is_refused_for_the_folder_where_the_program_runs() {
     let places = [
         (Reason::NoRepository, PathBuf::from("/tmp"), ""),
         (Reason::BareRepository, room.join("shop.git"), ""),
+        (Reason::TwoConfigurations, room.join("twofold"), ""),
+        (Reason::InvalidConfiguration, room.join("garbled"), ""),
         (Reason::NoSuchRevision, room.clone(), " --at nope"),
         (Reason::ShallowHistory, room.join("cut"), " --at HEAD~1"),
         (Reason::MissingObjects, room.join("thin"), " --at HEAD"),

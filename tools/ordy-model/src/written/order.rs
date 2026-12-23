@@ -24,9 +24,10 @@ pub(super) type Assumed = BTreeSet<(usize, usize)>;
 
 /// The orders of the roots that are allowed for one file (2.36): the one
 /// order given; or each order in which every project gives its roots
-/// together, in its own order, a root that two projects give standing
-/// once, where the order first has it, with one project first or with
-/// the projects in any order.
+/// together, in its own order, or in either order where they are inferred
+/// (1.18), a root that two projects give standing once, where the order
+/// first has it, with one project first or with the projects in any
+/// order.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Allowed {
     /// The roots, each once, in the codebase's order.
@@ -43,7 +44,7 @@ pub(super) struct Allowed {
 fn given_by(rooted: &Rooted) -> Vec<&String> {
     match rooted {
         Rooted::Stated { root, more, .. } => std::iter::once(root).chain(more).collect(),
-        Rooted::Inferred { root, .. } | Rooted::PassedOver { root, .. } => vec![root],
+        Rooted::Inferred { roots, .. } | Rooted::PassedOver { roots, .. } => roots.iter().collect(),
     }
 }
 
@@ -117,8 +118,12 @@ impl Allowed {
                 let own = projects.iter().enumerate().filter(holds);
                 let own = own.max_by_key(|(_, (folder, _))| depth(folder));
                 for (project, (_, rooted)) in projects.iter().enumerate() {
+                    // A project's inferred roots stand in either order, so
+                    // each is given at one place (1.18).
+                    let inferred =
+                        matches!(rooted, Rooted::Inferred { .. } | Rooted::PassedOver { .. });
                     for (at, root) in given_by(rooted).into_iter().enumerate() {
-                        give(root, project, at);
+                        give(root, project, if inferred { 0 } else { at });
                     }
                 }
                 (projects.len(), own.map(|(at, _)| at))
@@ -190,7 +195,8 @@ impl Allowed {
     /// `brings` brought by its project and every other root by the one
     /// project that gives it. A project brings the roots that no earlier
     /// project gives, together and in its own order: so two roots that
-    /// one project brings stand in that project's order, and two that
+    /// one project brings stand in that project's order, in either order
+    /// where they share a place, its inferred roots, and two that
     /// two projects bring stand as those projects do. The projects can
     /// stand so where no cycle is asked of them: the first project before
     /// every other, the one that brings a root before each other that
@@ -220,7 +226,7 @@ impl Allowed {
                 continue;
             }
             match (place(*earlier, one), place(*later, one)) {
-                (Some(earlier), Some(later)) if earlier < later => {}
+                (Some(earlier), Some(later)) if earlier <= later => {}
                 _ => return false,
             }
         }

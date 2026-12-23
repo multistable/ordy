@@ -11,7 +11,13 @@ fn each_at_its_folder(projects: &[&str]) -> Found {
     let rooted = |folder: &&str| {
         let root = (*folder).to_owned();
         let dropped = Vec::new();
-        ((*folder).to_owned(), Rooted::Inferred { root, dropped })
+        (
+            (*folder).to_owned(),
+            Rooted::Inferred {
+                roots: vec![root],
+                dropped,
+            },
+        )
     };
     Found::Projects(projects.iter().map(rooted).collect())
 }

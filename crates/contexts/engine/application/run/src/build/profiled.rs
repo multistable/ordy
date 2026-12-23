@@ -72,14 +72,17 @@ fn dropped_by(stated: &[StatedRoot], file: &str) -> Vec<Dropped> {
         .collect()
 }
 
-/// Returns the project at `folder`, rooted as `rooted` says, with its own roots: the roots that its file states and that are not dropped, each stated by that file, or the one inferred; the roots that it drops; and why it is passed over. `stated` is the project as read, none for the top that holds no file. None where a project that states roots or is passed over was read with no file, which no reading gives.
+/// Returns the project at `folder`, rooted as `rooted` says, with its own roots: the roots that its file states and that are not dropped, each stated by that file, or those inferred; the roots that it drops; and why it is passed over. `stated` is the project as read, none for the top that holds no file. None where a project that states roots or is passed over was read with no file, which no reading gives.
 fn project(rooted: &Rooted, stated: Option<&Stated>) -> Option<Project> {
     let file = stated.map(|stated| stated.file.clone());
-    let inferred = |root: &String| {
-        vec![Root {
-            folder: root.clone(),
-            source: Source::Inferred,
-        }]
+    let inferred = |roots: &[String]| -> Vec<Root> {
+        roots
+            .iter()
+            .map(|folder| Root {
+                folder: folder.clone(),
+                source: Source::Inferred,
+            })
+            .collect()
     };
     let drops = |stated_roots: &[StatedRoot]| match (&file, stated_roots) {
         (_, []) => Some(Vec::new()),
@@ -104,14 +107,14 @@ fn project(rooted: &Rooted, stated: Option<&Stated>) -> Option<Project> {
                 file,
             }
         }
-        Rooted::Inferred { root, dropped } => Project {
-            used: inferred(root),
+        Rooted::Inferred { roots, dropped } => Project {
+            used: inferred(roots),
             dropped: drops(dropped)?,
             why: None,
             file,
         },
-        Rooted::PassedOver { root, why: passed } => Project {
-            used: inferred(root),
+        Rooted::PassedOver { roots, why: passed } => Project {
+            used: inferred(roots),
             dropped: Vec::new(),
             why: Some(why(passed, &stated?.reading)),
             file,

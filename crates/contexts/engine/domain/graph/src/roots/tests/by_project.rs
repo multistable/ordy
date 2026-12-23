@@ -23,18 +23,18 @@ fn stating(root: &str, more: &[&str], dropped: &[&str]) -> Rooted {
     }
 }
 
-/// Returns a project rooted at `root`, inferred, with `dropped` dropped.
-fn inferring(root: &str, dropped: &[&str]) -> Rooted {
+/// Returns a project rooted at `roots`, inferred, with `dropped` dropped.
+fn inferring(roots: &[&str], dropped: &[&str]) -> Rooted {
     Rooted::Inferred {
-        root: root.to_owned(),
+        roots: owned(roots),
         dropped: itself(dropped),
     }
 }
 
-/// Returns a project passed over for `why`, rooted at `root`, inferred.
-fn passing(root: &str, why: Why) -> Rooted {
+/// Returns a project passed over for `why`, rooted at `roots`, inferred.
+fn passing(roots: &[&str], why: Why) -> Rooted {
     Rooted::PassedOver {
-        root: root.to_owned(),
+        roots: owned(roots),
         why,
     }
 }
@@ -71,7 +71,7 @@ fn where_roots_are_given_they_are_kept_in_the_order_given_each_once_and_no_proje
     assert_eq!((found.dropped(), found.passed()), (Vec::new(), Vec::new()));
 }
 
-/// Where no root is given, each project is kept, the top first and then in the order of their paths, with how it is rooted: at the roots that it states, in the order stated, at the one inferred, or passed over.
+/// Where no root is given, each project is kept, the top first and then in the order of their paths, with how it is rooted: at the roots that it states, in the order stated, at those inferred, or passed over.
 ///
 /// Scenario: a codebase holds `-old/a.py`, `app.py`, `lib/app/m.py`, `lib/kit/k.py`, `lib/src/kit/tool.py`, `svc/x.py` and `tool/src/t.py`. Its projects are given in an order that is neither that of their paths nor its reverse: `svc`, whose file is invalid; `-old`, which states nothing; `tool`, whose file is of a form not read; and `lib`, which states `lib/src`, `lib/gone`, `lib/src` again, `lib/kit` and `lib/app`. The top is given as no project.
 ///
@@ -80,7 +80,7 @@ fn where_roots_are_given_they_are_kept_in_the_order_given_each_once_and_no_proje
 /// - the top and `-old` are each rooted at their own folder, inferred, and drop nothing;
 /// - `lib` is rooted at `lib/src`, `lib/kit` and then `lib/app`, in the order stated and `lib/src` once, and drops `lib/gone`;
 /// - `svc` is passed over for an invalid file, rooted at its own folder;
-/// - `tool` is passed over for a form not read, rooted at `tool/src`.
+/// - `tool` is passed over for a form not read, rooted at its own folder and then `tool/src`, inferred.
 #[test]
 fn each_project_is_kept_in_the_order_of_its_path_with_how_it_is_rooted() {
     let files = [
@@ -104,14 +104,14 @@ fn each_project_is_kept_in_the_order_of_its_path_with_how_it_is_rooted() {
     let found = roots(&files, &[], &projects);
 
     let expected = vec![
-        at(".", inferring(".", &[])),
-        at("-old", inferring("-old", &[])),
+        at(".", inferring(&["."], &[])),
+        at("-old", inferring(&["-old"], &[])),
         at(
             "lib",
             stating("lib/src", &["lib/kit", "lib/app"], &["lib/gone"]),
         ),
-        at("svc", passing("svc", Why::Invalid)),
-        at("tool", passing("tool/src", Why::NotRead)),
+        at("svc", passing(&["svc"], Why::Invalid)),
+        at("tool", passing(&["tool", "tool/src"], Why::NotRead)),
     ];
     assert_eq!(found, Ok(Found::Projects(expected)));
 }
@@ -121,7 +121,7 @@ fn each_project_is_kept_in_the_order_of_its_path_with_how_it_is_rooted() {
 /// Scenario: a codebase holds `svc/api.py` and `kit/src/tool.py`. The project `svc` states `old`, `svc`, `old` again, `ext` judged by `ext/one`, `ext` judged by `ext/two`, and `ext` judged by `ext/one` again; the project `kit` states `spare` three times.
 ///
 /// Expected behavior:
-/// - `kit` is rooted at `kit/src`, inferred, and drops `spare` once;
+/// - `kit` is rooted at its own folder and then `kit/src`, inferred, and drops `spare` once;
 /// - `svc` is rooted at `svc`, stated, and drops `old` once, then `ext` for `ext/one` and `ext` for `ext/two`, each once;
 /// - the stated roots dropped, read from it, are those four, `kit`'s and then `svc`'s, each with its project and its path judged.
 #[test]
@@ -151,8 +151,8 @@ fn a_root_stated_more_than_once_with_one_path_judged_is_dropped_once_for_it() {
         dropped: vec![own("old"), by("ext", "ext/one"), by("ext", "ext/two")],
     };
     let expected = vec![
-        at(".", inferring(".", &[])),
-        at("kit", inferring("kit/src", &["spare"])),
+        at(".", inferring(&["."], &[])),
+        at("kit", inferring(&["kit", "kit/src"], &["spare"])),
         at("svc", once),
     ];
     assert_eq!(found, Found::Projects(expected));
@@ -192,7 +192,7 @@ fn a_project_is_rooted_at_a_root_that_an_earlier_project_gives_and_the_codebase_
     let expected = vec![
         at(".", stating("shared", &[], &[])),
         at("a", stating("shared", &["a"], &[])),
-        at("shared", inferring("shared", &[])),
+        at("shared", inferring(&["shared"], &[])),
     ];
     assert_eq!(found, Found::Projects(expected));
     let read = [
@@ -213,10 +213,10 @@ fn a_project_is_rooted_at_a_root_that_an_earlier_project_gives_and_the_codebase_
 #[test]
 fn the_roots_dropped_and_the_projects_passed_over_are_read_in_the_order_of_the_projects() {
     let found = Found::Projects(vec![
-        at(".", inferring(".", &["gone", "none"])),
-        at("a", passing("a", Why::Invalid)),
+        at(".", inferring(&["."], &["gone", "none"])),
+        at("a", passing(&["a"], Why::Invalid)),
         at("b", stating("b/src", &[], &["lost"])),
-        at("c", passing("c/src", Why::NotRead)),
+        at("c", passing(&["c/src"], Why::NotRead)),
     ]);
 
     let (dropped, passed, roots) = (found.dropped(), found.passed(), found.roots());
@@ -253,8 +253,8 @@ fn a_folder_written_twice_is_read_as_one_root_at_its_first_place() {
     let given = Found::Given(owned(&["a", "b", "a", "c"]));
     let projects = Found::Projects(vec![
         at(".", stating("x", &["y", "x"], &[])),
-        at("p", inferring("y", &[])),
-        at("q", inferring("z", &[])),
+        at("p", inferring(&["y"], &[])),
+        at("q", inferring(&["z"], &[])),
     ]);
 
     let (first, second) = (given.roots(), projects.roots());

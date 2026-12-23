@@ -13,8 +13,8 @@ use std::sync::Arc;
 use formats::{OUTPUT_SCHEMA, Outcome};
 use ordy_cli::{Form, Stream, Tree, answer, tree};
 use run::{
-    Cycle, Dropped, Files, Imports, InMemory, LeftOut, Passed, Profile, Project, Root, Roots,
-    Source, Unanswered, Unread, UnresolvedCall, Why,
+    Because, Cycle, Dropped, Files, Imports, InMemory, LeftOut, Passed, Profile, Project, Root,
+    Roots, Source, Unanswered, Unread, UnresolvedCall, Why,
 };
 use serde_json::Value;
 
@@ -124,7 +124,7 @@ fn opened() -> UnresolvedCall {
     }
 }
 
-/// Returns the program's tree over a stand-in that holds the current folder, read as its files stand, with the profile that [`here`] gives, and `/work/shop`, with nothing in it. The leaf's examples name the current folder alone, and its refusing lines none of the two, so that each runs as written over the real engine on the tree that the host's tests prepare; `/work/shop` is named by the next action after `inside_repository` alone, which the census runs over this stand-in, and the real engine refuses it on that tree, which holds no such folder. It answers each folder that a refusal of `profile` names: `/tmp` is in no repository, `shop/billing` lies inside the repository whose top is `/work/shop`, `shop.git` has no working tree, `locked` cannot be read, and `odd` gives no graph; and the refusals of a revision, as [`at_revisions`] says. It answers the questions that [`crate::questions::planted`] and [`crate::query::planted`] hold, the checks that [`crate::check::planted`] holds, the changes that [`crate::impact::planted`] holds, the migrations that [`crate::migrate::planted`] holds, the drafts that [`crate::init::planted`] holds and the freezings that [`crate::freeze::planted`] holds.
+/// Returns the program's tree over a stand-in that holds the current folder, read as its files stand, with the profile that [`here`] gives, and `/work/shop`, with nothing in it. The leaf's examples name the current folder alone, and its refusing lines none of the two, so that each runs as written over the real engine on the tree that the host's tests prepare; `/work/shop` is named by the next action after `inside_repository` alone, which the census runs over this stand-in, and the real engine refuses it on that tree, which holds no such folder. It answers each folder that a refusal of `profile` names: `/tmp` is in no repository, `shop/billing` lies inside the repository whose top is `/work/shop`, `shop.git` has no working tree, `locked` cannot be read, `twofold` holds an `ordy.toml` and a `[tool.ordy]` table, `garbled`'s `ordy.toml` is no TOML, and `odd` gives no graph; and the refusals of a revision, as [`at_revisions`] says. It answers the questions that [`crate::questions::planted`] and [`crate::query::planted`] hold, the checks that [`crate::check::planted`] holds, the changes that [`crate::impact::planted`] holds, the migrations that [`crate::migrate::planted`] holds, the drafts that [`crate::init::planted`] holds and the freezings that [`crate::freeze::planted`] holds.
 pub(crate) fn program() -> Tree {
     let folder = |folder: &str| folder.to_owned();
     let engine = InMemory::new()
@@ -166,6 +166,21 @@ pub(crate) fn program() -> Tree {
                 folder: folder("/work/torn"),
                 path: folder("pkg/core.py"),
                 twice: true,
+            },
+        )
+        .with_unanswered(
+            "twofold",
+            Unanswered::TwoConfigurations {
+                folder: folder("twofold"),
+            },
+        )
+        .with_unanswered(
+            "garbled",
+            Unanswered::InvalidConfiguration {
+                folder: folder("garbled"),
+                file: folder("ordy.toml"),
+                line: Some(1),
+                why: Because::words("invalid table header"),
             },
         )
         .with_unanswered(

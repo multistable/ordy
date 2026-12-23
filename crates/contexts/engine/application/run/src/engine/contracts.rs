@@ -12,6 +12,7 @@ use ports::{
 
 use super::asked::Asked;
 use super::building::{Building, through};
+use super::declaring::unconfigured;
 use crate::build::{self, Linked, Reads, Said};
 use crate::compatible::{Checked, Unchecked};
 use crate::migrated::{Migrated, Unmigrated};
@@ -95,9 +96,12 @@ where
         let packages = Packages::of(&options);
         let entries = self.entries_of(folder, tree)?;
         let through = through(folder, &entries)?;
+        let roots = self
+            .roots_of((tree, &through), folder, asked.roots())
+            .map_err(|unjudged| unconfigured(folder, unjudged))?;
         let listed = (entries.as_slice(), &through);
         let (snapshot, _, linked) =
-            self.built_checked(folder, (tree, listed), asked.roots(), &packages)?;
+            self.built_checked(folder, (tree, listed), &roots, &packages)?;
         // The roots, in their order, stand for Python's path, on which grimp finds the root packages.
         let folders: Vec<String> = linked
             .found
@@ -134,9 +138,12 @@ where
         let packages = Packages::of(&options);
         let entries = self.entries_of(folder, tree).map_err(Unchecked::from)?;
         let through = through(folder, &entries).map_err(Unchecked::from)?;
+        let roots = self
+            .roots_of((tree, &through), folder, asked.roots())
+            .map_err(|unjudged| Unchecked::from(unconfigured(folder, unjudged)))?;
         let listed = (entries.as_slice(), &through);
         let (snapshot, _, linked) = self
-            .built_checked(folder, (tree, listed), asked.roots(), &packages)
+            .built_checked(folder, (tree, listed), &roots, &packages)
             .map_err(Unchecked::from)?;
         let folders: Vec<String> = linked
             .found

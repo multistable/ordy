@@ -437,7 +437,7 @@ fn a_file_added_beneath_a_child_pytest_s_path_from_a_project_s_folder_moves_the_
     let mut head = base.clone();
     head.insert("svc/checks/test_b.py".to_owned(), calling(Vec::new()));
     let rooted = |root: &str| Rooted::Inferred {
-        root: root.to_owned(),
+        roots: vec![root.to_owned()],
         dropped: Vec::new(),
     };
     let found = Found::Projects(vec![

@@ -14,14 +14,16 @@ use crate::profile::args;
 /// The path of the leaf in the tree.
 pub(crate) const PATH: &str = "profile";
 
-/// The command lines that the leaf states will be refused, each with its reason: of the folders that they name, `nope` is not there, `/tmp` is in no repository, `shop/billing` lies inside a repository, `shop.git` has no working tree, `locked` cannot be read, `torn` lists entries that are no tree's, and `odd` gives no graph; the word `$'a\\xff'`, as a shell spells its bytes `a` and `0xff`, is no text; `--at` is given no value; the current folder's history holds no revision `nope`; `cut`'s history is cut, and holds no revision before its last; `thin` holds its last revision and not the objects beneath it; `hand`'s last revision, written by hand, records a folder named `.GIT`, which no checkout can hold; the current folder stands at `.`, where no file can be made; and no folder `nope` stands to write `nope/graph` in.
-const REFUSING: [(Reason, &str); 17] = [
+/// The command lines that the leaf states will be refused, each with its reason: of the folders that they name, `nope` is not there, `/tmp` is in no repository, `shop/billing` lies inside a repository, `shop.git` has no working tree, `locked` cannot be read, `torn` lists entries that are no tree's, `twofold` holds an `ordy.toml` and a `[tool.ordy]` table, `garbled`'s `ordy.toml` is no TOML, and `odd` gives no graph; the word `$'a\\xff'`, as a shell spells its bytes `a` and `0xff`, is no text; `--at` is given no value; the current folder's history holds no revision `nope`; `cut`'s history is cut, and holds no revision before its last; `thin` holds its last revision and not the objects beneath it; `hand`'s last revision, written by hand, records a folder named `.GIT`, which no checkout can hold; the current folder stands at `.`, where no file can be made; and no folder `nope` stands to write `nope/graph` in.
+const REFUSING: [(Reason, &str); 19] = [
     (Reason::UnknownFolder, "ordy profile nope"),
     (Reason::NoRepository, "ordy profile /tmp"),
     (Reason::InsideRepository, "ordy profile shop/billing"),
     (Reason::BareRepository, "ordy profile shop.git"),
     (Reason::UnreadableFolder, "ordy profile locked"),
     (Reason::NotATree, "ordy profile torn"),
+    (Reason::TwoConfigurations, "ordy profile twofold"),
+    (Reason::InvalidConfiguration, "ordy profile garbled"),
     (Reason::UnbuiltGraph, "ordy profile odd"),
     (Reason::UnknownOption, "ordy profile --nope"),
     (Reason::InvalidSetting, "ORDY_OUTPUT=loud ordy profile"),

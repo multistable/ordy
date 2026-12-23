@@ -104,7 +104,7 @@ fn a_project_of_hatchling_with_dev_mode_dirs_is_rooted_there_whatever_else_its_f
 
     assert_eq!(got[0..7], vec![states(&["lib"]); 7]);
     let packaged = through(&[("lib", "lib/demo_pkg")], &["lib"], &[]);
-    assert_eq!(got[7..9], [nothing(TOP), packaged]);
+    assert_eq!(got[7..9], [nothing(&[TOP]), packaged]);
 }
 
 /// A project of hatchling that does not stand at the tree's top is rooted from its own folder.

@@ -165,9 +165,9 @@ fn through(stated: &[(&str, &str)], roots: &[&str], dropped: &[&str]) -> Held {
     )
 }
 
-/// Returns what a file that states nothing gives: the reading, and `inferred` as the root.
-fn nothing(inferred: &str) -> Held {
-    (Reading::Nothing, Ok(found(&[inferred])), None, Vec::new())
+/// Returns what a file that states nothing gives: the reading, and `inferred` as the roots.
+fn nothing(inferred: &[&str]) -> Held {
+    (Reading::Nothing, Ok(found(inferred)), None, Vec::new())
 }
 
 /// The package `demo_pkg` under `src`.
@@ -207,7 +207,7 @@ fn st(keyed: Vec<Keyed<'_>>) -> Value {
 /// Scenario: projects at the tree's top, as setuptools 84.2.1 builds each in place: of `setuptools.build_meta`, no key, the package under `src` and in the folder; `package-dir` giving the empty name `lib`; `where` of `src`; `where` of `b`, `c` and `a`; `where` of `src` and `./src`; a `find` with no `where`, the package under `src`; `packages` listing the package; `py-modules` listing a module; `package-dir` of `lib` beside `where` of `src`, the package under `src` and another under `lib`; `package-dir` of `lib` beside `packages`, and beside `py-modules`; of no backend, no key, and `package-dir` of `lib`; and of `setuptools.build_meta:__legacy__`, `package-dir` of `lib`.
 ///
 /// Expected behavior:
-/// - the files with no key state nothing, and are rooted at `src` and at the top;
+/// - the files with no key state nothing, and are rooted at the top and then `src`, and at the top;
 /// - `package-dir` states `lib`; `where` states `src`, `b`, `c` and `a` in the order written, and `src` once for `src` and `./src`; a `find` with no `where` states the top;
 /// - `packages` and `py-modules` state the top;
 /// - beside `package-dir`, `where` states `src`, and `packages` and `py-modules` state `lib`;
@@ -256,7 +256,7 @@ fn a_project_of_setuptools_is_rooted_where_its_build_finds_its_packages() {
 
     let got = each_held(&cases);
 
-    assert_eq!(got[0..2], [nothing("src"), nothing(TOP)]);
+    assert_eq!(got[0..2], [nothing(&[TOP, "src"]), nothing(&[TOP])]);
     assert_eq!(
         got[2..7],
         [
@@ -274,7 +274,7 @@ fn a_project_of_setuptools_is_rooted_where_its_build_finds_its_packages() {
     );
     assert_eq!(
         got[12..15],
-        [nothing("src"), states(&["lib"]), states(&["lib"])]
+        [nothing(&[TOP, "src"]), states(&["lib"]), states(&["lib"])]
     );
 }
 
@@ -318,7 +318,7 @@ fn wheel(names: &[&str]) -> Value {
 /// Scenario: projects of `hatchling.build` at the tree's top, each of whose packages is or holds a file ending in `.py`, so that the folders stated are those that hatchling 1.33.0 puts on the path when it builds the project in place: no key, the package under `src` and in the folder; the wheel's `packages` naming `lib/demo_pkg`; `src`, itself the package; `b/demo_pkg`, `c/two` and `a/one`; `src/core` and `src-extra/plugin`; `src/demo_pkg/.`; `src/demo_pkg/..`; the module file `lib/demo_mod.py`; `a/b/pkg`, of three parts; an empty list, the package under `src`; `src/demo_pkg` with a `force-include`; `src/demo_pkg` and `src-extra/ns/plugin`; `a/b/pkg` and `z/pkg2`; and `.` and `src/..`, the project's folder itself, the package in the folder.
 ///
 /// Expected behavior:
-/// - the files with no key state nothing, and are rooted at `src` and at the top;
+/// - the files with no key state nothing, and are rooted at the top and then `src`, and at the top;
 /// - the wheel's packages state `lib`; the top; `a`, `b` and `c`; `src-extra` and then `src`; `src`; the top; `lib`; `a/b`; the top for the empty list; and `src` beside the `force-include`: each with its package as the path judged, `lib/demo_mod.py`, one file, among them, and the top of the empty list judged by itself; and each is a root;
 /// - packages of different depths state the shallower first: `src` and then `src-extra/ns`, and `z` and then `a/b`;
 /// - a package that is the project's folder states that folder, the top, judged by itself.
@@ -386,7 +386,7 @@ fn a_project_of_hatchling_is_rooted_above_its_packages() {
         &[(TOP, TOP)],
         &[(TOP, TOP)],
     ];
-    assert_eq!(got[0..2], [nothing("src"), nothing(TOP)]);
+    assert_eq!(got[0..2], [nothing(&[TOP, "src"]), nothing(&[TOP])]);
     let rooted = stated.map(|pairs| {
         let roots: Vec<&str> = pairs.iter().map(|(root, _)| *root).collect();
         through(pairs, &roots, &[])

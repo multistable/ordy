@@ -20,7 +20,7 @@ pub enum Reading {
     /// These roots, each with the path judged for it, in their order
     /// (1.29).
     Roots(Vec<StatedRoot>),
-    /// Nothing that 1.25 to 1.28 read: the root is inferred (1.18).
+    /// Nothing that 1.25 to 1.28 read: the roots are inferred (1.18).
     Nothing,
     /// A form that this version does not read: the project is passed over
     /// (1.19, 1.31).

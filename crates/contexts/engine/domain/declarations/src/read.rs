@@ -92,7 +92,9 @@ pub fn read(document: &Table, file: &str) -> Result<Declarations, Fault> {
 }
 
 /// Reads the configuration's top, `table`. Its key `impact` is the policy
-/// of selection, which `docs/spec/impact.md` reads, and is passed over.
+/// of selection, which `docs/spec/impact.md` reads, and its key `roots`
+/// the codebase's roots, which [`roots`](crate::roots()) reads alone: each
+/// is passed over.
 fn top(faults: &mut Faults, table: &Table, file: &str) -> Declarations {
     let at = At {
         keyed: Keyed::Top,

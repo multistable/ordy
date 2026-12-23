@@ -56,7 +56,7 @@ pub enum Keyed {
 /// The keys of the configuration's top that a local file may not hold,
 /// since they stand in the root alone (section 8 of
 /// `docs/spec/documents.md`).
-pub(crate) const ROOT_ALONE: &[&str] = &["decline", "units", "templates", "impact"];
+pub(crate) const ROOT_ALONE: &[&str] = &["roots", "decline", "units", "templates", "impact"];
 
 impl Keyed {
     /// Returns the rows of the keys that the table holds where it stands, in

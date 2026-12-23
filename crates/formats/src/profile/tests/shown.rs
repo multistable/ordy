@@ -218,7 +218,7 @@ fn a_project_that_names_the_first_of_its_roots_still_holds_the_roots_that_it_nam
 
 /// Where `roots.used` names every root, 100 of them, a reader refuses a root that a project names as its own and that `roots.used` lacks.
 ///
-/// Scenario: the example's profile is read with its top's project stating 99 roots, `r000` to `r098`, each named, and `roots.used` naming those 99 and `tools`, 100 in all, every one. Then the project of `tools` is rooted at `kit`, inferred, which `roots.used` lacks.
+/// Scenario: the example's profile is read with its top's project stating 99 roots, `r000` to `r098`, each named, and `roots.used` naming those 99 and `tools`, 100 in all, every one. Then the project of `tools` is rooted at `tools` and then at `tools/src`, inferred, the second of which `roots.used` lacks.
 ///
 /// Expected behavior:
 /// - the first is read;
@@ -234,7 +234,8 @@ fn a_whole_list_of_roots_holds_each_root_that_a_project_names_as_its_own() {
     };
     let lacked = move |profile: &mut Value| {
         hundred(profile);
-        projects(profile)[1]["used"] = whole("roots", &json!([inferred("kit")]));
+        let own = [inferred("tools"), inferred("tools/src")];
+        projects(profile)[1]["used"] = whole("roots", &json!(own));
     };
 
     let read = Profile::read(&planted(hundred));

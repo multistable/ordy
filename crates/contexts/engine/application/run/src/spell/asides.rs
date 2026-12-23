@@ -68,6 +68,7 @@ pub(super) fn related(what: &Wrong, by: &str) -> String {
     match what {
         Wrong::OverLimit(limited) => limit_related(limited),
         Wrong::Unmatched(_)
+        | Wrong::Unimportable(..)
         | Wrong::NoUnit(..)
         | Wrong::NotExhaustive { .. }
         | Wrong::SameName(_)

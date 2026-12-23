@@ -48,8 +48,9 @@ where
         let listed = through(folder, &entries).map_err(unread)?;
         let projects = &self.outside().projects;
         let stood = stood((&tree, &listed), projects, folder, &BTreeSet::new())?;
+        let roots = self.roots_of((&tree, &listed), folder, asked.roots())?;
         let (snapshot, _, _) = self
-            .built_through(folder, &tree, (&entries, &listed), asked.roots())
+            .built_through(folder, &tree, (&entries, &listed), &roots)
             .map_err(unread)?;
         let graph = Graph::<Head>::of(&snapshot);
         settled(projects, &stood, (folder, &graph))?;

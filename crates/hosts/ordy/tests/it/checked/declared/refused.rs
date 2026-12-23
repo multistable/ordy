@@ -54,7 +54,7 @@ fn said(printed: &Output) -> Result<Said, String> {
 /// Expected behavior:
 /// - each exits `6`, refused `unknown_key` for `ordy.toml` at the key's line;
 /// - a key of the top is named alone, and a forbid's after `forbid[1].`, the nearest by the same path: `decline`, `forbid[1].mode` and `forbid[1].tests`, the first of the forbid's keys at its distance;
-/// - a `[[units]]`'s key is named after `units[1].`, nearest `units[1].layers`; `exception` and `acept` are each the key itself, nearest `exceptions` and `accept`, and the two tables of a later version, nearest `forbid` and `units`;
+/// - a `[[units]]`'s key is named after `units[1].`, nearest `units[1].layers`; `exception` and `acept` are each the key itself, nearest `exceptions` and `accept`, and the two tables of a later version, nearest `forbid` and `roots`;
 /// - the key of `impact` is `impact.celing`, nearest `impact.ceiling`, where it comes first, and the forbid's where that comes first;
 /// - the unknown key of line 6 refuses the file before the version of line 1.
 #[test]
@@ -98,7 +98,7 @@ fn a_key_that_its_table_does_not_hold_is_refused_at_its_line_with_the_nearest() 
             unknown("1", "exception", "exceptions"),
             unknown("1", "acept", "accept"),
             unknown("1", "bound", "forbid"),
-            unknown("1", "doors", "units"),
+            unknown("1", "doors", "roots"),
             unknown("2", "impact.celing", "impact.ceiling"),
             unknown("5", "forbid[1].modes", "forbid[1].mode"),
             unknown("6", "forbid[1].modes", "forbid[1].mode"),

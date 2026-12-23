@@ -42,6 +42,9 @@ pub enum Holds {
     /// A text, or a list of texts, one at least, none of them empty: a set,
     /// or paths.
     Texts,
+    /// A list of texts, one at least: folders, each by its path from the
+    /// codebase's top.
+    Folders,
     /// A whole number, 0 or more: a limit of exceptions.
     Limit,
     /// A table of this kind.
@@ -140,6 +143,11 @@ const TOP: &[KeyRow] = &[
         "accept",
         Holds::Tables(Keyed::Accept),
         "an array of tables, one for each accept (section 9)",
+    ),
+    may(
+        "roots",
+        Holds::Folders,
+        "an array of folders, one at least, each by its path from the top as the profile writes it, `.` for the top: the codebase's roots, in the order of Python's path, in place of those that its projects state or that are inferred (1.16 of `graph.md`)",
     ),
 ];
 

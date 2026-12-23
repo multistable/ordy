@@ -14,7 +14,7 @@ use super::result::{PROFILE_VERSION, Revision, WHEN};
 use crate::PROGRAM;
 
 /// The committed JSON Schema of a profile, version 1, as its file holds it.
-pub const PROFILE_SCHEMA: &str = include_str!("../../schemas/profile.v1.json");
+pub const PROFILE_SCHEMA: &str = include_str!("../../schemas/profile.v2.json");
 
 /// The dialect that the profile's schema is written in.
 const DIALECT: &str = "https://json-schema.org/draft/2020-12/schema";
@@ -167,7 +167,7 @@ fn project() -> Value {
         "properties": {
             "file": text(),
             "used": bounded(
-                "The project's own roots, those that its file states and that are not dropped, or the one inferred for it: how many are named, how many there are, and the first of them in its order.",
+                "The project's own roots, those that its file states and that are not dropped, or those inferred for it, its folder and then its `src` where a file of it stands there: how many are named, how many there are, and the first of them in its order.",
                 "roots",
                 &used_root()
             ),

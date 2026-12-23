@@ -4,10 +4,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use declarations::Placed;
-use graph::{Alignment, Atoms, Base, Certainty, Graph, Head, Signs, UnitId};
+use graph::{Alignment, Atoms, Base, Certainty, Graph, Head, Selector, Signs, UnitId, nameable};
 use rules::{
     Changes, Declaration, Grain, Handle, Mode, Rule, Split, Standing, Verdict as Judged, declared,
-    undecided,
+    undecided, unimportable,
 };
 
 use super::answer::{Finding, Judgement, Misdeclared, Paid, Totals, Undecided, Verdict, Wrong};
@@ -240,18 +240,27 @@ fn first<T>(places: &[usize], most: Named, of: impl Fn(usize, usize) -> Vec<T>) 
 
 /// Returns the findings of the declaration of `rule` on the head whose atoms
 /// are `head`: each of its patterns that matches nothing, and then the rule,
-/// where it does (1.23 to 1.26 of `docs/spec/rules.md`); none of a default
-/// rule, which holds no pattern and is declared by no file (11.6 there).
+/// where it does (1.23 to 1.26 of `docs/spec/rules.md`), and then the rule
+/// again, where it is a forbid that the head could never breach, whose
+/// second set names no module and no file that an edge comes into (1.39
+/// there); none of a default rule, which holds no pattern and is declared
+/// by no file (11.6 there).
 fn nothing(head: &Atoms<'_, Head>, rule: &Declaration) -> Vec<Misdeclared> {
     let (Some(place), Ok(unmatched)) = (&rule.place, declared(&rule.rule, head)) else {
         return Vec::new();
     };
+    let graph = head.graph();
+    let unnamed = unimportable(&rule.rule, head)
+        .and_then(|file| graph.path(file))
+        .map(|path| Wrong::Unimportable(Selector::written_path(path), nameable(path)));
     unmatched
         .into_iter()
+        .map(Wrong::Unmatched)
+        .chain(unnamed)
         .map(|what| Misdeclared {
             code: rule.rule.id.clone(),
             place: place.clone(),
-            what: Wrong::Unmatched(what),
+            what,
             related: Vec::new(),
         })
         .collect()

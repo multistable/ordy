@@ -116,18 +116,18 @@ fn a_given_root_under_which_no_file_stands_is_refused_with_the_first() {
     assert_eq!(lists(&[], &["."], &[]), refused("."));
 }
 
-/// Where no root is given, each project's root is inferred: its `src` where a file of its own stands under it, and its own folder otherwise.
+/// Where no root is given, each project's roots are inferred: its own folder, and then its `src` where a file of its own stands under it.
 ///
 /// Scenario: a codebase holds `app.py` at the top; `lib/src/kit/tool.py` and `lib/tests/test_tool.py`; `svc/svc/main.py`, in a folder of its project's own name; `out/a.py` and `out/src/in/x.py`; and no root is given. The projects are given out of their order: `svc`, `out/src/in`, `lib` and `out`. Then a codebase of no file is read, with no project.
 ///
 /// Expected behavior:
-/// - the roots are, in this order, the top, `lib/src`, `out`, `out/src/in` and `svc`, each inferred: the top first, though it was not given as a project, and then the projects in the order of their paths;
-/// - `lib` gives its `src`, under which a file of its own stands;
+/// - the roots are, in this order, the top, `lib`, `lib/src`, `out`, `out/src/in` and `svc`, each inferred: the top first, though it was not given as a project, and then the projects in the order of their paths;
+/// - `lib` gives its own folder and then its `src`, under which a file of its own stands;
 /// - `svc` gives its own folder, and not the folder of its name;
 /// - `out` gives its own folder: the one file under its `src` is of the deeper project, which gives its own folder too;
 /// - the codebase of no file has one root, the top, inferred.
 #[test]
-fn a_project_s_inferred_root_is_its_src_where_a_file_of_its_own_stands_under_it() {
+fn a_project_s_inferred_roots_are_its_folder_and_its_src_where_a_file_of_its_own_stands_under_it() {
     let files = [
         "app.py",
         "lib/src/kit/tool.py",
@@ -141,7 +141,7 @@ fn a_project_s_inferred_root_is_its_src_where_a_file_of_its_own_stands_under_it(
     let found = lists(&files, &[], &projects);
 
     let inferred = |folder| root(folder, Source::Inferred);
-    let expected = [".", "lib/src", "out", "out/src/in", "svc"].map(inferred);
+    let expected = [".", "lib", "lib/src", "out", "out/src/in", "svc"].map(inferred);
     assert_eq!(found, Ok(alone(expected.to_vec())));
     assert_eq!(lists(&[], &[], &[]), Ok(alone(vec![inferred(".")])));
 }
@@ -162,16 +162,19 @@ fn the_top_gives_its_root_first_before_a_project_whose_path_comes_before_its_nam
     assert_eq!(found, Ok(alone(vec![inferred("."), inferred("-old")])));
 }
 
-/// The top's own root is its `src` where a file of the top stands under it, and a file beside that folder stands under no root.
+/// The top's own roots are the top and then its `src` where a file of the top stands under it, so that a file beside that folder stands under a root.
 ///
 /// Scenario: a codebase holds `src/kit/tool.py` and `tests/test_tool.py`, with no project but the top, given as a project in one reading and not given in another, and no root given.
 ///
 /// Expected behavior:
-/// - in both readings the one root is `src`, inferred, so `tests/test_tool.py` stands under no root.
+/// - in both readings the roots are the top and then `src`, inferred, so `tests/test_tool.py` stands under the top.
 #[test]
-fn the_top_s_root_is_its_src_where_a_file_of_the_top_stands_under_it() {
+fn the_top_s_roots_are_the_top_and_its_src_where_a_file_of_the_top_stands_under_it() {
     let files = ["src/kit/tool.py", "tests/test_tool.py"];
-    let expected = Ok(alone(vec![root("src", Source::Inferred)]));
+    let expected = Ok(alone(vec![
+        root(".", Source::Inferred),
+        root("src", Source::Inferred),
+    ]));
 
     assert_eq!(lists(&files, &[], &[]), expected);
     assert_eq!(lists(&files, &[], &[project(".")]), expected);
@@ -213,9 +216,9 @@ fn a_project_states_its_roots_and_a_folder_found_twice_is_one_root_at_its_first_
 ///
 /// Expected behavior:
 /// - the first roots `a` where it states, after the top, inferred, drops `gone`, and passes nothing over;
-/// - the second drops `gone` and roots `a` at `a/src`, inferred, passing nothing over;
+/// - the second drops `gone` and roots `a` at `a` and then `a/src`, inferred, passing nothing over;
 /// - the third passes `b` over for its invalid file, and roots it at `b`, inferred;
-/// - the fourth drops `gone` and `none` from `a`, roots `a` at `a/src`, inferred, and passes `b` over for a form not read.
+/// - the fourth drops `gone` and `none` from `a`, roots `a` at `a` and then `a/src`, inferred, and passes `b` over for a form not read.
 #[test]
 fn each_stated_root_is_judged_alone_and_a_project_is_passed_over_only_for_its_file() {
     let files = ["a/src/y.py", "a/x.py", "b/y.py"];
@@ -266,7 +269,7 @@ fn each_stated_root_is_judged_alone_and_a_project_is_passed_over_only_for_its_fi
     assert_eq!(
         second,
         finding(
-            vec![inferred("."), inferred("a/src")],
+            vec![inferred("."), inferred("a"), inferred("a/src")],
             dropping(&["gone"]),
             Vec::new()
         )
@@ -282,7 +285,12 @@ fn each_stated_root_is_judged_alone_and_a_project_is_passed_over_only_for_its_fi
     assert_eq!(
         fourth,
         finding(
-            vec![inferred("."), inferred("a/src"), inferred("b")],
+            vec![
+                inferred("."),
+                inferred("a"),
+                inferred("a/src"),
+                inferred("b")
+            ],
             dropping(&["gone", "none"]),
             vec![passed("b", Why::NotRead)]
         )

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The folders of a codebase as its roots are found: which hold a file, whether the codebase holds a file at the path judged for a stated root, the root inferred for a project, and how a project is rooted (1.17 to 1.19 and 1.32 of `docs/spec/graph.md`).
+//! The folders of a codebase as its roots are found: which hold a file, whether the codebase holds a file at the path judged for a stated root, the roots inferred for a project, and how a project is rooted (1.17 to 1.19 and 1.32 of `docs/spec/graph.md`).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -90,15 +90,15 @@ impl<'given> Folders<'given> {
             || (stated.judged != stated.root && self.files.contains(stated.judged.as_str()))
     }
 
-    /// Returns the root inferred for the project at `folder`: its folder
-    /// `src`, where a file of the project stands under it, and the
-    /// project's own folder otherwise.
-    fn inferred(&self, folder: &str) -> String {
+    /// Returns the roots inferred for the project at `folder`, in their
+    /// order: the project's own folder, and then its folder `src`, where a
+    /// file of the project stands under it.
+    fn inferred(&self, folder: &str) -> Vec<String> {
+        let mut roots = vec![folder.to_owned()];
         if self.with_src.get(folder).copied().unwrap_or(false) {
-            joined(folder, "src")
-        } else {
-            folder.to_owned()
+            roots.push(joined(folder, "src"));
         }
+        roots
     }
 
     /// Returns how `project` is rooted: each root that it states is
@@ -106,23 +106,23 @@ impl<'given> Folders<'given> {
     /// where the codebase holds a file there by any of the paths that it
     /// is stated with, and dropped otherwise, once for each path judged,
     /// however often it is stated with that path; where each root that it
-    /// states is dropped, its root is the one inferred from its own
+    /// states is dropped, its roots are those inferred from its own
     /// files; and it is passed over where its file is of a form not read
     /// or invalid.
     pub(super) fn rooted(&self, project: &Project<'_>) -> Rooted {
-        let root = self.inferred(project.folder);
+        let roots = self.inferred(project.folder);
         let stated = match &project.states {
             States::Roots(stated) => stated.as_slice(),
             States::Nothing => &[],
             States::NotRead => {
                 return Rooted::PassedOver {
-                    root,
+                    roots,
                     why: Why::NotRead,
                 };
             }
             States::Invalid => {
                 return Rooted::PassedOver {
-                    root,
+                    roots,
                     why: Why::Invalid,
                 };
             }
@@ -149,7 +149,7 @@ impl<'given> Folders<'given> {
                 more: held.collect(),
                 dropped,
             },
-            None => Rooted::Inferred { root, dropped },
+            None => Rooted::Inferred { roots, dropped },
         }
     }
 }

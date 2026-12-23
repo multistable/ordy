@@ -115,7 +115,7 @@ fn stands(
             continue;
         }
         match (place(*earlier, one), place(*later, one)) {
-            (Some(earlier), Some(later)) if earlier < later => {}
+            (Some(earlier), Some(later)) if earlier <= later => {}
             _ => return false,
         }
     }
