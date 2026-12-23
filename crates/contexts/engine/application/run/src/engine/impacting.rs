@@ -197,12 +197,12 @@ where
                 read.map_err(|refused| file_of(&refused))
             });
         let was: Result<Stated, Option<String>> = read.and_then(|read| match read {
-            Some((configured, Some(table), _)) => {
+            Some((configured, Some(table), _, _)) => {
                 let read = impact::policy(&configured.file, (&table.0, &table.1), empty);
                 read.map(|policy| Some((configured.file.clone(), policy)))
                     .map_err(|refused| file_of(&refused).or(Some(configured.file)))
             }
-            Some((_, None, _)) | None => Ok(None),
+            Some((_, None, _, _)) | None => Ok(None),
         });
         let refused = match was {
             Ok(was) if was == *stated => return None,
@@ -383,7 +383,7 @@ fn policied(
     configured: Option<&check::Read>,
     empty: &Graph<'_, Head>,
 ) -> Result<(Policy, Stated), Unimpacted> {
-    let Some((configured, Some((table, paths)), _)) = configured else {
+    let Some((configured, Some((table, paths)), _, _)) = configured else {
         return Ok((Policy::default(), None));
     };
     let policy = impact::policy(&configured.file, (table, paths), empty)

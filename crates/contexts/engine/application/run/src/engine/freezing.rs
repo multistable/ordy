@@ -64,7 +64,8 @@ where
         let entries = self.entries_of(folder, &tree).map_err(unread)?;
         let listed = through(folder, &entries).map_err(unread)?;
         let projects = &self.outside().projects;
-        let (_, declarations, policy, _) = configured((&tree, &listed), projects, folder)?;
+        let (_, files, policy, _) = configured((&tree, &listed), projects, folder)?;
+        let declarations = files.declarations;
         if !declares(&declarations) {
             return Err(Unfrozen::NoConfiguration {
                 folder: folder.to_owned(),

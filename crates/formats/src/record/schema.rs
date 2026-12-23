@@ -6,7 +6,7 @@
 
 use serde_json::{Value, json};
 
-use crate::{BaseFrom, Edge, HopWord, Mode, RECORD_VERSION, State, Verdict};
+use crate::{Altered, BaseFrom, Edge, HopWord, Mode, RECORD_VERSION, State, Verdict};
 
 /// Returns the schema of one edge of a chain, as a record and an answer to `why` write it: its `line` stands where the edge keeps one, and each other field always.
 pub(crate) fn hop_schema() -> Value {
@@ -293,12 +293,45 @@ fn declarations_schema() -> Value {
 }
 
 /// Returns the JSON Schema of a record, of the version that
+/// Returns the schema of a record's `rule_changes`: a bounded part of rule
+/// changes, each of a word of `words`, with `unread` where a tree of the
+/// base did not read.
+fn rule_changes_schema(words: &[&str]) -> Value {
+    let mut part = shown(
+        "changes",
+        &json!({
+            "description": "A rule change: a place of a rule file of the base that the change altered, what it did there, the rule, the units, the template, the local file or the default rule that the place belongs to, the key that it is about, where the place stands and one line.",
+            "type": "object",
+            "properties": {
+                "says": one_of(words),
+                "code": text(),
+                "name": text(),
+                "file": text(),
+                "line": line(),
+                "message": text()
+            },
+            "required": ["says", "code", "file", "line", "message"]
+        }),
+    );
+    if let Some(fields) = part.as_object_mut() {
+        fields.insert(
+            "description".to_owned(),
+            json!("What the change did to what the base's rule files declare: each rule change, a place removed, changed, declined or added to, with no direction claimed; it refuses nothing. `unread` where a tree of the base holds a rule file that does not read, which counts none."),
+        );
+    }
+    if let Some(properties) = part.get_mut("properties").and_then(Value::as_object_mut) {
+        properties.insert("unread".to_owned(), json!({ "const": true }));
+    }
+    part
+}
+
 /// [`RECORD_VERSION`] states.
 #[must_use]
 pub fn record_schema() -> Value {
     let modes: Vec<&str> = Mode::ALL.iter().map(|mode| mode.name()).collect();
     let verdicts: Vec<&str> = Verdict::ALL.iter().map(|verdict| verdict.name()).collect();
     let states: Vec<&str> = State::ALL.iter().map(|state| state.name()).collect();
+    let words: Vec<&str> = Altered::ALL.iter().map(|word| word.name()).collect();
     json!({
         "$schema": DIALECT,
         "$id": format!("record.v{RECORD_VERSION}"),
@@ -326,6 +359,7 @@ pub fn record_schema() -> Value {
                 "required": ["file"]
             },
             "declarations": declarations_schema(),
+            "rule_changes": rule_changes_schema(&words),
             "rules": shown("rules", &json!({ "$ref": "#/$defs/Rule" })),
             "findings": shown("findings", &json!({ "$ref": "#/$defs/Finding" })),
             "owed": shown("findings", &json!({ "$ref": "#/$defs/Finding" })),

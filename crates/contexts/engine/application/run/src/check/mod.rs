@@ -21,8 +21,8 @@ mod unread;
 pub(crate) mod tests;
 
 pub use answer::{
-    Configured, Finding, IgnoredPath, Judged, Judgement, LocalFile, Misdeclared, Paid, Totals,
-    Undecided, Unjudged, Unset, Verdict, Wrong,
+    Configured, Finding, IgnoredPath, Judged, Judgement, LocalFile, Misdeclared, Paid, RuleChanges,
+    Totals, Undecided, Unjudged, Unset, Verdict, Wrong,
 };
 pub(crate) use configured::{Read, Standing, configuration, held, holding, rooted, standing};
 pub use judging::Named;

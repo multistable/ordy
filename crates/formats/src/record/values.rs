@@ -105,6 +105,46 @@ impl State {
     }
 }
 
+/// What a rule change says that a change did to a place of the base's rule
+/// files: a closed set, which claims no direction (2.5 of
+/// `docs/spec/record.md`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Altered {
+    /// The base declares a rule, a `[[units]]` or a template, and the head
+    /// does not.
+    Removed,
+    /// The head declines a default rule that the base does not.
+    Declined,
+    /// Both declare it, and a key of it holds another value on the head.
+    Changed,
+    /// The head holds a grant, an exception or an accept that the base
+    /// lacks.
+    Added,
+}
+
+impl Altered {
+    /// Every word, in the order of the page, which a list keeps.
+    pub const ALL: [Self; 4] = [Self::Removed, Self::Declined, Self::Changed, Self::Added];
+
+    /// Returns the word, as a record spells it.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Removed => "removed",
+            Self::Changed => "changed",
+            Self::Declined => "declined",
+            Self::Added => "added",
+        }
+    }
+
+    /// Returns the word that `name` spells, or `None` for a name that is
+    /// none.
+    #[must_use]
+    pub fn named(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|word| word.name() == name)
+    }
+}
+
 /// Whether an edge of a chain is surely there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Edge {

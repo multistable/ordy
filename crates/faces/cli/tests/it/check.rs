@@ -7,8 +7,8 @@ use std::sync::Arc;
 use ordy_cli::{Form, Stream, Tree, answer, tree};
 use run::compat::{Checked as Contract, Nominated, Pair, Report, Verdict};
 use run::judged::{
-    BaseAsked, Finding, Judged, Judgement, Mode, Side, Split, Totals, Undecided, Unjudged,
-    Unresolved, Verdict as Judging,
+    BaseAsked, Finding, Judged, Judgement, Mode, RuleChanges, Side, Split, Totals, Undecided,
+    Unjudged, Unresolved, Verdict as Judging,
 };
 use run::{
     Because, Checked, Cycle, Files, Hop, HopWord, InMemory, Profile, Root, Roots, Source, Sure,
@@ -194,6 +194,7 @@ fn example() -> Judged {
             paid: 0,
         },
         declarations: Vec::new(),
+        rule_changes: RuleChanges::Listed(Vec::new()),
         rules: vec![
             rule(cycle.0, Judging::Broken, 1, None),
             rule(missing.0, Judging::Kept, 0, Some(Undecided::default())),

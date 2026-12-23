@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The building engine that judges every check on the files that a migration gives, in place of what each tree it reads declares: what a program asks that judges a migration's rules on a revision of the history, with no file written.
 
-use declarations::Declarations;
 use ports::{Projects, ReadThrough, Tree};
 
 use super::building::Building;
-use super::judging::{Configured, configured, policed};
+use super::judging::{Configured, configured, policed, rule_files};
 use crate::Because;
 use crate::check::{self, Unjudged};
 use crate::migrated::Text;
@@ -158,21 +157,20 @@ fn declared_by(
         .filter(|text| text.file != OWN && text.file != PROJECT)
         .collect();
     locals.sort_by(|one, other| one.file.cmp(&other.file));
-    let locals = locals.into_iter().map(|text| {
+    let mut read_locals = Vec::new();
+    let mut documents = Vec::new();
+    for text in locals {
         let document = projects
             .document(text.text.as_bytes(), &[])
             .map_err(|fault| Unjudged::InvalidConfiguration {
                 file: text.file.clone(),
                 line: Some(fault.line),
                 why: Because::of(fault.why),
-            })?;
-        check::local(&document.unwrap_or_default(), &text.file)
-    });
-    let locals = locals.collect::<Result<Vec<_>, Unjudged>>()?;
-    let (configuration, mut declarations) = match read {
-        Some((configured, _, declarations)) => (Some(configured), declarations),
-        None => (None, Declarations::default()),
-    };
-    declarations.locals = locals;
-    Ok((configuration, declarations, policy, Vec::new()))
+            })?
+            .unwrap_or_default();
+        read_locals.push(check::local(&document, &text.file)?);
+        documents.push((text.file.clone(), document));
+    }
+    let (configuration, files) = rule_files(read, (read_locals, documents));
+    Ok((configuration, files, policy, Vec::new()))
 }

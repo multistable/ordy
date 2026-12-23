@@ -55,7 +55,7 @@ pub enum Named {
 
 impl Named {
     /// Returns how many of each are named at most.
-    const fn most(self) -> usize {
+    pub(crate) const fn most(self) -> usize {
         match self {
             Self::AtMost(most) => most,
             Self::Every => usize::MAX,
