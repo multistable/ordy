@@ -23,7 +23,7 @@ fn example() -> Value {
 /// Scenario: the page's example result, a new cycle at import, is rendered with no argument, and again with `exit_zero`; and the result is rendered once more with its profile counting two cycles at import.
 ///
 /// Expected behavior:
-/// - the first is exactly the text below it: the base and its merge base, the profile's two lines, the breach with each hop of its cause marked and its fix, each rule's counts and the undecided imports, and `refused`;
+/// - the first is exactly the text below it: the base and its merge base, the profile's two lines, the breach with each hop of its cause marked and its fix, each rule's counts and the undecided imports, how the default rule that broke is turned off, and `refused`;
 /// - the second ends with `passed`;
 /// - the third says `2 cycles at import`, each counted word in its plural.
 #[test]
@@ -51,6 +51,7 @@ BROKEN ordy/no-cycle-at-import: shop/vouchers.py and shop/wallet.py now load eac
   shop/wallet.py:1 imports shop/vouchers.py (at import, import statement)
   fix: Move what both files need into a module that imports neither, or import it where it is used.
   ordy/no-cycle-at-import: 1 new, 0 owed, 0 paid
+    a default rule: a repository turns it off with `decline = [\"ordy/no-cycle-at-import\"]` at the top of ordy.toml
   ordy/no-missing-import: 0 new, 0 owed, 0 paid
     0 missing imports left undecided: 0 installed, 0 caught, 0 looked up in a module, 0 by a file with no module name
 refused: a held rule has a new certain breach, or was not judged
@@ -359,4 +360,65 @@ fn a_rule_s_accepted_breaches_and_masked_imports_are_rendered_by_its_counts() {
     5 imports masked by its exceptions
 ";
     assert!(rendered.contains(lines), "{rendered}");
+}
+
+/// A default rule with a new breach is rendered with the line of the configuration that turns it off, and no other rule is.
+///
+/// Scenario: the page's example result, whose default rule on cycles has a new breach and whose other default rule has none, is rendered with no configuration; with an `ordy.toml` that declines the other; and with a table of `pyproject.toml`; then once with the breach owed, and once with the rule declared.
+///
+/// Expected behavior:
+/// - the first names the rule and `ordy.toml`; the second gives both rules, the one declined first, so that the line can be taken as it stands; the third names the table and its file;
+/// - each of these says it once, under the rule that has the breach;
+/// - the last two say nothing of it: an owed breach refuses no change, and a declared rule is turned off where it is declared.
+#[test]
+fn a_default_rule_with_a_new_breach_is_rendered_with_the_line_that_turns_it_off() {
+    let configured = |configuration: Value| {
+        let mut result = example();
+        result["configuration"] = configuration;
+        rendered_check(result)
+    };
+    let (none, own) = (
+        rendered_check(example()),
+        json!({ "file": "ordy.toml", "declined": ["ordy/no-missing-import"] }),
+    );
+    let table = json!({ "file": "pyproject.toml", "table": "tool.ordy" });
+    let mut owed = example();
+    owed["refuses"] = json!(false);
+    owed["rules"]["rules"][0]["new"] = json!({ "certain": 0, "possible": 0 });
+    owed["rules"]["rules"][0]["owed"] = json!({ "certain": 1, "possible": 0 });
+    owed["owed"]["total"] = json!(1);
+    owed["owed"]["truncated"] = json!(true);
+    owed["unaccepted"] = json!({ "certain": 1, "possible": 0 });
+    let empty: [Value; 0] = [];
+    owed["findings"] = json!({ "count": 0, "total": 0, "truncated": false, "findings": empty });
+    let mut declared = example();
+    let place = json!({ "file": "ordy.toml", "line": 3 });
+    declared["rules"]["rules"][0]["declared"] = place.clone();
+    declared["findings"]["findings"][0]["declared"] = place;
+
+    let under = "  ordy/no-cycle-at-import: 1 new, 0 owed, 0 paid\n    a default rule: a repository turns it off with ";
+    let said = [
+        (
+            none,
+            r#"`decline = ["ordy/no-cycle-at-import"]` at the top of ordy.toml"#,
+        ),
+        (
+            configured(own),
+            r#"`decline = ["ordy/no-missing-import", "ordy/no-cycle-at-import"]` at the top of ordy.toml"#,
+        ),
+        (
+            configured(table),
+            r#"`decline = ["ordy/no-cycle-at-import"]` in [tool.ordy] of pyproject.toml"#,
+        ),
+    ];
+    for (rendered, how) in said {
+        assert!(rendered.contains(&format!("{under}{how}\n")), "{rendered}");
+        assert_eq!(rendered.matches("a default rule").count(), 1, "{rendered}");
+    }
+    for (silent, counts) in [(owed, "0 new, 1 owed"), (declared, "1 new, 0 owed")] {
+        let rendered = rendered_check(silent);
+        let counted = format!("  ordy/no-cycle-at-import: {counts}, 0 paid\n");
+        assert!(rendered.contains(&counted), "{rendered}");
+        assert!(!rendered.contains("a default rule"), "{rendered}");
+    }
 }
