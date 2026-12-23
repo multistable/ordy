@@ -83,10 +83,11 @@ pub(crate) struct Ruled {
     /// The new breaches that are named, in the order of their codes and
     /// then their fingerprints.
     pub(crate) new: Vec<Finding>,
-    /// The owed breaches that are named, the first ones in the same order.
+    /// The owed breaches that are named, taken in turn over the rules as
+    /// the new ones are, and in the same order.
     pub(crate) owed: Vec<Finding>,
-    /// The base's breaches that the head pays and that are named, the
-    /// first ones in the same order.
+    /// The base's breaches that the head pays and that are named, taken in
+    /// turn over the rules as the new ones are, and in the same order.
     pub(crate) paid: Vec<Paid>,
 }
 
@@ -187,17 +188,29 @@ const fn verdict(judged: Judged) -> Verdict {
     }
 }
 
-/// Returns the new breaches that a check names of `changes`, whose rules
-/// stand at `places`, given in the order of their ids: the first lead of
-/// each rule, then the second of each, and so on, until `named` holds them
-/// (4.1 of `docs/spec/check.md`).
-fn in_turn(changes: &Changes<'_>, places: &[usize], named: Named) -> Vec<Handle> {
-    let of = |place: &usize| changes.leads(*place);
-    let most = places.iter().map(|place| of(place).len()).max();
-    (0..most.unwrap_or(0))
-        .flat_map(|turn| places.iter().filter_map(move |place| of(place).get(turn)))
-        .take(named.most())
-        .copied()
+/// Returns the breaches that a check names of the rules at `places`, given
+/// in the order of their ids, of those that `of` gives of each in its own
+/// order, as many as it is asked: the first of each rule, then the second
+/// of each, and so on, until `named` holds them; of each rule, those taken
+/// in its order (4.6 of `docs/spec/check.md`).
+fn in_turn<T>(places: &[usize], named: Named, of: impl Fn(usize, usize) -> Vec<T>) -> Vec<T> {
+    let each: Vec<Vec<T>> = places
+        .iter()
+        .map(|place| of(*place, named.most()))
+        .collect();
+    let turns = each.iter().map(Vec::len).max().unwrap_or(0);
+    let mut taken: Vec<usize> = each.iter().map(|_| 0).collect();
+    let turn = |turn: usize| {
+        let standing = each.iter().enumerate();
+        standing.filter_map(move |(at, items)| (items.len() > turn).then_some(at))
+    };
+    for at in (0..turns).flat_map(turn).take(named.most()) {
+        if let Some(taken) = taken.get_mut(at) {
+            *taken = taken.saturating_add(1);
+        }
+    }
+    let kept = each.into_iter().zip(taken);
+    kept.flat_map(|(items, taken)| items.into_iter().take(taken))
         .collect()
 }
 
@@ -227,17 +240,6 @@ fn totalled(each: &[Each<'_>]) -> (Totals, Vec<usize>) {
         totals.paid = totals.paid.saturating_add(standing.paid.total());
     }
     (totals, places)
-}
-
-/// Returns the first items that `of` gives of the rule at each of `places`
-/// in turn, as many as `most` names, given how many more may be named.
-fn first<T>(places: &[usize], most: Named, of: impl Fn(usize, usize) -> Vec<T>) -> Vec<T> {
-    let mut named: Vec<T> = Vec::new();
-    for place in places {
-        let left = most.most().saturating_sub(named.len());
-        named.extend(of(*place, left));
-    }
-    named
 }
 
 /// Returns the findings of the declaration of `rule` on the head whose atoms
@@ -400,7 +402,7 @@ pub(crate) fn ruled_with(
             .chain(told_of(&set, &changes))
             .chain(taking_nothing(&set, (&asked, &changes), &places)),
     );
-    let paid = first(&places, most, |place, many| changes.paid(place, many));
+    let paid = in_turn(&places, most, |place, many| changes.paid(place, many));
     let mut named: Vec<&Each<'_>> = each.iter().collect();
     named.sort_by_key(|each| each.group());
     named.truncate(most.most());
@@ -414,8 +416,10 @@ pub(crate) fn ruled_with(
             .map(|each| each.judgement(head, installers))
             .collect(),
         declarations,
-        new: found(&in_turn(&changes, &places, most)),
-        owed: found(&first(&places, most, |place, many| {
+        new: found(&in_turn(&places, most, |place, many| {
+            changes.leads(place).iter().take(many).copied().collect()
+        })),
+        owed: found(&in_turn(&places, most, |place, many| {
             changes.owed(place, many)
         })),
         paid: paid.iter().map(paid_of).collect(),

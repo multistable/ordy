@@ -261,7 +261,7 @@ Decisions are held against decisions recorded elsewhere, an oracle's, as records
 - A cut and an item of work; a bound's proof, its count and what it lacks.
 - Where a rule's mode, the verdict `not_judged` and the state `design` are defined: [`rules.md`](rules.md) does not state them, so this page defines each as far as a record uses it (3.1, 3.2, 4.1), and once that page states one, its definition is that page's and leaves this one. This version writes no finding `design`.
 - What a run is asked, and how, beyond what [`check.md`](check.md) states of `check`.
-- Which owed findings and paid breaches a record names past the bound of 2.2, other than the first in their order; and a way to list them all.
+- Which owed findings and paid breaches a record names past the bound of 2.2, other than that they are taken in turn, as 4.6 of [`check.md`](check.md) says; and a way to list them all.
 - How records are stored, gathered or exported.
 - Whether the lookup gives a file by the name that 4.4 reads (1.10, 1.11 of [`graph.md`](graph.md)): a comparison holds paths and no codebase, so a file that another hides by its name, as a module beside a package of that name, is read by that name all the same.
 - The normal form, NFKC, that Python brings an identifier to before it reads it: a part of a name is read as it is written (4.6), so two parts that Python reads as one identifier are read as two.

@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+kind = "changed"
+breaks = false
+surfaces = ["ordy check", "record.v1"]
+text = "The owed breaches and the paid ones that `ordy check` names, 20 of each at most, are taken in turn as the new ones are: the first of each rule in the order of the rules' ids, then the second of each, and so on. A rule that owes many no longer leaves another's unnamed. With `--human`, an owed breach that is only possible reads `owed, possible:`."
