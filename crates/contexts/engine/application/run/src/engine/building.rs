@@ -12,11 +12,12 @@ use ports::{
 };
 
 use super::asked::Asked;
+use super::declaring::unconfigured;
 use super::frozen::{again, frozen};
 use super::heads::Heads;
 use super::port::Engine;
 use crate::build::{self, Here, Linked, NotRead, Pool, Readers, Reads, Said, Threads};
-use crate::check::{Judged, Named, Unjudged};
+use crate::check::{self, Judged, Named, Unjudged};
 use crate::compatible::{Checked, Unchecked};
 use crate::drafted::Draft;
 use crate::flat::{Frozen, Unfrozen};
@@ -237,15 +238,16 @@ where
         Ok(entries)
     }
 
-    /// Returns the graph of the tree `tree`, the working tree at `folder` or a fixed revision of the repository there, listed with the memory of its folders that the last run of its place kept and keeping its own, linked under the roots `given`, or under those that its projects state or that are inferred from them where none is given, with what its codebase says beside its facts and what linking found: the graph that the last run of the tree's place kept, where the key of what linking reads is the one that it was kept under, or that a run kept of a fixed revision that holds the same files under the same context; else the codebase read, each file by the parser or taken from what an earlier run of the place, or of a fixed revision of its repository, kept, which this run keeps in its turn, linked and frozen, and kept with its key for the next run. The one step that a profile and every question share.
+    /// Returns the graph of the tree `tree`, the working tree at `folder` or a fixed revision of the repository there, listed with the memory of its folders that the last run of its place kept and keeping its own, linked under the roots `given`, or, where none is given, under those that the key `roots` of the configuration at its top gives, or under those that its projects state or that are inferred from them where neither gives any, with what its codebase says beside its facts and what linking found: the graph that the last run of the tree's place kept, where the key of what linking reads is the one that it was kept under, or that a run kept of a fixed revision that holds the same files under the same context; else the codebase read, each file by the parser or taken from what an earlier run of the place, or of a fixed revision of its repository, kept, which this run keeps in its turn, linked and frozen, and kept with its key for the next run. The one step that a profile and every question share.
     ///
     /// # Errors
     ///
-    /// Those of [`not_read`], when the tree is not read into a codebase,
-    /// and [`Unanswered::Unbuilt`], when the codebase has no roots for a
-    /// fault of the engine's own, a root given that holds no file or a
-    /// project's folder found twice, neither of which a command line
-    /// gives, or when what it links makes no graph.
+    /// Those of [`not_read`], when the tree is not read into a codebase;
+    /// those of [`Building::roots_of`], as [`unconfigured`] gives them; and
+    /// [`Unanswered::Unbuilt`], when the codebase has no roots for a fault
+    /// of the engine's own, a root given that holds no file or a project's
+    /// folder found twice, neither of which a command line gives, or when
+    /// what it links makes no graph.
     pub(super) fn built<T: Tree + Sync>(
         &self,
         folder: &str,
@@ -254,7 +256,32 @@ where
     ) -> Result<(Snapshot, Said, Linked), Unanswered> {
         let entries = self.entries_of(folder, tree)?;
         let through = through(folder, &entries)?;
-        self.built_through(folder, tree, (&entries, &through), given)
+        let roots = self
+            .roots_of((tree, &through), folder, given)
+            .map_err(|unjudged| unconfigured(folder, unjudged))?;
+        self.built_through(folder, tree, (&entries, &through), &roots)
+    }
+
+    /// Returns the graph of `at_base`, a base's tree of the folder at
+    /// `folder`, listed as [`Building::built`] lists it, under each of
+    /// `roots`, the head's, that holds a file of the base's codebase, since
+    /// one that holds none names no file there; under those that its
+    /// projects state or that are inferred where none does (2.9 of
+    /// `docs/spec/check.md`).
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Building::built_through`] and of its listing.
+    pub(super) fn base_built<T: Tree + Sync>(
+        &self,
+        folder: &str,
+        at_base: &T,
+        roots: &[String],
+    ) -> Result<(Snapshot, Said, Linked), Unanswered> {
+        let entries = self.entries_of(folder, at_base)?;
+        let through = through(folder, &entries)?;
+        let held = check::holding(roots, &through);
+        self.built_through(folder, at_base, (&entries, &through), &held)
     }
 
     /// Returns the entries that `tree`, the tree at `folder`, lists, as

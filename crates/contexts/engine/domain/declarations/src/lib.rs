@@ -77,6 +77,7 @@ mod published;
 mod read;
 mod resolve;
 mod resolved;
+mod roots;
 mod templates;
 mod units;
 mod values;
@@ -93,6 +94,7 @@ pub use read::{Declarations, READ, VERSION, read};
 pub use resolve::{
     Attached, Emptied, Found, Granted, Grants, Of, Refused, Resolved, Says, Unit, resolve,
 };
+pub use roots::{ROOTS, Roots, Unrooted, roots};
 pub use templates::{Given, Inherited, Instances, Judges, Limits, Sets, Template};
 pub use units::{Level, Mechanisms, PublishedTo, Units, Words};
 pub use values::{PART, RESERVED};

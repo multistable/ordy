@@ -17,7 +17,7 @@ use super::{args, run};
 /// revision that `--at` names among them, since whether a history holds a
 /// revision is the repository's: no line states one, since no word of a
 /// question names the folder.
-pub(crate) const HERE: [Reason; 10] = [
+pub(crate) const HERE: [Reason; 12] = [
     Reason::NoRepository,
     Reason::BareRepository,
     Reason::InsideRepository,
@@ -27,13 +27,15 @@ pub(crate) const HERE: [Reason; 10] = [
     Reason::MissingObjects,
     Reason::InvalidPath,
     Reason::NotATree,
+    Reason::TwoConfigurations,
+    Reason::InvalidConfiguration,
     Reason::UnbuiltGraph,
 ];
 
 /// Every reason that a line to `why`, `reach` or `dependents` can meet, in
 /// the order of 4.7 of `docs/spec/questions.md`, which is the leaf's
 /// `errors`.
-const MEETS: [Reason; 18] = [
+const MEETS: [Reason; 20] = [
     Reason::InvalidWord,
     Reason::UnknownOption,
     Reason::InvalidSetting,
@@ -50,6 +52,8 @@ const MEETS: [Reason; 18] = [
     Reason::MissingObjects,
     Reason::InvalidSelector,
     Reason::NotATree,
+    Reason::TwoConfigurations,
+    Reason::InvalidConfiguration,
     Reason::UnbuiltGraph,
     Reason::NamesNothing,
 ];
@@ -58,7 +62,7 @@ const MEETS: [Reason; 18] = [
 /// `docs/spec/questions.md`: those of the other questions but
 /// `invalid_point`, since it takes no point, with `holds_units` and
 /// `holds_missing` after `invalid_selector`.
-const MEETS_QUERY: [Reason; 19] = [
+const MEETS_QUERY: [Reason; 21] = [
     Reason::InvalidWord,
     Reason::UnknownOption,
     Reason::InvalidSetting,
@@ -76,6 +80,8 @@ const MEETS_QUERY: [Reason; 19] = [
     Reason::HoldsUnits,
     Reason::HoldsMissing,
     Reason::NotATree,
+    Reason::TwoConfigurations,
+    Reason::InvalidConfiguration,
     Reason::UnbuiltGraph,
     Reason::NamesNothing,
 ];

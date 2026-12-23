@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! What of a rule's declaration matches nothing on a head: a pattern that names no file, and a rule that can have no member (1.23 to 1.29 of `docs/spec/rules.md`).
+//! What of a rule's declaration matches nothing on a head: a pattern that names no file, and a rule that can have no member (1.23 to 1.29 of `docs/spec/rules.md`); and a forbid whose second set names no module (1.39 there).
 
 use std::collections::BTreeSet;
 
@@ -101,6 +101,46 @@ pub fn declared<R: Role>(rule: &Rule, head: &Atoms<'_, R>) -> Result<Declared, U
         found.insert(Unmatched::Rule);
     }
     Ok(found)
+}
+
+/// Returns the first file, in the order of paths, that the second set of
+/// `rule` names on the head whose atoms are `head`, where `rule` is a
+/// forbid whose second set names no module there (1.39): it holds paths,
+/// units and kinds alone, and names files of the rule's universe, none of
+/// which has a module name (1.10 of `docs/spec/graph.md`). None of any
+/// other rule. It reads the head's files, their kinds, its units and their
+/// module names, and no edge, as [`declared`] does.
+#[must_use]
+pub fn unimportable<R: Role>(rule: &Rule, head: &Atoms<'_, R>) -> Option<FileId<R>> {
+    let Form::Forbid { to, .. } = &rule.form else {
+        return None;
+    };
+    let patterns = to.positions().iter().all(|(position, _)| {
+        matches!(
+            position,
+            Position::Path(_) | Position::Unit(_) | Position::Kind(_)
+        )
+    });
+    if !patterns {
+        return None;
+    }
+    let every = Followed::up_to(Point::Mentioned);
+    let signs = Signs {
+        positive: Certainty::Possible,
+        negative: Certainty::Certain,
+        followed: &every,
+    };
+    let named = head.set(to, signs, None).ok()?;
+    let judged = universe_set(head, &rule.universe);
+    let graph = head.graph();
+    let files: Vec<FileId<R>> = named
+        .files(graph)
+        .filter(|file| judged.holds_file(graph, *file))
+        .collect();
+    if files.iter().any(|file| graph.module(*file).is_some()) {
+        return None;
+    }
+    files.into_iter().min_by_key(|file| graph.path(*file))
 }
 
 /// Returns the files of the graph of `atoms` that `position`, a path, a

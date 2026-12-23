@@ -89,15 +89,16 @@ where
         let listed = through(folder, &entries).map_err(unbuilt(Side::Head))?;
         let (configuration, declarations, policy, beneath) =
             self.configured_on((tree, &listed), folder)?;
+        let roots = self.roots_of((tree, &listed), folder, asked.roots())?;
         let resolved = resolve::resolved(history, folder, asked.revision(), base)?;
         let (snapshot, said, linked) = self
-            .built_through(folder, tree, (&entries, &listed), asked.roots())
+            .built_through(folder, tree, (&entries, &listed), &roots)
             .map_err(unbuilt(Side::Head))?;
         let (mut bases, mut snapshots, mut moved) = (Vec::new(), Vec::new(), Vec::new());
         for commit in &resolved.base.commits {
             let at_base = history.tree(commit).map_err(refused(folder, Side::Base))?;
             let (snapshot, said, _) = self
-                .built(folder, &at_base, asked.roots())
+                .base_built(folder, &at_base, &roots)
                 .map_err(unbuilt(Side::Base))?;
             moved.push(moves(tree, &at_base).map_err(refused(folder, Side::Head))?);
             bases.push((at_base, said));

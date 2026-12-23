@@ -16,6 +16,7 @@ use crate::check::Unjudged;
 use crate::compatible::Unchecked;
 use crate::engine::{Asked, Building, Engine, Outside};
 use crate::migrated::{How, Text, Unmigrated};
+use crate::question::Unanswered;
 
 /// Reads projects' files as the form in memory does, and writes a document as the name of each of its keys on a line of its own, each after the keys that lead to its table, and before what is asked of its lists, where that is an entry a line.
 pub(super) struct Writing(pub(super) MemoryProjects);
@@ -280,7 +281,7 @@ fn what_follows_a_configuration_stands_after_one_blank_line() {
 /// - the first is `already_declared`, at the key and its line;
 /// - the second is that a file stands where one is made;
 /// - the third is `already_declared` of the local file;
-/// - the last is two configurations.
+/// - the last is two configurations of the folder, found as the graph's roots are read, before the graph is built.
 #[test]
 fn a_tree_that_declares_already_is_refused() {
     let forbid = "forbid = []\n";
@@ -319,9 +320,11 @@ fn a_tree_that_declares_already_is_refused() {
     assert_eq!(other, declared("lib/ordy.toml"));
     assert_eq!(
         both,
-        Err(Unmigrated::Unread(Unjudged::TwoConfigurations {
-            folder: "shop".to_owned()
-        }))
+        Err(Unmigrated::Unchecked(Unchecked::Unanswered(
+            Unanswered::TwoConfigurations {
+                folder: "shop".to_owned()
+            }
+        )))
     );
 }
 

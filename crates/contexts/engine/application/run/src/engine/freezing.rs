@@ -74,8 +74,9 @@ where
         if stands(&tree, &file) {
             return Err(Unfrozen::OutputExists { file });
         }
+        let roots = self.roots_of((&tree, &listed), folder, asked.roots())?;
         let (snapshot, _, _) = self
-            .built_through(folder, &tree, (&entries, &listed), asked.roots())
+            .built_through(folder, &tree, (&entries, &listed), &roots)
             .map_err(unread)?;
         let head = Graph::<Head>::of(&snapshot);
         if let Some(policy) = &policy {

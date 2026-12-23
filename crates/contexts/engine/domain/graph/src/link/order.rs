@@ -399,7 +399,9 @@ fn given_by(rooted: &Rooted) -> Vec<&str> {
             .chain(more)
             .map(String::as_str)
             .collect(),
-        Rooted::Inferred { root, .. } | Rooted::PassedOver { root, .. } => vec![root.as_str()],
+        Rooted::Inferred { roots, .. } | Rooted::PassedOver { roots, .. } => {
+            roots.iter().map(String::as_str).collect()
+        }
     }
 }
 

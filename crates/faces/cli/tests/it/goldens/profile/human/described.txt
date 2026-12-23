@@ -751,6 +751,16 @@ result:
         exit_class: 1
         fix: Mend what lists `path` twice or beneath a file, a link or a nested tree, as `why` says, and ask again.
       -
+        reason: two_configurations
+        code: invalid_input
+        exit_class: 6
+        fix: Keep one of the two: remove `ordy.toml`, or the `[tool.ordy]` table of `pyproject.toml`.
+      -
+        reason: invalid_configuration
+        code: invalid_input
+        exit_class: 6
+        fix: Mend the file as `why` says, and check again.
+      -
         reason: unbuilt_graph
         code: generic
         exit_class: 1

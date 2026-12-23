@@ -18,7 +18,7 @@ const FIELD: &str = "roots.by_project";
 pub struct Project {
     /// The path of the `pyproject.toml`: none for the top that holds none.
     pub file: Option<String>,
-    /// The project's own roots, each with the source by which this project found it: those that its file states and that are not dropped, in the order stated, or its one inferred root; none for a file at a path through a link.
+    /// The project's own roots, each with the source by which this project found it: those that its file states and that are not dropped, in the order stated, or its inferred roots; none for a file at a path through a link.
     pub used: Bounded<UsedRoot>,
     /// The roots that its file states and that are dropped, in the order stated.
     pub dropped: Bounded<DroppedRoot>,
@@ -55,7 +55,7 @@ impl Project {
         matches!(self.why, Some(Why::Link { .. }))
     }
 
-    /// Returns whether the project's own roots hold together: one at least, each folder once, none `given`, each `stated` one by the project's own file, and an `inferred` one alone, so that they are of one source; and none at all for a file at a path through a link.
+    /// Returns whether the project's own roots hold together: one at least, each folder once, none `given`, each `stated` one by the project's own file, and `inferred` ones as [`Project::inferred`] says, so that they are of one source; and none at all for a file at a path through a link.
     fn rooted(&self) -> bool {
         if self.linked() {
             return self.used.total() == 0;
@@ -64,7 +64,7 @@ impl Project {
         let own = |root: &UsedRoot| match &root.source {
             RootSource::Given => false,
             RootSource::Stated { file } => self.file.as_ref() == Some(file),
-            RootSource::Inferred => self.used.total() == 1,
+            RootSource::Inferred => self.inferred(),
         };
         let once = roots.iter().enumerate().all(|(place, root)| {
             roots
@@ -75,15 +75,22 @@ impl Project {
         self.used.total() >= 1 && once && roots.iter().all(own)
     }
 
-    /// Returns whether the project's one root is inferred.
+    /// Returns whether the project's roots are inferred: its own folder alone, or its own folder and then its folder `src` (1.18 of `docs/spec/graph.md`), the top's folder being `.`.
     fn inferred(&self) -> bool {
-        matches!(
-            self.used.items(),
-            [UsedRoot {
-                source: RootSource::Inferred,
-                ..
-            }]
-        )
+        let home = self.folder().unwrap_or(".");
+        let src = if home == "." {
+            "src".to_owned()
+        } else {
+            format!("{home}/src")
+        };
+        let at = |root: &UsedRoot, folder: &str| {
+            matches!(root.source, RootSource::Inferred) && root.folder == folder
+        };
+        match self.used.items() {
+            [own] => at(own, home),
+            [own, under] => at(own, home) && at(under, &src),
+            _ => false,
+        }
     }
 
     /// Returns whether the project's roots dropped hold together with it: each stated by the project's own file, each once for a path judged, and, where its roots are stated, none of a folder that is a root of its own.
@@ -103,7 +110,7 @@ impl Project {
                 .all(|dropped| own(dropped) && (self.inferred() || !rooted(dropped)))
     }
 
-    /// Returns whether what the project carries of being passed over holds together: no `why` where it has no file; where it carries `form` or `invalid`, its one inferred root and no root dropped; and where it carries `link`, no root dropped and a `listed_at` that is another path than its `file`.
+    /// Returns whether what the project carries of being passed over holds together: no `why` where it has no file; where it carries `form` or `invalid`, its inferred roots and no root dropped; and where it carries `link`, no root dropped and a `listed_at` that is another path than its `file`.
     fn passed(&self) -> bool {
         let Some(why) = &self.why else {
             return true;
@@ -168,7 +175,7 @@ pub(super) fn by_project(part: &Map<String, Value>) -> Result<Bounded<Project>, 
     if !projects.items().iter().all(Project::rooted) {
         return Err(refuse(
             FIELD,
-            "projects that each have one root or more of their own, each once, none `given`, each `stated` by the project's own `file`, and an `inferred` one alone; and no root for a `why` of `link`",
+            "projects that each have one root or more of their own, each once, none `given`, each `stated` by the project's own `file`, and `inferred` ones alone, the project's folder and then its `src` where two; and no root for a `why` of `link`",
         ));
     }
     if !projects.items().iter().all(Project::drops) {
@@ -180,7 +187,7 @@ pub(super) fn by_project(part: &Map<String, Value>) -> Result<Bounded<Project>, 
     if !projects.items().iter().all(Project::passed) {
         return Err(refuse(
             FIELD,
-            "projects that carry `why` only with a `file` and no root dropped: with their one `inferred` root for `form` or `invalid`, and with a `listed_at` that is another path than the `file` for `link`",
+            "projects that carry `why` only with a `file` and no root dropped: with their `inferred` roots for `form` or `invalid`, and with a `listed_at` that is another path than the `file` for `link`",
         ));
     }
     Ok(projects)

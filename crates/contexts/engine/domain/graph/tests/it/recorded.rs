@@ -247,7 +247,10 @@ fn linked_by_projects(tree: &Tree) -> BTreeMap<String, Gives> {
         let (root, more) = roots.split_first()?;
         let (root, dropped) = (root.clone(), Vec::new());
         let how = if more.is_empty() && root == folder {
-            Rooted::Inferred { root, dropped }
+            Rooted::Inferred {
+                roots: vec![root],
+                dropped,
+            }
         } else {
             let more = more.to_vec();
             Rooted::Stated {

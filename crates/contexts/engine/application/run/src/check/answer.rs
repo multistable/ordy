@@ -200,6 +200,10 @@ pub struct Misdeclared {
 pub enum Wrong {
     /// A pattern of a rule, or the rule, matches nothing.
     Unmatched(Unmatched),
+    /// A forbid whose second set names files of no module name alone on
+    /// the head: the first of them, by its path from the top with `//`
+    /// (1.39 of `docs/spec/rules.md`).
+    Unimportable(String),
     /// A text of a `[[units]]`'s key `of` that names nothing: what taking
     /// out each such text leaves empty, and the pattern, in its canonical
     /// form.
@@ -265,6 +269,7 @@ impl Wrong {
     pub const fn refuses(&self) -> bool {
         match self {
             Self::Unmatched(_)
+            | Self::Unimportable(_)
             | Self::NoUnit(..)
             | Self::NotExhaustive { .. }
             | Self::SameName(_)

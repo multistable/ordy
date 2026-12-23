@@ -43,7 +43,7 @@ pub(super) struct Allowed {
 fn given_by(rooted: &Rooted) -> Vec<&String> {
     match rooted {
         Rooted::Stated { root, more, .. } => std::iter::once(root).chain(more).collect(),
-        Rooted::Inferred { root, .. } | Rooted::PassedOver { root, .. } => vec![root],
+        Rooted::Inferred { roots, .. } | Rooted::PassedOver { roots, .. } => roots.iter().collect(),
     }
 }
 

@@ -10,13 +10,15 @@ use serde_json::{Value, json};
 use crate::profile::{args, command};
 
 /// The command lines that the leaf states it refuses, each with its reason, in the order stated.
-const STATED: [(Reason, &str); 17] = [
+const STATED: [(Reason, &str); 19] = [
     (Reason::UnknownFolder, "ordy profile nope"),
     (Reason::NoRepository, "ordy profile /tmp"),
     (Reason::InsideRepository, "ordy profile shop/billing"),
     (Reason::BareRepository, "ordy profile shop.git"),
     (Reason::UnreadableFolder, "ordy profile locked"),
     (Reason::NotATree, "ordy profile torn"),
+    (Reason::TwoConfigurations, "ordy profile twofold"),
+    (Reason::InvalidConfiguration, "ordy profile garbled"),
     (Reason::UnbuiltGraph, "ordy profile odd"),
     (Reason::UnknownOption, "ordy profile --nope"),
     (Reason::InvalidSetting, "ORDY_OUTPUT=loud ordy profile"),

@@ -39,7 +39,7 @@ impl Tree {
             let (root, more) = roots.split_first()?;
             let how = if more.is_empty() && *root == folder {
                 Rooted::Inferred {
-                    root: root.clone(),
+                    roots: vec![root.clone()],
                     dropped: Vec::new(),
                 }
             } else {

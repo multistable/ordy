@@ -4,7 +4,7 @@
 use declarations::{Emptied, Of};
 use formats::{
     DeclarationFinding, MATCHES_NOTHING, NOT_EXHAUSTIVE, OVERRIDDEN, Related, SAME_NAME,
-    UNITS_NEST, UNUSED,
+    UNIMPORTABLE, UNITS_NEST, UNUSED,
 };
 use graph::Selector;
 use rules::Unmatched;
@@ -112,6 +112,7 @@ fn worded(what: &Wrong, message: String, fix: &str) -> (String, String) {
             declared.clone().unwrap_or_else(|| exhaustive(child)),
         ),
         Wrong::Unmatched(_)
+        | Wrong::Unimportable(_)
         | Wrong::NoUnit(..)
         | Wrong::SameName(_)
         | Wrong::UnitsNest(..)
@@ -183,6 +184,20 @@ fn matching_nothing(code: &str, unmatched: &Unmatched) -> Told {
     }
 }
 
+/// Returns the words of the declared rule `code`, a forbid whose second set
+/// names files of no module name alone, `first` the first of them, by its
+/// path from the top with `//` (12.12 of `docs/spec/rules.md`).
+fn unimportable(code: &str, first: &str) -> Told {
+    (
+        UNIMPORTABLE,
+        None,
+        format!(
+            "The files that `to` of the rule `{code}` names have no module name, `{first}` the first: no import statement can name them, so the rule finds no import of them."
+        ),
+        "Give the codebase's roots in `roots` at the top of the configuration, the folder from which imports name these files among them, as `roots = [\".\", \"src\"]`.",
+    )
+}
+
 /// Returns `found`, a finding of the declarations, in the published
 /// language: what it says, the pattern it is about, and what to do, which
 /// loosens no rule (2.4 of `docs/spec/record.md`).
@@ -190,6 +205,7 @@ pub(super) fn declaration(found: &Misdeclared) -> DeclarationFinding {
     let code = &found.code;
     let (says, name, message, fix) = match &found.what {
         Wrong::Unmatched(unmatched) => matching_nothing(code, unmatched),
+        Wrong::Unimportable(first) => unimportable(code, first),
         Wrong::NoUnit(of, alone, pattern) => naming_nothing(code, (*of, *alone), pattern),
         Wrong::NotExhaustive { child, .. } => (
             NOT_EXHAUSTIVE,

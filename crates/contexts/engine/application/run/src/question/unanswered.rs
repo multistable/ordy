@@ -85,6 +85,22 @@ pub enum Unanswered {
         /// Why no checkout can hold it, with no full stop.
         why: String,
     },
+    /// The top holds both an `ordy.toml` and a `[tool.ordy]` table, so that no one configuration gives the codebase's roots.
+    TwoConfigurations {
+        /// The folder that was asked of, as it was given.
+        folder: String,
+    },
+    /// The configuration at the top gives no roots to read the codebase under: its file is no TOML, holds `tool.ordy` in another shape than a table, or is a link left out, `ordy.toml` is a folder, or its key `roots` is at fault (1.16 of `docs/spec/graph.md`).
+    InvalidConfiguration {
+        /// The folder that was asked of, as it was given.
+        folder: String,
+        /// The file, by its path from the top.
+        file: String,
+        /// The line of the file at which it is at fault, from 1; none where the fault is the file's own, as a link's.
+        line: Option<u32>,
+        /// Why, in the reader's words, which quote the file's texts.
+        why: crate::Because,
+    },
     /// The graph of the files that were read could not be built, or their roots could not be found: a fault of the engine's own, and none of the files.
     Unbuilt {
         /// The folder that was asked of, as it was given.
@@ -156,6 +172,16 @@ impl fmt::Display for Unanswered {
                 formatter,
                 "Revision `{revision}` of the repository at `{folder}` records `{path}`, which no checkout can hold: {why}. Name another revision."
             ),
+            Self::TwoConfigurations { folder } => write!(
+                formatter,
+                "The top of `{folder}` holds both an `ordy.toml` and a `[tool.ordy]` table. Keep one of the two."
+            ),
+            Self::InvalidConfiguration {
+                file, line, why, ..
+            } => match line {
+                Some(line) => write!(formatter, "`{file}`, line {line}: {why}"),
+                None => write!(formatter, "`{file}`: {why}"),
+            },
             Self::Unbuilt { folder, why } => write!(
                 formatter,
                 "The graph of `{folder}` could not be built. {why} Report it with what was asked."

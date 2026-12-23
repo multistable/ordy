@@ -74,7 +74,7 @@ fn a_project_of_flit_core_is_rooted_where_its_module_stands() {
 ///
 /// Expected behavior:
 /// - `uv_build`'s state the top and `lib`;
-/// - poetry-core's state `lib`; `a`, `b` and `c`, in the order of their paths; the top, which no inference gives where a file stands under `src`; and, for its empty `packages`, nothing, the root inferred at `src`;
+/// - poetry-core's state `lib`; `a`, `b` and `c`, in the order of their paths; the top alone, where inference would give `src` after it; and, for its empty `packages`, nothing, the roots inferred at the top and then `src`;
 /// - pdm-backend's states `lib`.
 #[test]
 fn a_project_of_uv_build_poetry_core_or_pdm_backend_is_rooted_where_its_key_says() {
@@ -100,18 +100,18 @@ fn a_project_of_uv_build_poetry_core_or_pdm_backend_is_rooted_where_its_key_says
             states(&["lib"]),
             states(&["a", "b", "c"]),
             states(&[TOP]),
-            nothing("src"),
+            nothing(&[TOP, "src"]),
         ]
     );
     assert_eq!(got[6], states(&["lib"]));
 }
 
-/// A project of one of the four other backends that states no key states nothing, and its root is inferred.
+/// A project of one of the four other backends that states no key states nothing, and its roots are inferred.
 ///
 /// Scenario: projects of flit-core, `uv_build`, poetry-core and pdm-backend at the tree's top, each with no key, its package under `src` and then in its folder.
 ///
 /// Expected behavior:
-/// - each states nothing, and is rooted at `src` and then at the top, as its build in place puts them.
+/// - each states nothing, and is rooted at the top and then `src` where its package stands under `src`, and at the top alone where it stands in its folder.
 #[test]
 fn a_project_of_the_four_other_backends_with_no_key_is_rooted_where_it_is_inferred() {
     let cases: Vec<(Value, &[&str])> = BACKENDS
@@ -126,7 +126,7 @@ fn a_project_of_the_four_other_backends_with_no_key_is_rooted_where_it_is_inferr
 
     let inferred: Vec<_> = BACKENDS
         .iter()
-        .flat_map(|_| [nothing("src"), nothing(TOP)])
+        .flat_map(|_| [nothing(&[TOP, "src"]), nothing(&[TOP])])
         .collect();
     assert_eq!(each_held(&cases), inferred);
 }

@@ -163,7 +163,9 @@ where
     C: Caches,
 {
     /// Returns each base of `commits`, its tree in `history` with its graph
-    /// built; where one is refused, the head `tree`, whose entries are
+    /// built under the head's `roots` that hold a file of it, as
+    /// [`Building::base_built`] builds it; where one is refused, the head
+    /// `tree`, linked under `roots`, whose entries are
     /// `entries` read through their links as `through`, is linked whole
     /// first, and its refusal, where it has one, comes before the base's (1.4
     /// of `docs/spec/impact.md`).
@@ -176,28 +178,28 @@ where
         folder: &str,
         (tree, history): (&T, &W::History),
         (entries, through): (&[Entry], &ReadThrough<'_>),
-        asked: &Asked,
-        commits: &[String],
+        (roots, commits): (&[String], &[String]),
     ) -> Result<Vec<BaseBuilt<<W::History as Revisions>::Tree>>, Unimpacted> {
         let bases = commits
             .iter()
             .map(|commit| {
                 let at_base = history.tree(commit).map_err(refused(folder, Side::Base))?;
                 let built = self
-                    .built(folder, &at_base, asked.roots())
+                    .base_built(folder, &at_base, roots)
                     .map_err(unbuilt(Side::Base))?;
                 Ok((at_base, built))
             })
             .collect::<Result<Vec<_>, Unresolved>>();
         bases.or_else(|base| {
-            self.built_through(folder, tree, (entries, through), asked.roots())
+            self.built_through(folder, tree, (entries, through), roots)
                 .map_err(unbuilt(Side::Head))?;
             Err(base.into())
         })
     }
 
     /// Returns the graph of the head `tree`, whose entries are `entries`,
-    /// read through their links as `through`: the one kept, where the last
+    /// read through their links as `through`, under the roots `roots`: the
+    /// one kept, where the last
     /// run kept it; else written from its one base of `bases`, where the
     /// head is a revision that `asked` names and has one merge base, the
     /// base's layer of names answers the change and the engine does not
@@ -212,10 +214,9 @@ where
         folder: &str,
         tree: &T,
         (entries, through): (&[Entry], &ReadThrough<'_>),
-        asked: &Asked,
+        (asked, roots): (&Asked, &[String]),
         bases: &[BaseBuilt<<W::History as Revisions>::Tree>],
     ) -> Result<(Snapshot, Said, Linked), Unanswered> {
-        let roots = asked.roots();
         if self.heads_whole() {
             self.had("linked whole");
             return self.built_through(folder, tree, (entries, through), roots);

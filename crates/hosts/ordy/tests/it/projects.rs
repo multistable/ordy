@@ -61,15 +61,31 @@ const ROOTLESS: [(&str, &str); 2] = [
     ("app.py", ""),
 ];
 
+/// Returns each root that `profile` uses, by its folder, with its source.
+fn used(profile: &formats::Profile) -> Vec<(String, RootSource)> {
+    let roots = profile.roots.used.items().iter();
+    roots
+        .map(|root| (root.folder.clone(), root.source.clone()))
+        .collect()
+}
+
+/// Returns each project that `profile` passes over, by its file, with why.
+fn passed(profile: &formats::Profile) -> Vec<(String, Why)> {
+    let projects = profile.roots.passed_over.items().iter();
+    projects
+        .map(|passed| (passed.file.clone(), passed.why.clone()))
+        .collect()
+}
+
 /// The program reads each project's file for its roots: the folders that it states and that hold a file are roots, one that holds none is dropped, and a project passed over, for a form that is not read or an invalid file, is rooted where it infers and named with why.
 ///
-/// Scenario: three repositories that `git init` made. The first holds a project of hatchling whose `packages` names `src`, the package itself, whose `src/a.py` imports `src.b` and `src/b.py` imports `src.a`; and the project `tools`, whose backend is `maturin`. The second's project is of `uv_build` and names the `module-root` `lib`, which holds no file. The third's `pyproject.toml` is no TOML. The program is asked `profile` of each by its path.
+/// Scenario: three repositories that `git init` made. The first holds a project of hatchling whose `packages` names `src`, the package itself, whose `src/a.py` imports `src.b` and `src/b.py` imports `src.a`; and the project `tools`, whose backend is `maturin`. The second's project is of `uv_build` and names the `module-root` `lib`, which holds no file. The third holds `app.py` at its top, with no `pyproject.toml` there, and the project `lib`, whose `pyproject.toml` is no TOML, beside `lib/core.py`; a top's `pyproject.toml` that is no TOML is the configuration's file, and refuses the profile (`roots.rs`). The program is asked `profile` of each by its path.
 ///
 /// Expected behavior:
 /// - the three repositories are made, and each profile exits `0`;
 /// - the first's one cycle holds `src/a.py` and `src/b.py`, under the top, stated by `pyproject.toml`, and `tools`, inferred; its one project passed over is `tools/pyproject.toml`, for a form that is not read, its build backend `maturin` named;
 /// - the second drops `lib`, stated by `pyproject.toml`, which holds no file, is rooted at the top, inferred, and passes nothing over;
-/// - the third is rooted at the top, inferred, and passes `pyproject.toml` over for its invalid file, in the words of the reader of TOML.
+/// - the third is rooted at the top and then `lib`, each inferred, and passes `lib/pyproject.toml` over for its invalid file, in the words of the reader of TOML.
 #[test]
 fn the_program_reads_each_project_s_file_for_its_roots() {
     let (room, home) = fresh("projects").unwrap();
@@ -84,7 +100,11 @@ fn the_program_reads_each_project_s_file_for_its_roots() {
         repository(
             &broken,
             &home,
-            &[("pyproject.toml", "[project\n"), ("app.py", "")],
+            &[
+                ("app.py", ""),
+                ("lib/core.py", ""),
+                ("lib/pyproject.toml", "[project\n"),
+            ],
         )
         .unwrap(),
     ];
@@ -102,15 +122,6 @@ fn the_program_reads_each_project_s_file_for_its_roots() {
     let largest = first.cycles.largest.as_ref().map(Listed::files);
     let cycle = ["src/a.py".to_owned(), "src/b.py".to_owned()];
     assert_eq!((first.cycles.count, largest), (1, Some(&cycle[..])));
-    let used = |profile: &formats::Profile| -> Vec<(String, RootSource)> {
-        profile
-            .roots
-            .used
-            .items()
-            .iter()
-            .map(|root| (root.folder.clone(), root.source.clone()))
-            .collect()
-    };
     let stated_by = RootSource::Stated {
         file: "pyproject.toml".to_owned(),
     };
@@ -121,22 +132,20 @@ fn the_program_reads_each_project_s_file_for_its_roots() {
             ("tools".to_owned(), RootSource::Inferred)
         ]
     );
-    let passed = |profile: &formats::Profile| -> Vec<(String, Why)> {
-        profile
-            .roots
-            .passed_over
-            .items()
-            .iter()
-            .map(|passed| (passed.file.clone(), passed.why.clone()))
-            .collect()
-    };
     let unread = form("the build backend `maturin` is not read");
     assert_eq!(
         passed(&first),
         [("tools/pyproject.toml".to_owned(), unread)]
     );
     let top = [(".".to_owned(), RootSource::Inferred)];
-    assert_eq!((used(&second), used(&third)), (top.to_vec(), top.to_vec()));
+    let beside = [
+        (".".to_owned(), RootSource::Inferred),
+        ("lib".to_owned(), RootSource::Inferred),
+    ];
+    assert_eq!(
+        (used(&second), used(&third)),
+        (top.to_vec(), beside.to_vec())
+    );
     assert_eq!(passed(&second), []);
     assert_eq!(
         second.roots.dropped.items(),
@@ -148,7 +157,7 @@ fn the_program_reads_each_project_s_file_for_its_roots() {
     );
     let invalid = passed(&third);
     assert!(
-        matches!(&invalid[..], [(file, Why::Invalid { detail })] if file == "pyproject.toml" && detail.starts_with("the file is no TOML: ")),
+        matches!(&invalid[..], [(file, Why::Invalid { detail })] if file == "lib/pyproject.toml" && detail.starts_with("the file is no TOML: ")),
         "{invalid:?}"
     );
 }
@@ -338,24 +347,6 @@ fn the_program_takes_a_link_for_setuptools_own_file_of_a_project_of_setuptools_a
         .collect();
     assert_eq!(codes, [Some(0); 2]);
     let [first, second] = printed.map(|printed| profiled(&printed).unwrap());
-    let used = |profile: &formats::Profile| -> Vec<(String, RootSource)> {
-        profile
-            .roots
-            .used
-            .items()
-            .iter()
-            .map(|root| (root.folder.clone(), root.source.clone()))
-            .collect()
-    };
-    let passed = |profile: &formats::Profile| -> Vec<(String, Why)> {
-        profile
-            .roots
-            .passed_over
-            .items()
-            .iter()
-            .map(|passed| (passed.file.clone(), passed.why.clone()))
-            .collect()
-    };
     assert_eq!(used(&first), [(".".to_owned(), RootSource::Inferred)]);
     let beside = form("`setup.py` stands beside the file");
     assert_eq!(passed(&first), [("pyproject.toml".to_owned(), beside)]);
