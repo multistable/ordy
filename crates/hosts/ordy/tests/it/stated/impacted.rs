@@ -318,7 +318,7 @@ fn a_change_is_answered_the_same_whatever_the_cache_holds_and_of_the_history_as_
 /// - with nothing changed, and with `sub` left empty, the change is empty, narrowed, and owes nothing; with the submodule alone moved it is not empty, is `everything`, by `unread` at `sub`, and owes `tests/test_alone.py`, which checked `sub`.
 #[test]
 fn a_submodule_in_which_something_moved_is_a_changed_path_that_no_recording_explains() {
-    let made = Submoduled::made("impacted-submodule").unwrap();
+    let made = Submoduled::made("impacted-submodule", "sub").unwrap();
     let (top, sub) = (&made.top, &made.sub);
     let asked = |words: &[&str]| made.asked(words).unwrap();
     let record = ["commit", "--quiet", "--no-verify", "--all", "-m", "step"];
@@ -419,7 +419,7 @@ fn a_change_that_git_lists_nothing_of_is_empty_and_a_policy_that_moved_is_none()
 /// - each of the four answers is `everything`, by `unread` at `sub` alone, and owes `tests/test_alone.py`, by the recording.
 #[test]
 fn a_submodule_that_one_tree_alone_holds_is_a_changed_path_that_no_recording_explains() {
-    let made = Submoduled::made("impacted-submodule-alone").unwrap();
+    let made = Submoduled::made("impacted-submodule-alone", "sub").unwrap();
     let both_ways = || {
         assert!(made.step(&made.top, &["add", "--all"]).unwrap());
         let of_the_tree = made.asked(&["--base", "HEAD"]).unwrap();
