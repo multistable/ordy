@@ -137,8 +137,8 @@
               "says": {
                 "enum": [
                   "removed",
-                  "changed",
                   "declined",
+                  "changed",
                   "added"
                 ]
               },

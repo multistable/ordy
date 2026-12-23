@@ -109,12 +109,13 @@ impl RuleChange {
             && (removed || self.place == other.place)
     }
 
-    /// Returns the rank of what it says, in the order of the page's words.
+    /// Returns the rank of what it says, in the order of a list: `removed`,
+    /// `declined`, `changed`, then `added`.
     pub(super) const fn rank(&self) -> u8 {
         match self.altered {
             Altered::Removed => 0,
-            Altered::Changed(_) => 1,
-            Altered::Declined => 2,
+            Altered::Declined => 1,
+            Altered::Changed(_) => 2,
             Altered::Added(_) => 3,
         }
     }

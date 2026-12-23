@@ -42,7 +42,7 @@ fn changed() -> Record {
 /// Scenario: the record of `changed` is written and read back, its four changes given out of their order; then the example record with `rule_changes` `unread` and no change; then the example record.
 ///
 /// Expected behavior:
-/// - the first is read back with its changes in the order of their codes, then their words: `changed` before `added` of `billing/ledger`; it meets `record.v1`, and its `removed` holds no `name`;
+/// - the first is read back with its changes in the order of their words, `removed`, `declined`, `changed`, then `added`, whatever their codes; it meets `record.v1`, and its `removed` holds no `name`;
 /// - the second is read back `unread`, with no change, and meets `record.v1`;
 /// - the third holds no `rule_changes`.
 #[test]
@@ -70,10 +70,10 @@ fn rule_changes_are_written_read_back_and_meet_the_schema() {
     assert_eq!(
         order,
         [
-            ("billing/ledger", Altered::Changed),
-            ("billing/ledger", Altered::Added),
             ("billing/no-cycles", Altered::Removed),
             ("ordy/no-missing-import", Altered::Declined),
+            ("billing/ledger", Altered::Changed),
+            ("billing/ledger", Altered::Added),
         ]
     );
     assert!(validator().is_valid(&written));

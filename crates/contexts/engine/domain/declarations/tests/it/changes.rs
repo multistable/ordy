@@ -143,7 +143,7 @@ fn exception(line: u32, rule: &str) -> Table {
 /// - `declined` of `ordy/no-cycle-at-import` at the head's line 1;
 /// - `added` of the units' `reads` at the head's line 12, and of their `open` at line 13, coded `//shop/*`;
 /// - `added` of the exception, its key `exceptions`, coded `keep-a`, at line 20;
-/// - nothing of `keep-c`, nor of `keep-a`'s `why`; and the changes in the order of their codes, then their words.
+/// - nothing of `keep-c`, nor of `keep-a`'s `why`; and the changes in the order of their words, `removed`, `declined`, `changed`, then `added`, and within each of their places.
 #[test]
 fn each_kind_of_rule_change_is_listed_at_its_place() -> Result<(), Fault> {
     let sets = || (text("shop/domain"), text("shop/infra"));
@@ -200,10 +200,6 @@ fn each_kind_of_rule_change_is_listed_at_its_place() -> Result<(), Fault> {
     assert_eq!(
         said(&changes),
         [
-            one("added", "//shop/*", Some("open"), ("ordy.toml", 13)),
-            one("added", "//shop/*", Some("reads"), ("ordy.toml", 12)),
-            one("changed", "keep-a", Some("mode"), ("ordy.toml", 5)),
-            one("added", "keep-a", Some("exceptions"), ("ordy.toml", 20)),
             one("removed", "keep-b", None, ("ordy.toml", 6)),
             one(
                 "declined",
@@ -211,6 +207,10 @@ fn each_kind_of_rule_change_is_listed_at_its_place() -> Result<(), Fault> {
                 None,
                 ("ordy.toml", 1)
             ),
+            one("changed", "keep-a", Some("mode"), ("ordy.toml", 5)),
+            one("added", "//shop/*", Some("reads"), ("ordy.toml", 12)),
+            one("added", "//shop/*", Some("open"), ("ordy.toml", 13)),
+            one("added", "keep-a", Some("exceptions"), ("ordy.toml", 20)),
         ]
     );
     let granted = changes.iter().find_map(|change| match &change.altered {
@@ -418,7 +418,7 @@ fn a_local_file_is_compared_by_its_path() -> Result<(), Fault> {
 /// Scenario: the first base declares `keep-a`, held, at line 1 and `keep-b` at line 6; the second declares `keep-a`, held, at line 1 and `keep-b` at line 11, and the head lowers `keep-a` and drops `keep-b`; then, a third base that lacks `keep-b`.
 ///
 /// Expected behavior:
-/// - against the first two: `changed` of `keep-a`'s `mode`, and `removed` of `keep-b` at the first's line 6;
+/// - against the first two: `removed` of `keep-b` at the first's line 6, then `changed` of `keep-a`'s `mode`;
 /// - against the first and the third: `changed` alone.
 #[test]
 fn a_rule_change_is_listed_where_every_tree_of_the_base_gives_it() -> Result<(), Fault> {
@@ -457,8 +457,8 @@ fn a_rule_change_is_listed_where_every_tree_of_the_base_gives_it() -> Result<(),
     assert_eq!(
         said(&rule_changes(&[&first, &second], &head)),
         [
-            one("changed", "keep-a", Some("mode"), ("ordy.toml", 5)),
             one("removed", "keep-b", None, ("ordy.toml", 6)),
+            one("changed", "keep-a", Some("mode"), ("ordy.toml", 5)),
         ]
     );
     assert_eq!(

@@ -224,7 +224,7 @@ pub(super) fn declaration(part: &Value) -> Result<DeclarationFinding, RecordErro
 
 /// Returns what `part`, a record's `rule_changes`, holds: its rule changes,
 /// a bounded part whose items stand under `changes`, in the order of their
-/// codes, then their words, their names and their places, and whether it
+/// words, then their places, their codes and their names, and whether it
 /// is `unread`.
 pub(super) fn rule_changes(part: &Value) -> Result<RuleChanges, RecordError> {
     let changes = shown(part, "changes", "rule_changes", rule_change)?;
@@ -235,7 +235,7 @@ pub(super) fn rule_changes(part: &Value) -> Result<RuleChanges, RecordError> {
     };
     let changes = changes.ordered(|change| {
         let place = (change.place.file.clone(), change.place.line);
-        (change.code.clone(), change.says, change.name.clone(), place)
+        (change.says, place, change.code.clone(), change.name.clone())
     });
     Ok(RuleChanges { unread, changes })
 }
@@ -243,7 +243,7 @@ pub(super) fn rule_changes(part: &Value) -> Result<RuleChanges, RecordError> {
 /// Returns the rule change that `part` states.
 fn rule_change(part: &Value) -> Result<RuleChange, RecordError> {
     const FIELD: &str = "rule_changes.changes";
-    const SAYS: &str = "`removed`, `changed`, `declined` or `added`";
+    const SAYS: &str = "`removed`, `declined`, `changed` or `added`";
     let fields = part.as_object().ok_or(refuse(FIELD, "a list of objects"))?;
     let says = text(fields, "says", "rule_changes.changes.says")
         .ok()

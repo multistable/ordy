@@ -141,8 +141,8 @@ result:
                       says:
                         enum:
                           - removed
-                          - changed
                           - declined
+                          - changed
                           - added
                       code:
                         type: string

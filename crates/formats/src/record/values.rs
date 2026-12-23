@@ -113,18 +113,18 @@ pub enum Altered {
     /// The base declares a rule, a `[[units]]` or a template, and the head
     /// does not.
     Removed,
-    /// Both declare it, and a key of it holds another value on the head.
-    Changed,
     /// The head declines a default rule that the base does not.
     Declined,
+    /// Both declare it, and a key of it holds another value on the head.
+    Changed,
     /// The head holds a grant, an exception or an accept that the base
     /// lacks.
     Added,
 }
 
 impl Altered {
-    /// Every word, in the order of the page.
-    pub const ALL: [Self; 4] = [Self::Removed, Self::Changed, Self::Declined, Self::Added];
+    /// Every word, in the order of the page, which a list keeps.
+    pub const ALL: [Self; 4] = [Self::Removed, Self::Declined, Self::Changed, Self::Added];
 
     /// Returns the word, as a record spells it.
     #[must_use]

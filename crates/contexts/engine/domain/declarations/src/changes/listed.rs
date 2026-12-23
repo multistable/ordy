@@ -6,9 +6,11 @@ use super::{RuleChange, RuleFiles};
 
 /// Returns each rule change of the head `head` against the trees of the
 /// base `bases`, where every one of them gives it, as the first gives it,
-/// in the order of their codes, then their words, their keys and their
-/// places (3.12 of `docs/spec/check.md`): none where no base is given. A
-/// rule that the head adds is none.
+/// in the order of their words, `removed`, `declined`, `changed`, then
+/// `added`, so that a bound never hides a rule that is gone behind
+/// additions, then of their places, their codes and their keys (3.12 of
+/// `docs/spec/check.md`): none where no base is given. A rule that the
+/// head adds is none.
 #[must_use]
 pub fn rule_changes(bases: &[&RuleFiles], head: &RuleFiles) -> Vec<RuleChange> {
     let Some((first, rest)) = bases.split_first() else {
@@ -29,11 +31,11 @@ pub fn rule_changes(bases: &[&RuleFiles], head: &RuleFiles) -> Vec<RuleChange> {
     changes.sort_by(|one, other| {
         let key = |change: &RuleChange| {
             (
-                change.code.clone(),
                 change.rank(),
-                change.key().map(str::to_owned),
                 change.place.file.clone(),
                 change.place.line,
+                change.code.clone(),
+                change.key().map(str::to_owned),
             )
         };
         key(one).cmp(&key(other))

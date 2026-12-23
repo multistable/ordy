@@ -229,7 +229,7 @@ fn the_schema_gives_each_table_of_the_page_its_fields_and_requires_those_always_
 /// - a rule's verdicts are `kept`, `possibly_broken`, `broken` and `not_judged`, and a finding's `broken` and `possibly_broken`;
 /// - the states are `new`, `owed`, `accepted` and `design`;
 /// - an edge is `certain` or `possible`;
-/// - a rule change says `removed`, `changed`, `declined` or `added`.
+/// - a rule change says `removed`, `declined`, `changed` or `added`.
 #[test]
 fn the_schema_gives_each_field_whose_values_the_page_lists_exactly_those_values() {
     let schema: Value = serde_json::from_str(RECORD_SCHEMA).unwrap();
@@ -256,7 +256,7 @@ fn the_schema_gives_each_field_whose_values_the_page_lists_exactly_those_values(
     );
     assert_eq!(
         values("/properties/rule_changes/properties/changes/items/properties/says"),
-        json!(["removed", "changed", "declined", "added"])
+        json!(["removed", "declined", "changed", "added"])
     );
 }
 

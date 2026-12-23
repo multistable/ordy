@@ -191,8 +191,9 @@ pub struct RuleChanges {
     /// Whether a tree of the base holds a configuration or a local file that
     /// does not read, so that no rule change is counted.
     pub unread: bool,
-    /// The rule changes, those that it names in the order of their codes,
-    /// then their words, their names and their places.
+    /// The rule changes, those that it names in the order of their words,
+    /// `removed`, `declined`, `changed` and `added`, then their places,
+    /// their codes and their names.
     pub changes: Shown<RuleChange>,
 }
 
