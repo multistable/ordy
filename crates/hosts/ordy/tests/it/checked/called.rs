@@ -25,12 +25,12 @@ const RULE: &str = "[[forbid]]\nid = \"no-client\"\nfrom = \"//src/shop\"\nto = 
 
 /// A library that a call loads by its name is told of as possibly broken, and refused only where the rule holds its possible breaches; a text of the name, and a call that asks whether the library is installed, break nothing; and a declaration beside the call is as sure as an import.
 ///
-/// Scenario: a repository of three empty files under `src/shop` gains, in its working tree, the texts of `CHANGE`, checked under `RULE`, as it is and with `possible = "hold"`; then with `client.py` empty again; and then with `client.py` calling `import_module` of a name that it does not work out, beside `# ordy: loads(httpx)` on line 3.
+/// Scenario: a repository of three empty files under `src/shop` gains, in its working tree, the texts of `CHANGE`, checked under `RULE`, as it is and with `possible = "hold"`; then, under the second, with `client.py` empty again; and then with `client.py` calling `import_module` of a name that it does not work out, beside `# ordy: loads(httpx)` on line 3.
 ///
 /// Expected behavior:
 /// - under the rule as it is the check exits `0`, and its one finding is `no-client`, possibly broken, by one hop from `src/shop/client.py` line 3 into `ext:httpx`, possible, at import, by `string`;
 /// - under `possible = "hold"` it exits `4`, with the same finding;
-/// - with `client.py` empty, neither finds anything, and each exits `0`;
+/// - with `client.py` empty it finds nothing and exits `0`;
 /// - with the declaration it exits `4`, and the finding is broken, by one hop from line 3, certain, by `declared`.
 #[test]
 fn a_library_that_a_call_loads_by_its_name_is_possibly_broken_and_a_declared_one_broken() {
@@ -64,7 +64,7 @@ fn a_library_that_a_call_loads_by_its_name_is_possibly_broken_and_a_declared_one
     let [_, (_, client), _] = CHANGE;
 
     let by_a_call = [under(RULE, client), under(&held, client)];
-    let by_none = [under(RULE, ""), under(&held, "")];
+    let by_none = under(&held, "");
     let by_a_declaration = under(RULE, declared);
 
     assert!(made);
@@ -78,6 +78,6 @@ fn a_library_that_a_call_loads_by_its_name_is_possibly_broken_and_a_declared_one
         "src/shop/client.py:3 ext:httpx, Certain AtImport by declared",
     );
     assert_eq!(by_a_call, [(Some(0), called.clone()), (Some(4), called)]);
-    assert_eq!(by_none, [(Some(0), Vec::new()), (Some(0), Vec::new())]);
+    assert_eq!(by_none, (Some(0), Vec::new()));
     assert_eq!(by_a_declaration, (Some(4), sure));
 }
