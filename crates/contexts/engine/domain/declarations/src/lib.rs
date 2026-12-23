@@ -14,9 +14,12 @@
 //! the top, which [`resolve`] gives to the unit whose folder holds it, and
 //! [`within`] holds each rule that speaks for one unit to it on a head.
 //! [`drafted`] writes a draft as the document that declares it, and [`held`]
-//! holds that a check of a graph keeps every rule of one. The statements are
-//! those of `docs/spec/documents.md`, of sections 12 to 15 of
-//! `docs/spec/rules.md` and of section 3 of `docs/spec/init.md`.
+//! holds that a check of a graph keeps every rule of one. [`rule_changes`]
+//! compares the [`RuleFiles`] of a base with a head's, place by place, each
+//! value in its normal form, and gives each [`RuleChange`]. The statements
+//! are those of `docs/spec/documents.md`, of sections 12 to 15 of
+//! `docs/spec/rules.md`, of 3.12 of `docs/spec/check.md` and of section 3
+//! of `docs/spec/init.md`.
 //!
 //! # Examples
 //!
@@ -64,6 +67,7 @@
 //! ```
 
 mod aside;
+mod changes;
 mod closure;
 mod document;
 mod drafted;
@@ -83,6 +87,7 @@ mod values;
 mod why;
 
 pub use aside::{Aside, Limited, Placed, Taken};
+pub use changes::{Added, Altered, Part, RuleChange, RuleFiles, rule_changes};
 pub use document::{Entry, Table, Value};
 pub use drafted::{drafted, held};
 pub use fault::{Fault, QUOTED, Reason, Templated, quoted, unwritten};

@@ -250,7 +250,20 @@ pub(super) fn held(record: &Record) -> Result<(), RecordError> {
         return Err(unheld("6.8", &rule.id));
     }
     declared_once(record)?;
-    unaccepted_adds_up(record)
+    unaccepted_adds_up(record)?;
+    changes_hold(record)
+}
+
+/// Holds 6.12: `rule_changes` stands only in a record with a `base`, and,
+/// where it is `unread`, counts no rule change.
+fn changes_hold(record: &Record) -> Result<(), RecordError> {
+    match &record.rule_changes {
+        Some(_) if record.base.is_none() => Err(unheld("6.12", "rule_changes")),
+        Some(changes) if changes.unread && changes.changes.total() > 0 => {
+            Err(unheld("6.12", "rule_changes.unread"))
+        }
+        Some(_) | None => Ok(()),
+    }
 }
 
 /// Returns whether `found`, a finding of the declarations, stands where its

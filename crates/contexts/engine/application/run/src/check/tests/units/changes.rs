@@ -1,0 +1,191 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! What a check finds that its change did to what the base's rule files declare: each rule change, which refuses nothing; a default that a first configuration declines; a base that does not read, said and never refusing; and two merge bases, of which a rule change is listed where both give it (3.11, 3.12 of `docs/spec/check.md`).
+
+use declarations::{Altered, Entry, Table, Value};
+use ports::{MemoryProjects, MemoryRevisions};
+
+use super::super::declared::{declaring, text};
+use super::super::{commit, engine, history, judged};
+use super::asides::{checked_apart, exception};
+use super::standing::{RULE, domain, forbid};
+use crate::check::{Judged, RuleChanges};
+
+/// The base: `a.py` names nothing of `infra`.
+const BASE: [(&str, &str); 1] = [("shop/domain/a.py", "x = 1\n")];
+
+/// The head: `a.py` names `x.py`, a new breach of the forbid.
+const HEAD: [(&str, &str); 1] = [("shop/domain/a.py", "import shop.infra.x\n")];
+
+/// Returns the forbid of these tests in the mode `mode`, at line 3.
+fn moded(mode: &str) -> Table {
+    let (_, mut table) = forbid();
+    table.entries.push(text("mode", 3, mode));
+    table
+}
+
+/// Returns each rule change that `judged` lists, as what it says, its code, its key, its file and its line; or `unread`.
+fn listed(judged: &Judged) -> Vec<(&'static str, String, Option<String>, String, u32)> {
+    let RuleChanges::Listed(changes) = &judged.rule_changes else {
+        return vec![("unread", String::new(), None, String::new(), 0)];
+    };
+    let said = changes.iter().map(|change| {
+        let says = match change.altered {
+            Altered::Removed => "removed",
+            Altered::Changed(_) => "changed",
+            Altered::Declined => "declined",
+            Altered::Added(_) => "added",
+        };
+        let key = change.key().map(str::to_owned);
+        let place = (change.place.file.clone(), change.place.line);
+        (says, change.code.clone(), key, place.0, place.1)
+    });
+    said.collect()
+}
+
+/// A change that lowers a held rule to `report` lists it, at the head's line of `mode`, and the check refuses as the rule's mode on the head says, the change listed or not.
+///
+/// Scenario: the root declares the forbid `domain-no-infra`, held on the base and `mode = "report"` at line 3 on the head; the head's `a.py` names `infra/x.py`, a new breach.
+///
+/// Expected behavior:
+/// - one rule change: `changed`, `domain-no-infra`, its key `mode`, at `ordy.toml`'s line 3;
+/// - the new breach is counted, and the check does not refuse.
+#[test]
+fn a_change_that_lowers_a_rule_lists_it_and_refuses_as_the_head_s_mode_says() {
+    let judged = checked_apart(
+        (&domain(&BASE), &domain(&HEAD)),
+        (
+            Some(declaring(vec![forbid()])),
+            declaring(vec![("forbid", moded("report"))]),
+        ),
+        (&[], &[]),
+    );
+
+    assert_eq!(
+        listed(&judged),
+        [(
+            "changed",
+            RULE.to_owned(),
+            Some("mode".to_owned()),
+            "ordy.toml".to_owned(),
+            3
+        )]
+    );
+    let rule = judged.rules.iter().find(|rule| rule.id == RULE).unwrap();
+    assert_eq!(rule.new.certain, 1);
+    assert!(!judged.refuses);
+}
+
+/// A base with no configuration holds the default rules: a first configuration that declines one lists it, and a rule that it adds is none.
+///
+/// Scenario: the base holds no rule file; the head's `ordy.toml` declines `ordy/no-missing-import` at line 1 and declares the forbid `domain-no-infra`.
+///
+/// Expected behavior:
+/// - one rule change: `declined`, `ordy/no-missing-import`, at `ordy.toml`'s line 1.
+#[test]
+fn a_first_configuration_lists_a_default_that_it_declines_and_no_rule_that_it_adds() {
+    let mut root = declaring(vec![forbid()]);
+    root.entries.push(Entry {
+        key: "decline".to_owned(),
+        line: 1,
+        value: Value::List(vec![(1, Value::Text("ordy/no-missing-import".to_owned()))]),
+    });
+    let own = "# the head's rules\n";
+    let projects = MemoryProjects::new().with_document(own.as_bytes(), &[], Ok(Some(root)));
+    let head = [domain(&HEAD), vec![("ordy.toml", own)]].concat();
+
+    let judged = judged(&engine(&head, history(&domain(&BASE), &head), projects)).unwrap();
+
+    assert_eq!(
+        listed(&judged),
+        [(
+            "declined",
+            "ordy/no-missing-import".to_owned(),
+            None,
+            "ordy.toml".to_owned(),
+            1
+        )]
+    );
+}
+
+/// A base whose rule files do not read lists no rule change and says so, and refuses nothing of the check.
+///
+/// Scenario: the base's root declares the forbid held, and an exception of it that holds `mark`, which this version refuses; the head's lowers the forbid to `report`.
+///
+/// Expected behavior:
+/// - the rule changes are `unread`;
+/// - the check is judged, and does not refuse.
+#[test]
+fn a_base_whose_rule_files_do_not_read_lists_none_and_says_so() {
+    let mut marked = exception(10, RULE, ("shop/domain/a.py", "shop/infra/x.py"));
+    marked.entries.push(text("mark", 11, "debt"));
+    let base = declaring(vec![forbid(), ("exceptions", marked)]);
+
+    let judged = checked_apart(
+        (&domain(&BASE), &domain(&HEAD)),
+        (Some(base), declaring(vec![("forbid", moded("report"))])),
+        (&[], &[]),
+    );
+
+    assert_eq!(judged.rule_changes, RuleChanges::Unread);
+    assert!(!judged.refuses);
+}
+
+/// With two merge bases, a rule change is listed where both give it.
+///
+/// Scenario: a criss-cross whose merge bases are `c2` and `c3`: `c2`'s root declares the forbid held and the forbid `spare`, `c3`'s the forbid held alone; the head's lowers the forbid to `report` and declares no `spare`.
+///
+/// Expected behavior:
+/// - one rule change: `changed` of the forbid's `mode`; `spare`, which `c3` does not declare, is not `removed`.
+#[test]
+fn with_two_merge_bases_a_rule_change_is_listed_where_both_give_it() {
+    let (first, second, own) = ("# c2\n", "# c3\n", "# head\n");
+    let (_, spare) = forbid();
+    let spare = Table {
+        line: 10,
+        entries: spare
+            .entries
+            .into_iter()
+            .map(|entry| match entry.key.as_str() {
+                "id" => text("id", 11, "spare"),
+                _ => entry,
+            })
+            .collect(),
+    };
+    let projects = MemoryProjects::new()
+        .with_document(
+            first.as_bytes(),
+            &[],
+            Ok(Some(declaring(vec![forbid(), ("forbid", spare)]))),
+        )
+        .with_document(second.as_bytes(), &[], Ok(Some(declaring(vec![forbid()]))))
+        .with_document(
+            own.as_bytes(),
+            &[],
+            Ok(Some(declaring(vec![("forbid", moded("report"))]))),
+        );
+    let files = |own| [domain(&BASE), vec![("ordy.toml", own)]].concat();
+    let head = [domain(&HEAD), vec![("ordy.toml", own)]].concat();
+    let history = MemoryRevisions::new()
+        .with("c1", commit("c1", &domain(&BASE)))
+        .with_parents("c2", commit("c2", &files(first)), &["c1"])
+        .with_parents("c3", commit("c3", &files(second)), &["c1"])
+        .with_parents("c4", commit("c4", &head), &["c2", "c3"])
+        .with_parents("c5", commit("c5", &head), &["c3", "c2"])
+        .named("HEAD", "c4")
+        .named("origin/main", "c5")
+        .with_default("origin/main");
+
+    let judged = judged(&engine(&head, history, projects)).unwrap();
+
+    assert_eq!(judged.base.commits, ["c2", "c3"]);
+    assert_eq!(
+        listed(&judged),
+        [(
+            "changed",
+            RULE.to_owned(),
+            Some("mode".to_owned()),
+            "ordy.toml".to_owned(),
+            3
+        )]
+    );
+}

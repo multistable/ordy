@@ -21,13 +21,13 @@ mod tests;
 pub use check::{
     ACCEPT_MATCHES_NOTHING, BENEATH_THE_TOP, Base, BaseFrom, Configuration, Counts,
     DeclarationFinding, EXCEPTION_MATCHES_NOTHING, Lines, LocalFile, MATCHES_NOTHING, NOT_A_UNIT,
-    NOT_EXHAUSTIVE, OUTSIDE, OVER_LIMIT, OVERRIDDEN, Paid, Place, Related, SAME_NAME, SHOWN, Shown,
-    Split, UNITS_NEST, UNUSED, Undecided,
+    NOT_EXHAUSTIVE, OUTSIDE, OVER_LIMIT, OVERRIDDEN, Paid, Place, Related, RuleChange, RuleChanges,
+    SAME_NAME, SHOWN, Shown, Split, UNITS_NEST, UNUSED, Undecided,
 };
 pub(crate) use parts::base_of;
 pub use read::RecordError;
 pub use run::{Accept, Finding, Hop, IgnoredPath, RECORD_VERSION, Record, RuleRecord, Span};
 pub use schema::{RECORD_SCHEMA, record_schema};
 pub(crate) use schema::{base_schema, hop_schema, shown as shown_schema};
-pub use values::{Edge, HopWord, Mode, State, Verdict};
+pub use values::{Altered, Edge, HopWord, Mode, State, Verdict};
 pub(crate) use write::{base as base_value, shown as shown_value};

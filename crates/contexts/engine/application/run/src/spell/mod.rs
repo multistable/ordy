@@ -2,6 +2,7 @@
 //! The spelling: where the engine's own words meet the published language, and the function of each question that a face asks: `profile`, `why`, `reach`, `dependents`, `check`, `impact`, `init`, `migrate` and `freeze`; and the files that a person writes, [`rule_files`].
 
 mod asides;
+mod changes;
 mod compatible;
 mod declared;
 mod freeze;

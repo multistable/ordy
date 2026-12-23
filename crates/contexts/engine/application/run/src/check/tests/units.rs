@@ -12,6 +12,7 @@ use crate::check::{Verdict, Wrong};
 mod accepting;
 mod apart;
 mod asides;
+mod changes;
 mod cycles;
 mod debt;
 mod ends;

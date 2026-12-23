@@ -7,6 +7,7 @@ use formats::{
 };
 use rules::Split;
 
+use super::changes;
 use super::declared::declaration;
 use super::profile::spelled as profiled;
 use super::question::hop;
@@ -163,8 +164,9 @@ fn shown<T, I>(total: usize, named: &[T], item: impl Fn(&T) -> I) -> Shown<I> {
     Shown::naming(total, named.iter().map(item).collect())
 }
 
-/// Returns `judged` as a record, as the program at `version` writes it.
-fn recorded(judged: &Judged, version: &str) -> Record {
+/// Returns `judged` as a record, as the program at `version` writes it,
+/// naming as many rule changes as `named` says.
+fn recorded(judged: &Judged, (named, version): (Named, &str)) -> Record {
     let profile = profiled(&judged.profile, version);
     Record {
         producer: format!("{PROGRAM} {version}"),
@@ -201,6 +203,7 @@ fn recorded(judged: &Judged, version: &str) -> Record {
             }
         })),
         declarations: judged.declarations.iter().map(declaration).collect(),
+        rule_changes: changes::spelled(&judged.rule_changes, named),
         profile: Some(Lines {
             files: profile.files,
             cycles: profile.cycles,
@@ -238,7 +241,7 @@ pub fn native(
     engine
         .judge(asked, base, named)
         .map(|judged| Native {
-            record: recorded(&judged, version),
+            record: recorded(&judged, (named, version)),
             contracts: judged.contracts,
         })
         .map_err(|unjudged| Box::new(Refused::unjudged(asked.folder(), unjudged)))

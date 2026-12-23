@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use declarations::{
-    Attached, Declarations, Found, Grants, Placed, Resolved, Says, Taken, Why, resolve,
+    Attached, Declarations, Found, Grants, Placed, Resolved, RuleFiles, Says, Taken, Why, resolve,
 };
 use graph::{Alignment, Atoms, Base, Builder, FileId, Forest, Graph, Head};
 use ports::{Caches, Parser, Projects, Revisions, Tree, TreeError, WorkingTrees};
@@ -16,7 +16,7 @@ use super::contracts::contracts;
 use super::scoped::scoped;
 use crate::Because;
 use crate::build;
-use crate::check::{self, Judged, LocalFile, Misdeclared, Named, Unjudged, Wrong};
+use crate::check::{self, Judged, LocalFile, Misdeclared, Named, RuleChanges, Unjudged, Wrong};
 use crate::impact;
 use crate::resolve::{self, Side, refused, unbuilt};
 
@@ -87,8 +87,9 @@ where
         let projects = &self.outside().projects;
         let entries = self.entries_of(folder, tree).map_err(unbuilt(Side::Head))?;
         let listed = through(folder, &entries).map_err(unbuilt(Side::Head))?;
-        let (configuration, declarations, policy, beneath) =
+        let (configuration, files, policy, beneath) =
             self.configured_on((tree, &listed), folder)?;
+        let declarations = &files.declarations;
         let resolved = resolve::resolved(history, folder, asked.revision(), base)?;
         let (snapshot, said, linked) = self
             .built_through(folder, tree, (&entries, &listed), asked.roots())
@@ -109,7 +110,7 @@ where
         }
         let file = configuration.as_ref().map(|it| it.file.as_str());
         let plain: Vec<Graph<'_, Base>> = snapshots.iter().map(Graph::of).collect();
-        let (made, forest, carried) = units_on(&head, &declarations, (&plain, &moved), file)?;
+        let (made, forest, carried) = units_on(&head, declarations, (&plain, &moved), file)?;
         let head = head.with_units(&forest);
         // The head's atoms are lent to all that the check asks of the head
         // beside the judging, so that a universe, a glob or a kind that many
@@ -125,7 +126,7 @@ where
         // of either; a rule that the configuration declares may weigh it,
         // named or not; and one that a base names otherwise, or not at all,
         // is moved into what they judge (4.3 of `docs/spec/check.md`).
-        let (rules, made_rules, refused, scope) = scoped(&atoms, &declarations, &made, file)?;
+        let (rules, made_rules, refused, scope) = scoped(&atoms, declarations, &made, file)?;
         let weighed: Vec<_> = rules.iter().chain(&made_rules).cloned().collect();
         let unread = check::unread_of(&head, &said, &weighed);
         let named = |path: &str| head.file(path).and_then(|file| head.module(file));
@@ -140,7 +141,8 @@ where
         let outside = (said.installers.as_slice(), linked.ignored.as_slice());
         let mut told = findings(&atoms, &made, &weighed);
         told.extend(scope.found.iter().map(misdeclared).chain(beneath));
-        let standing = self.standing(folder, &bases, &made.asides);
+        let base_files = self.based(folder, &bases);
+        let standing = standing(&base_files, &made.asides);
         let declared = (
             &rules[..],
             &made_rules[..],
@@ -159,6 +161,7 @@ where
             totals: checked.totals,
             rules: checked.rules,
             declarations: checked.declarations,
+            rule_changes: rule_changes(&base_files, &files),
             new: checked.new,
             owed: checked.owed,
             paid: checked.paid,
@@ -167,43 +170,63 @@ where
         })
     }
 
-    /// Returns, of each of `asides`, the head's exceptions and accepts,
-    /// whether a tree of `bases`, the base's trees of the folder at
-    /// `folder`, declares it too: a standing one, which the change does
-    /// not add (16.6 of `docs/spec/rules.md`). Where a base's declarations
-    /// do not read, every accept of the head is standing, so that it takes
-    /// on only what the base owes and growth is new: a check that cannot
-    /// read the base loosens nothing (3.11 of `docs/spec/check.md`). The
-    /// bases are read only where the head holds an accept, the one aside
-    /// that standing changes.
-    fn standing<T: Tree, S>(&self, folder: &str, bases: &[(T, S)], asides: &[Placed]) -> Vec<bool> {
-        let accept = |placed: &Placed| matches!(placed.aside.taken, Taken::Accept { .. });
-        if !asides.iter().any(accept) {
-            return vec![false; asides.len()];
-        }
+    /// Returns the rule files of each tree of `bases`, the base's trees of
+    /// the folder at `folder`, read as the head's are: none of one whose
+    /// configuration or a local file does not read or is refused, which
+    /// refuses nothing of the check (3.11 of `docs/spec/check.md`).
+    fn based<T: Tree, S>(&self, folder: &str, bases: &[(T, S)]) -> Vec<Option<RuleFiles>> {
         let read = |tree: &T| {
             let entries = self.entries_of(folder, tree).ok()?;
             let listed = through(folder, &entries).ok()?;
-            let (_, declarations, _, _) = self.configured_on((tree, &listed), folder).ok()?;
-            Some(declarations)
+            let (_, files, _, _) = self.configured_on((tree, &listed), folder).ok()?;
+            Some(files)
         };
-        let declared: Option<Vec<Declarations>> =
-            bases.iter().map(|(tree, _)| read(tree)).collect();
-        let Some(declared) = declared else {
-            return asides.iter().map(accept).collect();
-        };
-        let standing = |placed: &Placed| declared.iter().any(|base| base.declares(&placed.aside));
-        asides.iter().map(standing).collect()
+        bases.iter().map(|(tree, _)| read(tree)).collect()
     }
 }
 
+/// Returns, of each of `asides`, the head's exceptions and accepts, whether
+/// a tree of the base, whose rule files `based` holds, declares it too: a
+/// standing one, which the change does not add (16.6 of
+/// `docs/spec/rules.md`). Where a tree's rule files do not read, every
+/// accept of the head is standing, so that it takes on only what the base
+/// owes and growth is new: a check that cannot read the base loosens
+/// nothing (3.11 of `docs/spec/check.md`). Where the head holds no accept,
+/// the one aside that standing changes, none is.
+fn standing(based: &[Option<RuleFiles>], asides: &[Placed]) -> Vec<bool> {
+    let accept = |placed: &Placed| matches!(placed.aside.taken, Taken::Accept { .. });
+    if !asides.iter().any(accept) {
+        return vec![false; asides.len()];
+    }
+    let Some(read) = based.iter().map(Option::as_ref).collect::<Option<Vec<_>>>() else {
+        return asides.iter().map(accept).collect();
+    };
+    let standing = |placed: &Placed| {
+        read.iter()
+            .any(|base| base.declarations.declares(&placed.aside))
+    };
+    asides.iter().map(standing).collect()
+}
+
+/// Returns what the change did to what the rule files of the base, as
+/// `based` holds each tree's, declare, against `head`, the head's: each
+/// rule change, or that a tree's rule files do not read (3.12 of
+/// `docs/spec/check.md`).
+fn rule_changes(based: &[Option<RuleFiles>], head: &RuleFiles) -> RuleChanges {
+    let Some(read) = based.iter().map(Option::as_ref).collect::<Option<Vec<_>>>() else {
+        return RuleChanges::Unread;
+    };
+    RuleChanges::Listed(declarations::rule_changes(&read, head))
+}
+
 /// What a check's tree declares: the configuration at the top, where one
-/// is; the rules that it declares with the local files beneath it; the
-/// policy of its `impact`, where it states one, with its file; and the
-/// finding of each `[tool.ordy]` beneath the top.
+/// is; its rule files, the configuration's and the local files beneath it,
+/// with the rules that they declare; the policy of its `impact`, where it
+/// states one, with its file; and the finding of each `[tool.ordy]` beneath
+/// the top.
 pub(super) type Configured = (
     Option<check::Configured>,
-    Declarations,
+    RuleFiles,
     Option<(::impact::Policy, String)>,
     Vec<Misdeclared>,
 );
@@ -224,13 +247,32 @@ pub(super) fn configured(
     let refuse = |error| -> Unjudged { refused(folder, Side::Head)(error).into() };
     let read = check::configuration((tree, through), projects, folder, refuse)?;
     let policy = policed(folder, read.as_ref())?;
-    let (locals, beneath) = check::locals((tree, through), projects, &refuse)?;
-    let (configuration, mut declarations) = match read {
-        Some((configured, _, declarations)) => (Some(configured), declarations),
-        None => (None, Declarations::default()),
+    let (locals, documents, beneath) = check::locals((tree, through), projects, &refuse)?;
+    let (configuration, files) = rule_files(read, (locals, documents));
+    Ok((configuration, files, policy, beneath))
+}
+
+/// Returns the configuration that `read` holds, where it holds one, and
+/// the rule files of its tree: its document and what it declares, with
+/// `locals`, the local files beneath it, each with its document.
+pub(super) fn rule_files(
+    read: Option<check::Read>,
+    (locals, documents): (Vec<declarations::Local>, Vec<(String, declarations::Table)>),
+) -> (Option<check::Configured>, RuleFiles) {
+    let (configuration, root, mut declarations) = match read {
+        Some((configured, _, declarations, document)) => {
+            let root = (configured.file.clone(), document);
+            (Some(configured), Some(root), declarations)
+        }
+        None => (None, None, Declarations::default()),
     };
     declarations.locals = locals;
-    Ok((configuration, declarations, policy, beneath))
+    let files = RuleFiles {
+        root,
+        locals: documents,
+        declarations,
+    };
+    (configuration, files)
 }
 
 /// Holds that `policy`, with the file that holds it, names tests of `head`
@@ -266,7 +308,7 @@ pub(super) fn policed(
     folder: &str,
     read: Option<&check::Read>,
 ) -> Result<Option<(::impact::Policy, String)>, Unjudged> {
-    let Some((configured, Some((table, paths)), _)) = read else {
+    let Some((configured, Some((table, paths)), _, _)) = read else {
         return Ok(None);
     };
     let empty = Builder::default()
