@@ -7,7 +7,7 @@ use ports::MemoryProjects;
 use super::declared::{OWN, asked, declaring, rule, set, text};
 use super::{engine, history, judged};
 
-use crate::check::judging::members_read;
+use crate::check::nesting::members_read;
 use crate::check::{Verdict, Wrong};
 
 mod accepting;
