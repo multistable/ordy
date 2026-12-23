@@ -30,7 +30,7 @@ const ROOT: &str = "ordy.toml";
     clippy::unwrap_used,
     reason = "a migration whose files do not read back fails the test, as an assertion does"
 )]
-fn declared(migration: &Migration) -> Declarations {
+pub(super) fn declared(migration: &Migration) -> Declarations {
     let mut declarations = Declarations::default();
     let mut locals = Vec::new();
     for written in &migration.files {

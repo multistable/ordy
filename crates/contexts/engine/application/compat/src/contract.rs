@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! A contract made from its options as import-linter 2.15 makes it: its id, its name, its type and its fields, each field required, defaulted or left out as its class says, or why it is not judged (section 3 of `docs/spec/compat.md`).
+//! A contract made from its options as import-linter 2.15 makes it: its id, its name, its type and its fields, each field required, defaulted or left out as its class says, or why it is not judged, with the two options that 2.18 renamed read under either name (section 3 of `docs/spec/compat.md`).
 
 use std::collections::BTreeMap;
 
@@ -13,6 +13,17 @@ use crate::options::{Declared, Raw};
 /// How deep an acyclic siblings contract looks below its ancestors where
 /// it says nothing, as import-linter's `DEFAULT_DEPTH`.
 const DEPTH: i64 = 10;
+
+/// The option of a contract's ignored imports, by its name before
+/// import-linter 2.18 and its name since (2.9 of `docs/spec/compat.md`).
+pub(crate) const IGNORED: (&str, &str) = ("ignore_imports", "ignored_imports");
+
+/// The option of what is done where an ignored import matches none, by its
+/// name before import-linter 2.18 and its name since.
+const UNMATCHED: (&str, &str) = (
+    "unmatched_ignore_imports_alerting",
+    "unmatched_ignored_imports_alerting",
+);
 
 /// A contract, made.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -148,6 +159,31 @@ struct Reading<'d> {
 }
 
 impl Reading<'_> {
+    /// Returns the name under which the contract gives an option that 2.18
+    /// renamed, given by both its names: its name before 2.18 where the
+    /// contract gives that, else its name since.
+    fn named(&self, (before, since): (&'static str, &'static str)) -> &'static str {
+        if self.options.contains_key(before) {
+            before
+        } else {
+            since
+        }
+    }
+
+    /// Returns the error of 2.18 for an option given under both its names,
+    /// the option of the ignored imports first, which it raises before it
+    /// reads any field.
+    fn doubled(&self) -> Option<String> {
+        [IGNORED, UNMATCHED]
+            .into_iter()
+            .find(|(before, since)| {
+                self.options.contains_key(*before) && self.options.contains_key(*since)
+            })
+            .map(|(before, since)| {
+                format!("{before}: Deprecated; it cannot be used together with '{since}'.")
+            })
+    }
+
     /// Returns the field `name` parsed by `parse`, or `default` where the
     /// contract leaves it out; a required field left out, or one refused,
     /// is noted and gives `default`.
@@ -191,9 +227,12 @@ impl Reading<'_> {
         if whole { Scope::Package } else { Scope::Module }
     }
 
-    /// Returns the ignored imports and their alert level.
+    /// Returns the ignored imports and their alert level, each under either
+    /// of its names.
     fn ignored(&mut self) -> Ignored {
-        let imports = self.field("ignore_imports", Need::Optional, Vec::new(), |raw| {
+        let imports = self.named(IGNORED);
+        let unmatched = self.named(UNMATCHED);
+        let imports = self.field(imports, Need::Optional, Vec::new(), |raw| {
             let mut parsed: Vec<Import> = Vec::new();
             for item in items(raw) {
                 let one = import(&item)?;
@@ -203,18 +242,17 @@ impl Reading<'_> {
             }
             Ok(parsed)
         });
-        let alerting = self.field(
-            "unmatched_ignore_imports_alerting",
-            Need::Optional,
-            Alerting::Error,
-            alerting,
-        );
+        let alerting = self.field(unmatched, Need::Optional, Alerting::Error, alerting);
         Ignored { imports, alerting }
     }
 
-    /// Returns `form`, or the contract not judged where a field was
+    /// Returns `form`, or the contract not judged where an option is given
+    /// under both its names, with that error alone, or where a field was
     /// refused, with each refusal by its field's name.
     fn made(self, form: Form) -> Form {
+        if let Some(doubled) = self.doubled() {
+            return Form::NotJudged(format!("its options are invalid: {doubled}"));
+        }
         if self.errors.is_empty() {
             return form;
         }
