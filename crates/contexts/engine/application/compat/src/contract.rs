@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! A contract made from its options as import-linter 2.15 makes it: its id, its name, its type and its fields, each field required, defaulted or left out as its class says, or why it is not judged, with the two options that 2.18 renamed read under either name (section 3 of `docs/spec/compat.md`).
+//! A contract made from its options as import-linter 2.15 makes it: its id, its name, its type and its fields, each field required, defaulted or left out as its class says, or why it is not judged, with the two options that 2.18 renamed read under either name and an option that its type does not read not judged (2.9 and section 3 of `docs/spec/compat.md`).
 
 use std::collections::BTreeMap;
 
@@ -24,6 +24,38 @@ const UNMATCHED: (&str, &str) = (
     "unmatched_ignore_imports_alerting",
     "unmatched_ignored_imports_alerting",
 );
+
+/// The options that every type reads, each under each of its names.
+const EVERY: [&str; 8] = [
+    "id",
+    "name",
+    "type",
+    "broken_contract_guidance",
+    IGNORED.0,
+    IGNORED.1,
+    UNMATCHED.0,
+    UNMATCHED.1,
+];
+
+/// The options that a `forbidden` contract reads beside [`EVERY`].
+const FORBIDDEN: [&str; 4] = [
+    "source_modules",
+    "forbidden_modules",
+    "allow_indirect_imports",
+    "as_packages",
+];
+
+/// The same of a `layers` contract.
+const LAYERS: [&str; 4] = ["layers", "containers", "exhaustive", "exhaustive_ignores"];
+
+/// The same of an `independence` contract.
+const INDEPENDENCE: [&str; 1] = ["modules"];
+
+/// The same of a `protected` contract.
+const PROTECTED: [&str; 3] = ["protected_modules", "allowed_importers", "as_packages"];
+
+/// The same of an `acyclic_siblings` contract.
+const SIBLINGS: [&str; 3] = ["ancestors", "depth", "skip_descendants"];
 
 /// A contract, made.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -246,12 +278,31 @@ impl Reading<'_> {
         Ignored { imports, alerting }
     }
 
-    /// Returns `form`, or the contract not judged where an option is given
-    /// under both its names, with that error alone, or where a field was
-    /// refused, with each refusal by its field's name.
-    fn made(self, form: Form) -> Form {
+    /// Returns `form`, or the contract not judged: where an option is given
+    /// under both its names, with that error alone; where it gives an
+    /// option that neither [`EVERY`] nor `own`, its type's, names, with
+    /// each such option; or where a field was refused, with each refusal by
+    /// its field's name.
+    fn made(self, form: Form, own: &[&str]) -> Form {
         if let Some(doubled) = self.doubled() {
             return Form::NotJudged(format!("its options are invalid: {doubled}"));
+        }
+        let unknown: Vec<String> = self
+            .options
+            .keys()
+            .filter(|key| !EVERY.contains(&key.as_str()) && !own.contains(&key.as_str()))
+            .map(|key| format!("`{key}`"))
+            .collect();
+        if let [one] = unknown.as_slice() {
+            return Form::NotJudged(format!(
+                "it gives {one}, an option that the reading does not read"
+            ));
+        }
+        if let Some((last, rest)) = unknown.split_last() {
+            return Form::NotJudged(format!(
+                "it gives {} and {last}, options that the reading does not read",
+                rest.join(", ")
+            ));
         }
         if self.errors.is_empty() {
             return form;
@@ -271,13 +322,16 @@ impl Reading<'_> {
         let ignored = self.ignored();
         let indirect = self.field("allow_indirect_imports", Need::Optional, false, boolean);
         let scope = self.scope();
-        self.made(Form::Forbidden(Forbidden {
-            sources,
-            targets,
-            indirect,
-            scope,
-            ignored,
-        }))
+        self.made(
+            Form::Forbidden(Forbidden {
+                sources,
+                targets,
+                indirect,
+                scope,
+                ignored,
+            }),
+            &FORBIDDEN,
+        )
     }
 
     /// Returns a `layers` contract; one that is exhaustive with no
@@ -301,20 +355,26 @@ impl Reading<'_> {
                     .to_owned(),
             );
         }
-        self.made(Form::Layers(Layers {
-            stack,
-            containers,
-            exhaustive,
-            exhaustive_ignores,
-            ignored,
-        }))
+        self.made(
+            Form::Layers(Layers {
+                stack,
+                containers,
+                exhaustive,
+                exhaustive_ignores,
+                ignored,
+            }),
+            &LAYERS,
+        )
     }
 
     /// Returns an `independence` contract.
     fn independence(mut self) -> Form {
         let modules = self.expressions("modules", Need::Required, Twice::Once);
         let ignored = self.ignored();
-        self.made(Form::Independence(Independence { modules, ignored }))
+        self.made(
+            Form::Independence(Independence { modules, ignored }),
+            &INDEPENDENCE,
+        )
     }
 
     /// Returns a `protected` contract.
@@ -323,12 +383,15 @@ impl Reading<'_> {
         let allowed = self.expressions("allowed_importers", Need::Required, Twice::Kept);
         let ignored = self.ignored();
         let scope = self.scope();
-        self.made(Form::Protected(Protected {
-            modules,
-            allowed,
-            scope,
-            ignored,
-        }))
+        self.made(
+            Form::Protected(Protected {
+                modules,
+                allowed,
+                scope,
+                ignored,
+            }),
+            &PROTECTED,
+        )
     }
 
     /// Returns an `acyclic_siblings` contract.
@@ -337,12 +400,15 @@ impl Reading<'_> {
         let depth = self.field("depth", Need::Optional, DEPTH, |raw| whole(raw, 0));
         let skipped = self.expressions("skip_descendants", Need::Optional, Twice::Once);
         let ignored = self.ignored();
-        self.made(Form::Siblings(Siblings {
-            ancestors,
-            depth: usize::try_from(depth).unwrap_or(usize::MAX),
-            skipped,
-            ignored,
-        }))
+        self.made(
+            Form::Siblings(Siblings {
+                ancestors,
+                depth: usize::try_from(depth).unwrap_or(usize::MAX),
+                skipped,
+                ignored,
+            }),
+            &SIBLINGS,
+        )
     }
 }
 

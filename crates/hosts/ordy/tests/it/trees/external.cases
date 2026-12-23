@@ -487,6 +487,8 @@ ignored 2
 contract forbidden broken
 pair app.web httpx 2
 ignored 0
+differs broken
+because `*` names `app`, which holds the source module `app.web`, and import-linter 2.18 judges such a pair less the inner module, as the reading does, where 2.15 skips it: the contract is broken by the pair `app.web` to `app` too, by the chain `app.web -> app.store` (1.1 and 4.2 of `docs/spec/compat.md`)
 contract forbidden-directly broken
 pair app.store httpx 1
 ignored 0
@@ -683,6 +685,8 @@ contract every-module-independent kept
 ignored 0
 contract every-module-forbidden kept
 ignored 0
+differs broken
+because `*` names `app`, which holds the source module `app.web`, and import-linter 2.18 judges such a pair less the inner module, as the reading does, where 2.15 skips it: `app.web` imports `app.store` (1.1 and 4.2 of `docs/spec/compat.md`)
 contract every-module-protected kept
 ignored 0
 contract every-container kept
@@ -886,6 +890,8 @@ file .importlinter
 |     shop.*
 contract forbidden-by-a-pattern kept
 ignored 0
+differs broken
+because `shop.*` names `shop.web`, which holds the source module `shop.web.views`, and import-linter 2.18 judges such a pair less the inner module, as the reading does, where 2.15 skips it: `shop.web.views` imports `shop.web.forms` (1.1 and 4.2 of `docs/spec/compat.md`)
 contract protected-by-a-pattern kept
 ignored 0
 contract allowed-importers-by-a-pattern kept

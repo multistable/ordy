@@ -345,7 +345,7 @@ const ABSENT: &str = "No rule says it on this tree: what it would judge is in no
 
 /// Why one has no rule where each of its pairs is one that import-linter
 /// skips.
-const SKIPPED: &str = "No rule says it: import-linter judges none of its pairs, since each of its modules overlaps each one that it may not import, or has none beside it.";
+const SKIPPED: &str = "No rule says it: import-linter judges none of its pairs, since each of its pairs is one module twice, or it has no pair.";
 
 /// Returns `contract` drafted, or not migrated where the compatible
 /// reading does not judge it or no native form says it.

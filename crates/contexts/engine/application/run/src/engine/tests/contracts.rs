@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! What a check in the compatible reading reads of a tree: the facts of the files that its root packages' folders may hold and of every `__init__.py`, every other file standing unread; and the answer of a build that reads every file; `contracts/kept.rs` holds what a check keeps for the next run (2.11 of `docs/spec/compat.md`).
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use compat::{Given, Pair, Report, Verdict};
 use graph::{Graph, Head, InTurn};
 use ports::{
-    Changes, Entry, Ignoring, MemoryCaches, MemoryParser, Place, Revision, Stamp, Token, Tree,
-    TreeError, TreePath, WorkingTrees,
+    Changes, Entry, Ignoring, MemoryCaches, MemoryParser, MemoryProjects, Place, Revision, Stamp,
+    Token, Tool, Tree, TreeError, TreePath, Value, WorkingTrees,
 };
 
 use super::importing;
 use super::kept_graph::{Stamped, here, projects, tree};
 use crate::build::{Reads, Threads};
-use crate::compatible::Unchecked;
+use crate::compatible::{Checked, Unchecked};
 use crate::engine::{Asked, Building, Engine, Outside, Unanswered};
 
 mod kept;
@@ -241,7 +242,8 @@ fn a_build_of_the_root_packages_gives_every_file_the_module_name_that_a_whole_bu
     let through = super::super::building::through("shop", &entries).unwrap();
     let packages = compat::Packages::of(
         &compat::options(&Given::Ini(
-            "[importlinter]\nroot_package = shop\n".to_owned(),
+            "[importlinter]\nroot_package = shop\n\n[importlinter:contract:any]\nname = any\n"
+                .to_owned(),
         ))
         .unwrap()
         .unwrap(),
@@ -276,5 +278,100 @@ fn a_build_of_the_root_packages_gives_every_file_the_module_name_that_a_whole_bu
     assert_eq!(
         extra.and_then(|(_, module, _)| module),
         Some("tools.extra".to_owned())
+    );
+}
+
+/// Returns the contract of `CONTRACTS` as a TOML table holds it: the
+/// session's options and its `contracts`, an array of one table, with
+/// `root` as its root package where one is given.
+fn tabled(root: Option<&str>) -> Tool {
+    let text = |text: &str| Value::Text(text.to_owned());
+    let list = |texts: &[&str]| Value::List(texts.iter().map(|one| text(one)).collect());
+    let contract = Value::Table(BTreeMap::from([
+        ("id".to_owned(), text("apart")),
+        ("name".to_owned(), text("apart")),
+        ("type".to_owned(), text("forbidden")),
+        (
+            "source_modules".to_owned(),
+            list(&["shop.cart", "shop.basket"]),
+        ),
+        (
+            "forbidden_modules".to_owned(),
+            list(&["shop.price", "tools"]),
+        ),
+    ]));
+    let mut table = BTreeMap::from([
+        ("include_external_packages".to_owned(), Value::Boolean(true)),
+        ("contracts".to_owned(), Value::List(vec![contract])),
+    ]);
+    if let Some(root) = root {
+        table.insert("root_package".to_owned(), text(root));
+    }
+    table
+}
+
+/// Returns the check of the tree of `FILES` without `.importlinter` and with `more`, each TOML file of it read by `projects`, of the file that `named` names, where it names one.
+fn checked_toml(
+    more: &[(&'static str, &'static str)],
+    projects: MemoryProjects,
+    named: Option<&str>,
+) -> Result<Checked, Unchecked> {
+    let files: Vec<(&str, &str)> = FILES
+        .iter()
+        .copied()
+        .filter(|(path, _)| *path != ".importlinter")
+        .chain(more.iter().copied())
+        .collect();
+    let building = Building::new(Outside {
+        trees: Locked {
+            tree: tree(&files, &[], &[], Some(here())),
+            locked: "",
+        },
+        parser: parser(),
+        projects,
+        caches: MemoryCaches::new(),
+        threads: Threads::ONE,
+    });
+    building.check(&Asked::at("shop"), named)
+}
+
+/// `importlinter.toml` is read after the other three files, in both of its forms, as 2.18 reads it: its `[tool.importlinter]`, or else its own top where that names a root package; and so is another TOML file that `--config` names; a `pyproject.toml`'s own top is never read so.
+///
+/// Scenario: the tree of `FILES` with no `.importlinter`, whose `pyproject.toml` holds the contracts of `CONTRACTS` at its top, beside an `importlinter.toml` that holds them at its top, then one that holds them under `[tool.importlinter]`, then one that holds them at its top with no root package; and the first under another name, named by `--config`.
+///
+/// Expected behavior:
+/// - the first two are read from `importlinter.toml`, with the report of `CONTRACTS`;
+/// - the third is no file of contracts, nor is `pyproject.toml`, so the check is refused `no_contract_file`;
+/// - the file that `--config` names is read, with the same report.
+#[test]
+fn importlinter_toml_is_read_in_both_its_forms_after_the_other_files() {
+    let top = projects().with_table(b"[project]\n", &[], tabled(Some("shop")));
+    let read = |bytes: &'static str, named: Option<&'static str>| {
+        let path = named.unwrap_or("importlinter.toml");
+        let projects = top
+            .clone()
+            .with_table(b"flat\n", &[], tabled(Some("shop")))
+            .with_tool(b"tool\n", "importlinter", tabled(Some("shop")))
+            .with_table(b"bare\n", &[], tabled(None));
+        checked_toml(&[(path, bytes)], projects, named)
+    };
+
+    let flat = read("flat\n", None).unwrap();
+    let tool = read("tool\n", None).unwrap();
+    let bare = read("bare\n", None);
+    let named = read("flat\n", Some("contracts.toml")).unwrap();
+
+    assert_eq!(
+        (flat.file.as_str(), &flat.report),
+        ("importlinter.toml", &whole())
+    );
+    assert_eq!(
+        (tool.file.as_str(), &tool.report),
+        ("importlinter.toml", &whole())
+    );
+    assert!(matches!(bare, Err(Unchecked::NoFile { .. })), "{bare:?}");
+    assert_eq!(
+        (named.file.as_str(), &named.report),
+        ("contracts.toml", &whole())
     );
 }

@@ -139,6 +139,13 @@ impl<'g, 'bytes, R: Role> Modules<'g, 'bytes, R> {
         self.held.place(name).is_some()
     }
 
+    /// Returns whether the codebase holds `name` as a package, whose folder
+    /// may come to hold more modules.
+    #[must_use]
+    pub(crate) fn package(&self, name: &str) -> bool {
+        self.folders.contains_key(name)
+    }
+
     /// Returns whether grimp's graph holds `name`: a module that the
     /// codebase holds, or an external package that an import which the
     /// session follows reaches.

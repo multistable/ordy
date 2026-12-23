@@ -6,7 +6,7 @@ use std::path::Path;
 use compat::{FILES, Given, Options, Packages};
 use graph::{Graph, Head, Snapshot};
 use ports::{
-    Caches, Entry, Parser, Projects, ReadThrough, Revisions, Tree, TreeError, TreePath,
+    Caches, Entry, Parser, Projects, ReadThrough, Revisions, Tool, Tree, TreeError, TreePath,
     WorkingTrees,
 };
 
@@ -207,10 +207,14 @@ where
     }
 }
 
-/// The key under `[tool]` of a `pyproject.toml` that holds import-linter's options.
+/// The key under `[tool]` of a TOML file that holds import-linter's options.
 const TOOL: &str = "importlinter";
 
-/// Returns the file of import-linter's contracts at the top of `tree`, its options, and what it gives: `named`, where `--config` named one, or else the first of `setup.cfg`, `.importlinter` and `pyproject.toml` that holds them, as import-linter looks (2.1 of `docs/spec/compat.md`).
+/// The keys, either of which at the top of a TOML file other than a
+/// `pyproject.toml` makes that top import-linter's options.
+const ROOTS: [&str; 2] = ["root_package", "root_packages"];
+
+/// Returns the file of import-linter's contracts at the top of `tree`, its options, and what it gives: `named`, where `--config` named one, or else the first of `setup.cfg`, `.importlinter`, `pyproject.toml` and `importlinter.toml` that holds them, as import-linter looks (2.1 of `docs/spec/compat.md`).
 ///
 /// # Errors
 ///
@@ -244,7 +248,7 @@ pub(super) fn contracts(
             .extension()
             .is_some_and(|extension| extension == "toml")
         {
-            Given::Toml(projects.tool(&bytes, TOOL).map_err(unread)?)
+            Given::Toml(table(projects, &bytes, name).map_err(unread)?)
         } else {
             let text =
                 String::from_utf8(bytes).map_err(|_| unread("the file is not UTF-8".to_owned()))?;
@@ -258,6 +262,23 @@ pub(super) fn contracts(
         folder: folder.to_owned(),
         file: looked.join(" "),
     })
+}
+
+/// Returns the table of import-linter's options in `bytes`, a TOML file's,
+/// as 2.18 reads it: its `[tool.importlinter]`, or else, in a file whose
+/// name is not `pyproject.toml`, its own top where that names the root
+/// packages; none where it holds neither.
+///
+/// # Errors
+///
+/// Why the file is no TOML.
+fn table(projects: &impl Projects, bytes: &[u8], name: &str) -> Result<Option<Tool>, String> {
+    let tool = projects.tool(bytes, TOOL)?;
+    if tool.is_some() || Path::new(name).file_name() == Some("pyproject.toml".as_ref()) {
+        return Ok(tool);
+    }
+    let top = projects.table(bytes, &[])?;
+    Ok(top.filter(|top| ROOTS.iter().any(|key| top.contains_key(*key))))
 }
 
 /// Returns the path from the top that `named` gives, as a file is opened
