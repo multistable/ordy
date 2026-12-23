@@ -50,7 +50,7 @@ const STATED: [(&str, &str); 5] = [
     ("src/b.py", "import src.a\n"),
     (
         "tools/pyproject.toml",
-        "[build-system]\nbuild-backend = \"maturin\"\n",
+        "[build-system]\nbuild-backend = \"mesonpy\"\n",
     ),
 ];
 
@@ -81,11 +81,11 @@ fn passed(profile: &formats::Profile) -> Vec<(String, Why)> {
 
 /// The program reads each project's file for its roots: the folders that it states and that hold a file are roots, one that holds none is dropped, and a project passed over, for a form that is not read or an invalid file, is rooted where it infers and named with why.
 ///
-/// Scenario: three repositories that `git init` made. The first holds a project of hatchling whose `packages` names `src`, the package itself, whose `src/a.py` imports `src.b` and `src/b.py` imports `src.a`; and the project `tools`, whose backend is `maturin`. The second's project is of `uv_build` and names the `module-root` `lib`, which holds no file. The third's `pyproject.toml` is no TOML. The program is asked `profile` of each by its path.
+/// Scenario: three repositories that `git init` made. The first holds a project of hatchling whose `packages` names `src`, the package itself, whose `src/a.py` imports `src.b` and `src/b.py` imports `src.a`; and the project `tools`, whose backend is `mesonpy`. The second's project is of `uv_build` and names the `module-root` `lib`, which holds no file. The third's `pyproject.toml` is no TOML. The program is asked `profile` of each by its path.
 ///
 /// Expected behavior:
 /// - the three repositories are made, and each profile exits `0`;
-/// - the first's one cycle holds `src/a.py` and `src/b.py`, under the top, stated by `pyproject.toml`, and `tools`, inferred; its one project passed over is `tools/pyproject.toml`, for a form that is not read, its build backend `maturin` named;
+/// - the first's one cycle holds `src/a.py` and `src/b.py`, under the top, stated by `pyproject.toml`, and `tools`, inferred; its one project passed over is `tools/pyproject.toml`, for a form that is not read, its build backend `mesonpy` named;
 /// - the second drops `lib`, stated by `pyproject.toml`, which holds no file, is rooted at the top, inferred, and passes nothing over;
 /// - the third is rooted at the top, inferred, and passes `pyproject.toml` over for its invalid file, in the words of the reader of TOML: a `pyproject.toml` that is no TOML holds no configuration for a profile, which reads it for `roots` alone.
 #[test]
@@ -130,7 +130,7 @@ fn the_program_reads_each_project_s_file_for_its_roots() {
             ("tools".to_owned(), RootSource::Inferred)
         ]
     );
-    let unread = form("the build backend `maturin` is not read");
+    let unread = form("the build backend `mesonpy` is not read");
     assert_eq!(
         passed(&first),
         [("tools/pyproject.toml".to_owned(), unread)]

@@ -4,7 +4,7 @@
 //! `tree.rs` reads a tree's entries into the codebase's files and what is
 //! left out, from the reading of the tree through its links (1.33 to 1.66), which `tree/links.rs` holds; `stated.rs` reads what a project's file states of its roots,
 //! its tables given as the values of `value.rs`, with what stands beside
-//! it, of `beside.rs`;
+//! it, of `beside.rs`, maturin's keys in `stated/maturin.rs`;
 //! `roots.rs` finds its roots, given, stated or inferred;
 //! `kind.rs` reads a file's kind, source or test, from its path;
 //! `codebase.rs` holds a [`Codebase`]: its files, what is found of its roots,

@@ -14,6 +14,8 @@ use super::codebase::TOP;
 use super::roots::{StatedRoot, States, joined};
 use super::value::Value;
 
+mod maturin;
+
 /// What a project's file states of its roots, as this version reads it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Reading {
@@ -480,6 +482,7 @@ pub fn stated(folder: &str, file: Option<&Value>, paths: &[String], beside: &[Be
             ),
             "poetry.core.masonry.api" => poetry(folder, file),
             "pdm.backend" => one(folder, file, &["tool", "pdm", "build", "package-dir"]),
+            "maturin" => maturin::reading(folder, file),
             _ => Ok(Reading::NotRead),
         }
     };

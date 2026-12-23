@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["ordy profile", "ordy check", "ordy impact", "ordy why", "ordy reach", "ordy dependents", "ordy query", "import ordy"]
+text = "A project whose build backend is `maturin` states its root in `tool.maturin.python-source`, judged by the package under it that the first part of `tool.maturin.module-name` names where one is given: the folder is a root where that path holds a file of the codebase, and is dropped and named where it holds none, as any root that a project states; a project of maturin that gives no `python-source` is rooted where its roots are inferred, as before."

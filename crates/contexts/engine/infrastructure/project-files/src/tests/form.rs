@@ -19,19 +19,19 @@ fn not_read(why: &str) -> Reading {
 
 /// A backend that is none of those read makes the form one that is not read, and the reader names it as the file writes it.
 ///
-/// Scenario: two files of a project at `p` are read, one whose backend is `maturin` and one whose backend is `hatchling.build ` with a space after it.
+/// Scenario: two files of a project at `p` are read, one whose backend is `mesonpy` and one whose backend is `hatchling.build ` with a space after it.
 ///
 /// Expected behavior:
-/// - the first is of a form that is not read, the build backend `maturin` not being read;
+/// - the first is of a form that is not read, the build backend `mesonpy` not being read;
 /// - the second is of a form that is not read, the backend named with its space.
 #[test]
 fn a_backend_that_is_not_read_is_named_as_the_file_writes_it() {
     let (other, spaced) = (
-        read("maturin", "", &[], &[]),
+        read("mesonpy", "", &[], &[]),
         read("hatchling.build ", "", &[], &[]),
     );
 
-    assert_eq!(other, not_read("the build backend `maturin` is not read"));
+    assert_eq!(other, not_read("the build backend `mesonpy` is not read"));
     assert_eq!(
         spaced,
         not_read("the build backend `hatchling.build ` is not read")

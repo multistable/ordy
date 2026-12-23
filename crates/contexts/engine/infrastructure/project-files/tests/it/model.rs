@@ -8,7 +8,7 @@ use model::written::{Beside, Reading, StatedRoot, Value, stated};
 use ordy_project_files::ProjectFiles;
 use ports::Projects;
 
-/// The backends that the files name: none, each of the six, one that is not read, one of the six with a space after it, and a value that is no text.
+/// The backends that the files name: none, each of the seven, one that is not read, one of the seven with a space after it, and a value that is no text.
 pub(crate) fn backends() -> Vec<Option<Value>> {
     let named = [
         "setuptools.build_meta",
@@ -19,6 +19,7 @@ pub(crate) fn backends() -> Vec<Option<Value>> {
         "poetry.core.masonry.api",
         "pdm.backend",
         "maturin",
+        "mesonpy",
         "hatchling.build ",
     ];
     let mut backends: Vec<Option<Value>> = vec![None, Some(Value::Other)];
@@ -27,7 +28,7 @@ pub(crate) fn backends() -> Vec<Option<Value>> {
 }
 
 /// The keys that a backend reads or that make a form that is not read, and two tables on the way to them.
-pub(crate) const KEYS: [&[&str]; 19] = [
+pub(crate) const KEYS: [&[&str]; 21] = [
     &["tool", "setuptools", "package-dir"],
     &["tool", "setuptools", "packages"],
     &["tool", "setuptools", "py-modules"],
@@ -40,6 +41,8 @@ pub(crate) const KEYS: [&[&str]; 19] = [
     &["tool", "uv", "build-backend", "module-root"],
     &["tool", "poetry", "packages"],
     &["tool", "pdm", "build", "package-dir"],
+    &["tool", "maturin", "python-source"],
+    &["tool", "maturin", "module-name"],
     &["tool", "hatch", "build", "packages"],
     &["tool", "hatch", "build", "sources"],
     &[
@@ -271,10 +274,10 @@ pub(crate) fn differing(files: &[(String, BTreeMap<String, Value>, Around)]) -> 
 
 /// The reader gives the model's reading of every file that two keys make, and of a file that is no TOML.
 ///
-/// Scenario: for a project at `p`, every file that names one of the ten backends, or none, and gives two of the nineteen keys each one of three values, a folder `lib`, a list of two folders and a value of another kind, is written as TOML and read by the reader and by the model, in a tree of no file, with nothing beside it; then the bytes `[project` are read by the reader, and no file by the model.
+/// Scenario: for a project at `p`, every file that names one of the eleven backends, or none, and gives two of the twenty-one keys each one of three values, a folder `lib`, a list of two folders and a value of another kind, is written as TOML and read by the reader and by the model, in a tree of no file, with nothing beside it; then the bytes `[project` are read by the reader, and no file by the model.
 ///
 /// Expected behavior:
-/// - 16,929 files are read, and the reader's reading of each is the model's;
+/// - 22,680 files are read, and the reader's reading of each is the model's;
 /// - the bytes that are no TOML are invalid, by the reader as by the model, the reader saying that the file is no TOML.
 #[test]
 fn the_reader_gives_the_model_s_reading_of_every_file_of_two_keys() {
@@ -295,7 +298,7 @@ fn the_reader_gives_the_model_s_reading_of_every_file_of_two_keys() {
 
     let broken = ProjectFiles.reading("p", b"[project", &[], &[]);
 
-    assert_eq!(files.len(), 16_929);
+    assert_eq!(files.len(), 22_680);
     assert_eq!(differing(&files), Vec::<String>::new());
     assert_eq!(stated("p", None, &[], &[]), Reading::Invalid);
     assert!(
@@ -307,7 +310,7 @@ fn the_reader_gives_the_model_s_reading_of_every_file_of_two_keys() {
 /// A key's path from a file's top, and the value that it is given.
 pub(crate) type Statement = (&'static [&'static str], Value);
 
-/// Returns the statements that two keys make together in the readings of setuptools and hatchling: each key that one reads beside another, of a form that states a folder, that is not read or that is invalid.
+/// Returns the statements that two keys make together in the readings of setuptools, hatchling and maturin: each key that one reads beside another, of a form that states a folder, that is not read or that is invalid.
 pub(crate) fn statements() -> Vec<Statement> {
     let texts = |items: &[&str]| list(items.iter().map(|item| text(item)).collect());
     let package_dir: &'static [&'static str] = &["tool", "setuptools", "package-dir"];
@@ -369,15 +372,18 @@ pub(crate) fn statements() -> Vec<Statement> {
             ],
             texts(&["src"]),
         ),
+        (&["tool", "maturin", "python-source"], text("python")),
+        (&["tool", "maturin", "module-name"], text("pkg.sub")),
+        (&["tool", "maturin", "module-name"], text("a..b")),
     ]
 }
 
 /// The reader gives the model's reading of every file that two statements make, where one key's reading turns on another's.
 ///
-/// Scenario: for a project at the top, every file that names one of the ten backends, or none, and gives two of the twenty-seven statements of setuptools' and hatchling's keys, the second put after the first, is written as TOML, with each of seven trees around it, a file and a link of setuptools' own among them, and is read by the reader and by the model.
+/// Scenario: for a project at the top, every file that names one of the eleven backends, or none, and gives two of the thirty statements of setuptools', hatchling's and maturin's keys, the second put after the first, is written as TOML, with each of seven trees around it, a file and a link of setuptools' own among them, and is read by the reader and by the model.
 ///
 /// Expected behavior:
-/// - 27,027 files are read, and the reader's reading of each is the model's.
+/// - 36,540 files are read, and the reader's reading of each is the model's.
 #[test]
 fn the_reader_gives_the_model_s_reading_of_every_file_of_two_statements() {
     let statements = statements();
@@ -393,6 +399,6 @@ fn the_reader_gives_the_model_s_reading_of_every_file_of_two_statements() {
         }
     }
 
-    assert_eq!(files.len(), 27_027);
+    assert_eq!(files.len(), 36_540);
     assert_eq!(differing(&files), Vec::<String>::new());
 }

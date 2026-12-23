@@ -9,7 +9,7 @@ use toml::de::{DeTable, DeValue};
 /// Every line of the census: the backend that a file names, the keys that
 /// it gives, the tree around it, and the readings, the words of each form
 /// not read and of each invalid file with what varies in them left out.
-pub(crate) const CENSUS: [&str; 79] = [
+pub(crate) const CENSUS: [&str; 84] = [
     "no build backend",
     "a build backend that is no text",
     "the build backend `setuptools.build_meta`",
@@ -19,6 +19,7 @@ pub(crate) const CENSUS: [&str; 79] = [
     "the build backend `uv_build`",
     "the build backend `poetry.core.masonry.api`",
     "the build backend `pdm.backend`",
+    "the build backend `maturin`",
     "a build backend that is not read",
     "`tool.setuptools.package-dir` given",
     "`tool.setuptools.packages` given",
@@ -32,6 +33,8 @@ pub(crate) const CENSUS: [&str; 79] = [
     "`tool.uv.build-backend.module-root` given",
     "`tool.poetry.packages` given",
     "`tool.pdm.build.package-dir` given",
+    "`tool.maturin.python-source` given",
+    "`tool.maturin.module-name` given",
     "`tool.hatch.build.packages` given",
     "`tool.hatch.build.sources` given",
     "`tool.hatch.build.targets.wheel.dev-mode-dirs` given",
@@ -80,6 +83,8 @@ pub(crate) const CENSUS: [&str; 79] = [
     "invalid: `tool.hatch.build.packages` holds an empty text",
     "invalid: `tool.hatch` holds a value of another kind than is read",
     "invalid: `tool.pdm.build.package-dir` holds a value of another kind than is read",
+    "invalid: `tool.maturin.python-source` holds a value of another kind than is read",
+    "invalid: `tool.maturin.module-name` holds a value of another kind than is read",
     "invalid: `tool.poetry.packages.from` holds a value of another kind than is read",
     "invalid: `tool.setuptools.packages.find.where` holds a value of another kind than is read",
     "invalid: `tool.setuptools.packages.find` holds a value of another kind than is read",

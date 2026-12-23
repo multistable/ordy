@@ -21,7 +21,7 @@ fn the_list_of_the_projects_passed_over_counts_them_all() {
         .map(|at| PassedOver {
             file: format!("p{at:03}/pyproject.toml"),
             why: Why::Form {
-                detail: "the build backend `maturin` is not read".to_owned(),
+                detail: "the build backend `mesonpy` is not read".to_owned(),
             },
         })
         .collect();
@@ -66,7 +66,7 @@ fn the_list_of_the_projects_passed_over_counts_them_all() {
         // A `String` takes every write, so this cannot fail.
         let _ = writeln!(
             shown,
-            "    p{at:03}/pyproject.toml, a form that is not read: the build backend `maturin` is not read"
+            "    p{at:03}/pyproject.toml, a form that is not read: the build backend `mesonpy` is not read"
         );
         shown
     });

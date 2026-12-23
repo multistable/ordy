@@ -41,7 +41,7 @@ fn stated(folder: &str, file: &str) -> UsedRoot {
 
 /// Each project is rendered on a line of its own: its file, or that it is the top with none; its own roots and whether they are stated or inferred; the roots that it dropped, each with the path judged for it where it has one; and why it was passed over.
 ///
-/// Scenario: the result of `ordy profile` for a graph of 2 source files is rendered with no next action. Its top holds no file and is rooted at the top, inferred; the project of `app/pyproject.toml` is rooted at `app/src` and `app/lib`, stated, and dropped `app/data`, judged by `app/data/assets`, and `app/gone`; and the project of `lib/pyproject.toml` is rooted at `lib` and then `lib/src`, inferred, and was passed over for a form that is not read, its backend being `maturin`.
+/// Scenario: the result of `ordy profile` for a graph of 2 source files is rendered with no next action. Its top holds no file and is rooted at the top, inferred; the project of `app/pyproject.toml` is rooted at `app/src` and `app/lib`, stated, and dropped `app/data`, judged by `app/data/assets`, and `app/gone`; and the project of `lib/pyproject.toml` is rooted at `lib` and then `lib/src`, inferred, and was passed over for a form that is not read, its backend being `mesonpy`.
 ///
 /// Expected behavior:
 /// - under `projects: 3` stand three lines, in the list's order, exactly as below: the top named as holding no `pyproject.toml`; `app`'s two roots and then `stated`, and after `dropped` its two roots, the first `through` the path judged; and `lib`'s two roots, `inferred`, and after `passed over` the why and its words.
@@ -49,7 +49,7 @@ fn stated(folder: &str, file: &str) -> UsedRoot {
 fn each_project_is_rendered_on_one_line_with_its_own_roots() {
     let by = "app/pyproject.toml";
     let form = Why::Form {
-        detail: "the build backend `maturin` is not read".to_owned(),
+        detail: "the build backend `mesonpy` is not read".to_owned(),
     };
     let drop = |folder: &str, judged: Option<&str>| DroppedRoot {
         folder: folder.to_owned(),
@@ -92,7 +92,7 @@ fn each_project_is_rendered_on_one_line_with_its_own_roots() {
             "  projects: 3
     (the top, no pyproject.toml): ., inferred
     app/pyproject.toml: app/src, app/lib, stated; dropped app/data through app/data/assets, app/gone
-    lib/pyproject.toml: lib, lib/src, inferred; passed over, a form that is not read: the build backend `maturin` is not read
+    lib/pyproject.toml: lib, lib/src, inferred; passed over, a form that is not read: the build backend `mesonpy` is not read
 "
         ),
         "{text}"
