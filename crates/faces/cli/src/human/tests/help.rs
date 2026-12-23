@@ -145,6 +145,7 @@ more   ordy <command> --help --human, for how to call one command
 /// Expected behavior:
 /// - for each leaf there is one line that opens with its path, and the line after its path opens the leaf's description;
 /// - no line begins a clause that goes on beneath it: the lines between `usage` and `options` are as many as the leaves;
+/// - the line of `check` names the default rules beside the declared ones, since a change is held to them where nothing is declared;
 /// - no line is longer than 80 characters.
 #[test]
 fn each_command_of_the_program_has_one_line_on_the_page_of_the_tree() {
@@ -176,6 +177,11 @@ fn each_command_of_the_program_has_one_line_on_the_page_of_the_tree() {
             "{line}"
         );
     }
+    assert!(
+        listed.iter().any(|line| line.starts_with("  check ")
+            && line.ends_with("the default rules and the declared ones")),
+        "{page}"
+    );
     assert!(
         lines.iter().all(|line| line.chars().count() <= 80),
         "{page}"

@@ -1,9 +1,9 @@
-Check a change against the rules that the repository declares, and the default
-ones, on the graph of its head and of its base, and exit 4 where a held rule has
-a new certain breach; or, with `--compat`, check import-linter's contracts as
-import-linter judges them. The default rules, `ordy/no-cycle-at-import` and
-`ordy/no-missing-import`, hold with no configuration too, and `decline` in the
-configuration turns one off.
+Check a change against the default rules and the declared ones, on the graph of
+its head and of its base, and exit 4 where a held rule has a new certain breach;
+or, with `--compat`, check import-linter's contracts as import-linter judges
+them. The default rules, `ordy/no-cycle-at-import` and `ordy/no-missing-import`,
+hold beside the rules that the repository declares, and where it declares none;
+`decline` in the configuration turns one off.
 usage  ordy check [<folder>] [--base <revision>] [--at <revision>] [--exit-zero]
        [--compat] [--config <file>]
   <folder>           The top of the repository whose change is checked; the

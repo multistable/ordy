@@ -1,7 +1,7 @@
 refused: No leaf of the tree has the path that was asked about.
   name: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…
   fix: Ask about a path of the tree: the next actions describe the nearest leaf and list every leaf.
-try   ordy describe reach
-      ordy describe impact
+try   ordy describe impact
+      ordy describe reach
       ordy describe rules migrate
       ordy describe

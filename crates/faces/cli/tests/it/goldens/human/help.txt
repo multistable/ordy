@@ -1,4 +1,4 @@
-Describe the command tree, or one leaf of it.
+Describe the command tree or one command of it.
 usage  ordy describe [<name>]
   <name>  The path of a leaf of the tree; its words may be given apart.
 examples

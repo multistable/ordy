@@ -1,7 +1,7 @@
 refused: No leaf of the tree has the path that was asked about.
   name: nope
   fix: Ask about a path of the tree: the next actions describe the nearest leaf and list every leaf.
-try   ordy describe why
-      ordy describe init
-      ordy describe profile
+try   ordy describe init
+      ordy describe why
+      ordy describe check
       ordy describe

@@ -26,7 +26,7 @@ mod found;
 ///
 /// Expected behavior:
 /// - nothing is found: each path is lower-case words one space apart, each description a sentence, each template and example begins with the program's name and the path, each leaf has an example and two JSON Schemas, and no two leaves share a path;
-/// - the tree's paths are `describe`, `profile`, `why`, `reach`, `dependents`, `query`, `impact`, `check`, `init`, `rules migrate` and `rules freeze`.
+/// - the tree's paths are `check`, `impact`, `init`, `why`, `reach`, `dependents`, `query`, `profile`, `rules migrate`, `rules freeze` and `describe`.
 #[test]
 fn every_leaf_declares_a_path_a_description_a_template_and_an_example() {
     let tree = crate::profile::program();
@@ -40,17 +40,17 @@ fn every_leaf_declares_a_path_a_description_a_template_and_an_example() {
     assert_eq!(
         paths,
         [
-            "describe",
-            "profile",
+            "check",
+            "impact",
+            "init",
             "why",
             "reach",
             "dependents",
             "query",
-            "impact",
-            "check",
-            "init",
+            "profile",
             "rules migrate",
-            "rules freeze"
+            "rules freeze",
+            "describe"
         ]
     );
 }

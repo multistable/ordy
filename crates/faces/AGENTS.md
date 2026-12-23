@@ -13,7 +13,7 @@ The row `faces`. A face depends on `formats`, on a context's `application` and o
 - **A text that the caller gave is carried no longer than `ECHO`, 128 characters, cut with `…`,** so that no line is long at the caller's choice; a refusal's line holds at most 4,096 bytes. Held by the census of the leaves.
 - **`<path> --help` returns what `describe <path>` returns, the result's schema by its name, and the bare program what `describe` returns,** so that help and description never differ, and help is short. Held by the census of the leaves.
 - **`--version` returns the version that the host gives, and runs no leaf,** so that a face states no version of its own.
-- **A person asks for the rendering with `--human`, or `ORDY_OUTPUT=human`; the option wins, and a value not understood is refused `invalid_setting`.** The rendering is made from the output alone and is no promise.
+- **A person asks for the rendering with `--human`, or `ORDY_OUTPUT=human`; the option wins, and a value not understood is refused `invalid_setting`.** The rendering is made from the output alone, but for the sentence that opens the tree's page, and is no promise.
 
 ## Map
 

@@ -1,17 +1,17 @@
 ordy checks each change of a Python codebase against rules about what may import
 what, and says what loads what and which tests a change owes.
 usage  ordy <command>
-  describe       Describe the command tree
-  profile        Count what the graph of a folder's files holds
+  check          Check a change against the default rules and the declared ones
+  impact         Decide which tests a change owes
+  init           Write the first rules of a repository that declares none
   why            Prove whether one set of files can load another
   reach          List what a set of files can load
   dependents     List what can load a set of files or external packages
   query          List every file and external package that a selector names
-  impact         Decide which tests a change owes
-  check          Check a change against the rules that the repository declares
-  init           Write the first rules of a repository that declares none
+  profile        Count what the graph of a folder's files holds
   rules migrate  Write import-linter's contracts as ordy's rules
   rules freeze   Write the declared rules as import-linter's contracts
+  describe       Describe the command tree or one command of it
 options of every command
   --human        Print the rendering for a person in place of the one line.
   --help         Describe the command that the command line names, and do not

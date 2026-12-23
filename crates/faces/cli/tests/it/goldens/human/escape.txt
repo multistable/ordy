@@ -2,6 +2,6 @@ refused: No leaf of the tree has the path that was asked about.
   name: \u001b]0;title\u0007\u001b[2J\u202ex\u007f\u009b
   fix: Ask about a path of the tree: the next actions describe the nearest leaf and list every leaf.
 try   ordy describe profile
-      ordy describe describe
       ordy describe init
+      ordy describe rules migrate
       ordy describe
