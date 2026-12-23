@@ -7,7 +7,7 @@ use super::folders::{all_placed, placed, stating};
 use super::keys::{Table, Why, at, listed, misread, quoted, texts};
 use crate::value::Value;
 
-/// The names of setuptools' own two files: a project beside whose file one stands, as a file or as a link, is described by that file too, in a form that this version does not read (1.31).
+/// The names of setuptools' own two files: a project beside whose file one stands, as a file or as a link, is described by that file too, in a form that this version does not read where its file names no folder itself (1.31).
 const OWN: [&str; 2] = ["setup.py", "setup.cfg"];
 
 /// Names what a project of setuptools gives under `tool.setuptools.packages`.
@@ -84,7 +84,7 @@ fn own_beside(beside: &[Beside]) -> Option<&'static str> {
     })
 }
 
-/// Returns which thing makes the form of a project of setuptools one that is not read (1.31), in this reader's words, and none where nothing does: the first, in this order, of one of its own two files `beside` the project's file; a folder that `dirs` give to a name that is not empty, the least such name; an empty list of `modules`; and what `packages` give, an empty list, an empty `where`, a `find` with no `where` beside a folder given to the empty name, `root`, or a table with no `find`.
+/// Returns which thing makes the form of a project of setuptools one that is not read (1.31), in this reader's words, and none where nothing does: the first, in this order, of one of its own two files `beside` the project's file, where the file names no folder itself, by a folder of `where` or by `root`, the folder given to the empty name; a folder that `dirs` give to a name that is not empty, the least such name; an empty list of `modules`; and what `packages` give, an empty list, an empty `where`, a `find` with no `where` beside `root`, or a table with no `find`.
 fn not_read(
     beside: &[Beside],
     dirs: &[(&str, String)],
@@ -92,7 +92,9 @@ fn not_read(
     packages: &Packages,
     root: Option<&String>,
 ) -> Option<String> {
-    if let Some(own) = own_beside(beside) {
+    let names =
+        root.is_some() || matches!(packages, Packages::Found(Some(wheres)) if !wheres.is_empty());
+    if !names && let Some(own) = own_beside(beside) {
         return Some(format!("`{own}` stands beside the file"));
     }
     let named = dirs

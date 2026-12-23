@@ -145,17 +145,19 @@ fn a_package_of_hatchling_states_the_folder_above_it_whatever_it_holds() {
     );
 }
 
-/// One of setuptools' own two files beside a project's file, as a file or as a link, makes a file of setuptools of a form that is not read, and changes no other backend's reading: a link is no file to them.
+/// One of setuptools' own two files beside a project's file, as a file or as a link, makes a file of setuptools that names no folder itself of a form that is not read, and changes no other reading: a link is no file to them.
 ///
-/// Scenario: three files at the tree's top are each read five times, with, beside the file: nothing; the file `setup.py`, which is then a path of the tree too; the link `setup.py`; the file `setup.cfg`, a path of the tree too; and the link `setup.cfg`. The files are one of setuptools whose `where` is `src`; one of hatchling whose `packages` names `tools`; and one of flit-core whose module is `setup`.
+/// Scenario: four files at the tree's top are each read five times, with, beside the file: nothing; the file `setup.py`, which is then a path of the tree too; the link `setup.py`; the file `setup.cfg`, a path of the tree too; and the link `setup.cfg`. The files are one of setuptools whose `where` is `src`; one of setuptools whose `packages` lists `app`; one of hatchling whose `packages` names `tools`; and one of flit-core whose module is `setup`.
 ///
 /// Expected behavior:
-/// - setuptools' states `src`, judged by itself, with nothing beside it, and is of a form that is not read beside each of the four, which names the file that stands there;
+/// - the `where` states `src`, judged by itself, beside each of the five, as it names that folder itself;
+/// - the `packages` states the top with nothing beside it, and is of a form that is not read beside each of the four, which names the file that stands there;
 /// - hatchling's states the top, judged by `tools`, beside each of the five;
 /// - flit-core's states the top beside the file `setup.py`, which is its module, and is of a form that is not read beside the four others, its module standing in neither place: the link `setup.py` is no file of the tree.
 #[test]
 fn setuptools_own_files_beside_a_project_s_file_change_its_reading_alone() {
     let setuptools = "[build-system]\nbuild-backend = \"setuptools.build_meta\"\n[tool.setuptools.packages.find]\nwhere = [\"src\"]\n";
+    let implied = "[build-system]\nbuild-backend = \"setuptools.build_meta\"\n[tool.setuptools]\npackages = [\"app\"]\n";
     let hatchling = "[build-system]\nbuild-backend = \"hatchling.build\"\n[tool.hatch.build.targets.wheel]\npackages = [\"tools\"]\n";
     let flit = "[build-system]\nbuild-backend = \"flit_core.buildapi\"\n[tool.flit.module]\nname = \"setup\"\n";
     let file = |name: &str| (vec![name.to_owned()], vec![Beside::File(name.to_owned())]);
@@ -174,7 +176,8 @@ fn setuptools_own_files_beside_a_project_s_file_change_its_reading_alone() {
             .collect()
     };
 
-    let (by_setuptools, by_hatchling, by_flit) = (read(setuptools), read(hatchling), read(flit));
+    let (by_setuptools, by_implied) = (read(setuptools), read(implied));
+    let (by_hatchling, by_flit) = (read(hatchling), read(flit));
 
     let stating = |folder: &str| Reading::Roots(vec![StatedRoot::itself(folder)]);
     let through = |root: &str, judged: &str| {
@@ -186,10 +189,11 @@ fn setuptools_own_files_beside_a_project_s_file_change_its_reading_alone() {
             "the module `setup` stands neither under `src` nor in the project's folder".to_owned(),
         )
     };
+    assert_eq!(by_setuptools, vec![stating("src"); 5]);
     assert_eq!(
-        by_setuptools,
+        by_implied,
         [
-            stating("src"),
+            stating("."),
             beside("setup.py"),
             beside("setup.py"),
             beside("setup.cfg"),
@@ -264,14 +268,14 @@ fn a_package_of_hatchling_of_several_parts_states_the_folder_of_all_but_its_last
 
 /// One of setuptools' own two files is found wherever it stands among what is beside a project's file, and a name that only holds one of theirs is none.
 ///
-/// Scenario: a file of setuptools at the tree's top whose `where` is `src` is read four times, with beside it: the files `setup.py` and `tox.ini`; the files `README.md` and `setup.cfg` and the link `Makefile`; the file `noxfile.py`, the file `MANIFEST.in` and the link `setup.py`; and the file `setup.pyc`, the file `old_setup.py` and the link `setup.cfg.bak`.
+/// Scenario: a file of setuptools at the tree's top whose `packages` lists `app` is read four times, with beside it: the files `setup.py` and `tox.ini`; the files `README.md` and `setup.cfg` and the link `Makefile`; the file `noxfile.py`, the file `MANIFEST.in` and the link `setup.py`; and the file `setup.pyc`, the file `old_setup.py` and the link `setup.cfg.bak`.
 ///
 /// Expected behavior:
 /// - the first three are of a form that is not read, which names `setup.py`, `setup.cfg` and `setup.py`: the file stands first, in the middle and last among the entries;
-/// - the fourth states `src`, judged by itself.
+/// - the fourth states the top, judged by itself.
 #[test]
 fn setuptools_own_file_is_found_wherever_it_stands_among_what_is_beside() {
-    let file = b"[build-system]\nbuild-backend = \"setuptools.build_meta\"\n[tool.setuptools.packages.find]\nwhere = [\"src\"]\n";
+    let file = b"[build-system]\nbuild-backend = \"setuptools.build_meta\"\n[tool.setuptools]\npackages = [\"app\"]\n";
     let a_file = |name: &str| Beside::File(name.to_owned());
     let a_link = |name: &str| Beside::Link(name.to_owned());
     let around = [
@@ -296,7 +300,7 @@ fn setuptools_own_file_is_found_wherever_it_stands_among_what_is_beside() {
         readings[0..3],
         [beside("setup.py"), beside("setup.cfg"), beside("setup.py")]
     );
-    assert_eq!(readings[3], Reading::Roots(vec![StatedRoot::itself("src")]));
+    assert_eq!(readings[3], Reading::Roots(vec![StatedRoot::itself(".")]));
 }
 
 /// A tool's table is read with each value as it is written, and a file with no such table holds none.
