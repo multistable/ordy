@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Section 7 of the rules page read a second time by brute force, from its definitions alone: each breach of the head with its state and cause, a forbid's straight hops among them, what of the base is paid, and the external packages of the two paired.
+//! Section 7 of the rules page read a second time by brute force, from its definitions alone: each breach of the head with its state and cause, a forbid's straight hops and its rule by imports among them, what of the base is paid, and the external packages of the two paired.
 
 use std::collections::BTreeSet;
 
-use crate::graph::{Certainty, Graph};
+use crate::graph::{Certainty, Followed, Graph};
 use crate::laws::Implementation;
 use crate::rules::{
     Breach, Compared, Forbids, Form, Identity, Moves, Proof, Rule, Side, State, Stated, Step,
@@ -12,7 +12,7 @@ use crate::selector::Node;
 
 use super::super::hops::{edges, leaving, named, named_outside, written};
 use super::super::sets::{flipped, nodes};
-use super::{Found, judged, members, universe};
+use super::{Found, judged, members, readings, universe};
 
 /// The names of the external packages that the base names, then those that
 /// the head names.
@@ -218,31 +218,66 @@ fn straight(rule: &Rule, head: &Graph, breach: &Breach) -> Vec<Step> {
         .collect()
 }
 
-/// Holds an implementation's comparison of `head` with `base` under `rule`
-/// to section 7's definitions, from the two graphs' readings, each the
-/// strict reading's breaches and then the lenient one's: each breach of the
-/// head's judgment, new where the base's breaches on its reading have none
-/// of its identity or an upper side's count has risen (7.2, 7.3), its cause
-/// where it is new, or, of a forbid's breach that the base owes, where the
-/// head has a straight hop of it that the base does not hold, the first such
-/// hop its cause (7.17); and each breach of the base's judgment that the
-/// head's breaches on its reading have none of (7.6).
-pub(super) fn holds(
+/// Returns `rule` by imports, as 7.17 defines it: the same rule following
+/// each mechanism that it follows but `parent package`, or, where it names
+/// none, each label of an edge of either graph but that one; none of a
+/// forbid with `direct = true` or a rule of another form, nor of one that
+/// follows no edge by a parent package or none but those.
+fn by_imports(rule: &Rule, (base, head): (&Graph, &Graph)) -> Option<Rule> {
+    let Form::Forbid {
+        forbids: Forbids::Reaching,
+        ..
+    } = rule.form
+    else {
+        return None;
+    };
+    let mut named = rule.followed.mechanisms.clone().unwrap_or_default();
+    if named.is_empty() {
+        for graph in [base, head] {
+            named.extend(graph.edges().iter().map(|edge| edge.mechanism.clone()));
+            let out = graph.externals().iter();
+            named.extend(out.map(|edge| edge.means.mechanism().to_owned()));
+        }
+    }
+    if !named.remove("parent package") || named.is_empty() {
+        return None;
+    }
+    Some(Rule {
+        followed: Followed {
+            up_to: rule.followed.up_to,
+            mechanisms: Some(named),
+        },
+        ..rule.clone()
+    })
+}
+
+/// Returns `head` compared with `base` under `rule` as section 7 defines
+/// it, from the two graphs' readings, each the strict reading's breaches
+/// and then the lenient one's: each breach of the head's judgment, new
+/// where the base's breaches on its reading have none of its identity or an
+/// upper side's count has risen (7.2, 7.3), its cause where it is new; of a
+/// forbid's breach that the base owes, new where the head has a straight
+/// hop of it that the base does not hold, the first such hop its cause, or
+/// else where the same comparison of the rule by imports calls its breach
+/// of that identity and certainty new, with that breach's cause (7.17);
+/// and each breach of the base's judgment that the head's breaches on its
+/// reading have none of (7.6).
+fn defined(
     rule: &Rule,
     (base, head): (&Graph, &Graph),
     (on_base, on_head): (&(Found, Found), &(Found, Found)),
-    implementation: &dyn Implementation,
-) -> Result<(), String> {
-    let names = (packages(base), packages(head));
+    names: &Names,
+) -> Result<Compared, String> {
     let reading = |(strict, lenient): &(Found, Found), certainty| match certainty {
         Certainty::Certain => lenient.clone(),
         Certainty::Possible => strict.clone(),
     };
     let mut stated = Vec::new();
+    let mut imported: Option<Vec<Stated>> = None;
     for breach in judged(on_head).breaches {
         let before = reading(on_base, breach.certainty)
             .into_iter()
-            .find(|(identity, _)| same(&names, identity, &breach.identity));
+            .find(|(identity, _)| same(names, identity, &breach.identity));
         let state = match (before, &breach.proof, &breach.identity) {
             (None, _, _) => State::New,
             (
@@ -254,15 +289,37 @@ pub(super) fn holds(
             ) if *now > then => State::New,
             (Some(_), _, _) => State::Owed,
         };
-        let (state, cause) = match state {
-            State::New => (State::New, cause(rule, base, &names, &breach)),
-            State::Owed => match straight(rule, head, &breach)
+        let first = match state {
+            State::New => None,
+            State::Owed => straight(rule, head, &breach)
                 .into_iter()
-                .find(|step| unheld(rule, base, &names, breach.certainty)(step))
-            {
-                Some(first) => (State::New, vec![first]),
-                None => (State::Owed, Vec::new()),
-            },
+                .find(|step| unheld(rule, base, names, breach.certainty)(step)),
+        };
+        let (state, cause) = match (state, first) {
+            (State::New, _) => (State::New, cause(rule, base, names, &breach)),
+            (State::Owed, Some(first)) => (State::New, vec![first]),
+            (State::Owed, None) => {
+                if imported.is_none() {
+                    let refused = || "the definitions refused a well-made rule".to_owned();
+                    imported = Some(match by_imports(rule, (base, head)) {
+                        Some(by_imports) => {
+                            let on_base = readings(&by_imports, base).ok_or_else(refused)?;
+                            let on_head = readings(&by_imports, head).ok_or_else(refused)?;
+                            let graphs = (base, head);
+                            defined(&by_imports, graphs, (&on_base, &on_head), names)?.head
+                        }
+                        None => Vec::new(),
+                    });
+                }
+                let made = imported.iter().flatten().find(|stated| {
+                    stated.state == State::New
+                        && stated.breach.identity == breach.identity
+                        && stated.breach.certainty == breach.certainty
+                });
+                made.map_or((State::Owed, Vec::new()), |made| {
+                    (State::New, made.cause.clone())
+                })
+            }
         };
         stated.push(Stated {
             breach,
@@ -276,10 +333,23 @@ pub(super) fn holds(
         .filter(|breach| {
             !reading(on_head, breach.certainty)
                 .keys()
-                .any(|identity| same(&names, &breach.identity, identity))
+                .any(|identity| same(names, &breach.identity, identity))
         })
         .collect();
-    let defined = Compared { head: stated, paid };
+    Ok(Compared { head: stated, paid })
+}
+
+/// Holds an implementation's comparison of `head` with `base` under `rule`
+/// to section 7's definitions, as [`defined`] reads them from the two
+/// graphs' readings.
+pub(super) fn holds(
+    rule: &Rule,
+    (base, head): (&Graph, &Graph),
+    (on_base, on_head): (&(Found, Found), &(Found, Found)),
+    implementation: &dyn Implementation,
+) -> Result<(), String> {
+    let names = (packages(base), packages(head));
+    let defined = defined(rule, (base, head), (on_base, on_head), &names)?;
     let listed: Vec<(Breach, State)> = defined
         .head
         .iter()

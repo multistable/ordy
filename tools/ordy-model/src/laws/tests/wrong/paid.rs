@@ -50,6 +50,10 @@ impl WrongPaid {
             rules::read(rule, head, strict())?,
             rules::read(rule, head, lenient())?,
         );
+        let by_imports = match rule.by_imports([base, head]) {
+            Some(by_imports) => rules::compared(&by_imports, base, head, moves)?.head,
+            None => Vec::new(),
+        };
         let mut stated = Vec::new();
         for breach in rules::judge(rule, head)?.breaches {
             let as_base =
@@ -65,8 +69,15 @@ impl WrongPaid {
                 State::Owed => rules::added(rule, (base, head), &breach, (&packages, &files))?,
                 State::New => None,
             };
+            let imported = by_imports.iter().find(|stated| {
+                stated.state == State::New
+                    && stated.breach.identity == breach.identity
+                    && stated.breach.certainty == breach.certainty
+            });
             let (state, cause) = match (state, straight, self.0) {
-                (State::Owed, None, _) => (State::Owed, Vec::new()),
+                (State::Owed, None, _) => imported.map_or((State::Owed, Vec::new()), |stated| {
+                    (State::New, stated.cause.clone())
+                }),
                 (State::Owed, Some(first), _) => (State::New, vec![first]),
                 (State::New, _, Paying::EveryHop) => (State::New, rules::steps(&breach)),
                 (State::New, _, Paying::OnTheStrictReading | Paying::ByNameAlone) => (

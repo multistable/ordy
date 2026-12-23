@@ -243,7 +243,7 @@ fn package_dirs<'v>(
         .map(Some)
 }
 
-/// Returns what a project of setuptools states (1.25, 1.30, 1.31): every key is judged before any is stated, and a `setup.py` or a `setup.cfg` among `beside`, a file or a link, makes the file of a form that is not read.
+/// Returns what a project of setuptools states (1.25, 1.30, 1.31): every key is judged before any is stated, and a `setup.py` or a `setup.cfg` among `beside`, a file or a link, makes the file of a form that is not read where it names no folder itself, by `where` or by the empty name of `package-dir`.
 fn setuptools(folder: &str, file: &Table, beside: &[Beside]) -> Result<Reading, Invalid> {
     let dirs = package_dirs(folder, file)?.unwrap_or_default();
     let packages = packages(folder, file)?;
@@ -257,8 +257,8 @@ fn setuptools(folder: &str, file: &Table, beside: &[Beside]) -> Result<Reading, 
             Beside::File(found) | Beside::Link(found) => found == name,
         })
     };
-    let not_read = stands("setup.py")
-        || stands("setup.cfg")
+    let folder_named = root.is_some() || matches!(packages, Packages::Found(Some(_)));
+    let not_read = (!folder_named && (stands("setup.py") || stands("setup.cfg")))
         || dirs.iter().any(|(name, _)| !name.is_empty())
         || modules.as_ref().is_some_and(Vec::is_empty)
         || match &packages {

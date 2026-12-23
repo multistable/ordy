@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["ordy profile", "ordy check", "ordy impact", "ordy why", "ordy reach", "ordy dependents", "ordy query", "import ordy"]
+text = "A project of setuptools whose `pyproject.toml` names its folder itself, by `tool.setuptools.packages.find.where` or by the empty name of `tool.setuptools.package-dir`, is read as that file states though a `setup.py` or a `setup.cfg` stands beside it; before, the project was passed over and its roots inferred. A file that only implies its folder, by `packages`, `py-modules` or a `find` with no `where`, or that states none, is still passed over beside either file. Neither file is opened: where one of them gives `package_dir` another folder for the empty name, setuptools builds from that folder, and the key `roots` settles it."
