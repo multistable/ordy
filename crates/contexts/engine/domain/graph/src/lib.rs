@@ -185,7 +185,7 @@ pub use edge::{Certainty, Edge, Loads};
 pub use facts::Raised;
 pub use graph::{
     Declared, Edges, External, Fails, Forest, Given, Graph, Missing, MissingAt, Resolved, Several,
-    Tangled,
+    StubsLeft, Tangled,
 };
 pub use id::{Base, ExternalId, FileId, Head, MechanismId, Role, UnitId};
 pub use kind::{Kind, kind, test_module};

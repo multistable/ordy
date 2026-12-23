@@ -7,7 +7,7 @@ use std::path::Path;
 use declarations::{
     Attached, Declarations, Found, Grants, Resolved, RuleFiles, Says, Why, resolve,
 };
-use graph::{Alignment, Atoms, Base, Builder, FileId, Forest, Graph, Head, Snapshot};
+use graph::{Alignment, Atoms, Base, Builder, FileId, Forest, Graph, Head, Snapshot, StubsLeft};
 use ports::{Caches, Parser, Projects, Revisions, Tree, TreeError, WorkingTrees};
 
 use super::asked::Asked;
@@ -92,7 +92,6 @@ where
         let entries = self.entries_of(folder, tree).map_err(unbuilt(Side::Head))?;
         let listed = through(folder, &entries).map_err(unbuilt(Side::Head))?;
         let (configuration, own, policy, beneath) = self.configured_on((tree, &listed), folder)?;
-        let declarations = &own.declarations;
         let roots = self.roots_of((tree, &listed), folder, asked.roots())?;
         let resolved = resolve::resolved(history, folder, asked.revision(), base)?;
         let (snapshot, said, linked) = self
@@ -119,8 +118,9 @@ where
         }
         let file = configuration.as_ref().map(|it| it.file.as_str());
         let plain: Vec<Graph<'_, Base>> = snapshots.iter().map(Graph::of).collect();
-        let (made, forest, carried) = units_on(&head, declarations, (&plain, &moved), file)?;
-        let head = head.with_units(&forest);
+        let (made, forest, carried) = units_on(&head, &own.declarations, (&plain, &moved), file)?;
+        let left = StubsLeft::of(&head, &plain);
+        let head = head.with_units(&forest).with_left(&left);
         // The head's atoms are lent to all that the check asks of the head
         // beside the judging, so that a universe, a glob or a kind that many
         // rules share is found once.
@@ -135,7 +135,7 @@ where
         // of either; a rule that the configuration declares may weigh it,
         // named or not; and one that a base names otherwise, or not at all,
         // is moved into what they judge (4.3 of `docs/spec/check.md`).
-        let (rules, made_rules, refused, scope) = scoped(&atoms, declarations, &made, file)?;
+        let (rules, made_rules, refused, scope) = scoped(&atoms, &own.declarations, &made, file)?;
         let weighed: Vec<_> = rules.iter().chain(&made_rules).cloned().collect();
         let unread = check::unread_of(&head, &said, &weighed);
         let named = |path: &str| head.file(path).and_then(|file| head.module(file));

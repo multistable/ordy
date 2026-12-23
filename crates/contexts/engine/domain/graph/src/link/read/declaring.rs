@@ -3,6 +3,8 @@
 
 use std::collections::BTreeSet;
 
+use crate::graph::Declared;
+
 /// The ending of a stub's name.
 const STUB: &str = ".pyi";
 
@@ -40,25 +42,24 @@ impl<'paths> Declaring<'paths> {
         self.paths.is_empty()
     }
 
-    /// Returns whether the tree declares an extension module at `at`, the
-    /// path of a missing part in a folder in which it is looked up: by a
-    /// stub, `<at>.pyi` or `<at>/__init__.pyi`, or by a file whose name is
-    /// the part's followed by `.pyx`, whole or up to a dot, `<at>.pyx` or
-    /// `<at>.pyx.` and anything after it, a Cython source or a template of
-    /// one.
-    pub(crate) fn declares(&self, at: &str) -> bool {
-        let named = [
-            format!("{at}{STUB}"),
-            format!("{at}/__init__{STUB}"),
-            format!("{at}{CYTHON}"),
-        ];
-        if named.iter().any(|path| self.paths.contains(path.as_str())) {
-            return true;
-        }
+    /// Returns what the tree declares at `at`, the path of a missing part
+    /// in a folder in which it is looked up: a Cython source, a file whose
+    /// name is the part's followed by `.pyx`, whole or up to a dot,
+    /// `<at>.pyx` or `<at>.pyx.` and anything after it, a template of one;
+    /// else a stub alone, `<at>.pyi` or `<at>/__init__.pyi`; else nothing.
+    pub(crate) fn declares(&self, at: &str) -> Declared {
+        let held = |path: String| self.paths.contains(path.as_str());
         let template = format!("{at}{CYTHON}.");
-        self.paths
+        let mut templates = self
+            .paths
             .range(template.as_str()..)
-            .map_while(|path| path.strip_prefix(template.as_str()))
-            .any(|rest| !rest.contains('/'))
+            .map_while(|path| path.strip_prefix(template.as_str()));
+        if held(format!("{at}{CYTHON}")) || templates.any(|rest| !rest.contains('/')) {
+            Declared::Cython
+        } else if held(format!("{at}{STUB}")) || held(format!("{at}/__init__{STUB}")) {
+            Declared::Stub
+        } else {
+            Declared::Nothing
+        }
     }
 }

@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use graph::{Declared, Graph, Role};
+use graph::{Graph, Role};
 
 use crate::judge::{Reading, universe_files};
 use crate::rule::{Form, Rule};
@@ -38,7 +38,7 @@ struct Reasons {
     /// Whether it is looked up in a module.
     in_a_module: bool,
     /// What the tree declares it.
-    declared: Declared,
+    declared: graph::Declared,
 }
 
 /// Returns the missing imports that `rule` leaves undecided on `graph`,

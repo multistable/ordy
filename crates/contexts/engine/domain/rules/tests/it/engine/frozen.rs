@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use graph::{Builder, Declared, Fails, Kind, Snapshot};
+use graph::{Builder, Fails, Kind, Snapshot};
 use model::graph::{Declared as Declares, Kind as Of};
 
 use super::{certainty, loads};
@@ -66,8 +66,8 @@ pub(crate) fn frozen(graph: &model::Graph) -> Snapshot {
             in_a_module: import.in_a_module,
             installed: import.installed,
             declared: match import.declared {
-                Declares::Nothing => Declared::Nothing,
-                Declares::ExtensionModule => Declared::ExtensionModule,
+                Declares::Nothing => graph::Declared::Nothing,
+                Declares::ExtensionModule => graph::Declared::Stub,
             },
             certainty: certainty(import.certainty),
             ..Fails::default()

@@ -117,7 +117,9 @@ pub use change::{Accept, Aside, Built, Changes, Handle, Split, Standing};
 pub use compare::{Compared, State, Stated, compare};
 pub use declaration::{Declaration, Mode, Place};
 pub use declared::{Declared, Unmatched, declared, unimportable};
-pub use defaults::{AT_AN_IGNORED_PATH, NO_CYCLE_AT_IMPORT, NO_MISSING_IMPORT, defaults};
+pub use defaults::{
+    A_STUB_LEFT, AT_AN_IGNORED_PATH, NO_CYCLE_AT_IMPORT, NO_MISSING_IMPORT, defaults,
+};
 pub use draft::{Drafted, Needed, draft, holders};
 pub use finding::{Finding, Span, finding, findings};
 pub use judge::{

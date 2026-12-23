@@ -38,7 +38,7 @@ fn snapshot() -> Snapshot {
         ..fails(false, false)
     };
     let declared = Fails {
-        declared: Declared::ExtensionModule,
+        declared: Declared::Stub,
         ..fails(false, false)
     };
     for (path, name, loads, how) in [

@@ -3,7 +3,7 @@
 
 use std::num::NonZeroU32;
 
-use graph::{Builder, Declared, Fails, Graph, Head, Kind, Loads, Snapshot};
+use graph::{Builder, Fails, Graph, Head, Kind, Loads, Snapshot};
 
 use super::{Undecided, undecided};
 use crate::defaults::defaults;
@@ -57,7 +57,7 @@ fn codebase() -> Snapshot {
             "shop._fast",
             Loads::AtImport,
             Fails {
-                declared: Declared::ExtensionModule,
+                declared: graph::Declared::Stub,
                 ..plain
             },
         ),

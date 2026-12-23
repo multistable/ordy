@@ -12,7 +12,7 @@ use super::super::fold::Pending;
 use super::declaring::Declaring;
 use crate::build::Builder;
 use crate::edge::Certainty;
-use crate::graph::{Declared, Fails};
+use crate::graph::Fails;
 
 /// Gives `builder` each missing import of `pending`: installed where a
 /// file on its way reaches at import one that installs names, `installs`
@@ -53,14 +53,12 @@ pub(super) fn put<'paths>(
         if let Some(at) = &at {
             builder.ignored_at(path, &missing.name, missing.loads, at);
         }
-        let declared = if missing.would_be.iter().any(|at| declaring.declares(at)) {
-            Declared::ExtensionModule
-        } else {
-            Declared::Nothing
-        };
+        // A Cython source in any folder is before a stub alone, and a stub
+        // before nothing.
+        let each = missing.would_be.iter().map(|at| declaring.declares(at));
         let fails = Fails {
             installed,
-            declared,
+            declared: each.max().unwrap_or_default(),
             certainty: if at.is_some() {
                 Certainty::Possible
             } else {

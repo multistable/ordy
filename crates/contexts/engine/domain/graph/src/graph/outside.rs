@@ -57,17 +57,20 @@ pub struct MissingAt<R: Role> {
 }
 
 /// What the tree declares a missing import's missing part (2.90 of
-/// `docs/spec/graph.md`): nothing, or an extension module, where a stub, or
+/// `docs/spec/graph.md`): nothing, or an extension module, a module that a
+/// build compiles, which is no file with the ending `.py`, where a stub, or
 /// a Cython source or a template of one, stands where the part's file
-/// would stand.
+/// would stand. In the order of what declares it more surely.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Declared {
     /// Nothing that stands where the part's file would stand declares it.
     #[default]
     Nothing,
-    /// A module that a build compiles, which is no file with the ending
-    /// `.py`.
-    ExtensionModule,
+    /// A stub alone: an extension module, or a module whose source a
+    /// change took away and left its stub ([`StubsLeft`](super::StubsLeft)).
+    Stub,
+    /// A Cython source or a template of one, with a stub or without.
+    Cython,
 }
 
 impl Declared {
@@ -78,7 +81,7 @@ impl Declared {
     pub const fn is_a_module(self) -> bool {
         match self {
             Self::Nothing => false,
-            Self::ExtensionModule => true,
+            Self::Stub | Self::Cython => true,
         }
     }
 }
@@ -141,9 +144,10 @@ impl Fails {
     /// failure raises a plain `ImportError`, plus 8 where a file on its way
     /// reaches one that installs names, plus 16 where it is possible, its
     /// file at an ignored path, plus 32 where the tree declares it an
-    /// extension module. Two givings of one missing import are kept
-    /// as the two bytes joined by `|`: caught where both are, possible where
-    /// either is, and each of the others where either is.
+    /// extension module and 64 more where a Cython source does. Two
+    /// givings of one missing import are kept as the two bytes joined by
+    /// `|`: caught where both are, possible where either is, declared as the
+    /// surer of the two, and each of the others where either is.
     #[must_use]
     pub const fn byte(self) -> u8 {
         let plain = matches!(self.raised, Raised::ImportError);
@@ -152,14 +156,24 @@ impl Fails {
             | ((plain as u8) << 2)
             | ((self.installed as u8) << 3)
             | ((matches!(self.certainty, Certainty::Possible) as u8) << 4)
-            | ((self.declared.is_a_module() as u8) << 5)
+            | match self.declared {
+                Declared::Nothing => 0,
+                Declared::Stub => 0b0010_0000,
+                Declared::Cython => 0b0110_0000,
+            }
     }
 
     /// Returns what `byte` keeps, where it is one that [`Fails::byte`]
     /// gives.
     #[must_use]
     pub const fn of(byte: u8) -> Option<Self> {
-        if byte > 63 {
+        let declared = match byte & 0b0110_0000 {
+            0 => Declared::Nothing,
+            0b0010_0000 => Declared::Stub,
+            0b0110_0000 => Declared::Cython,
+            _ => return None,
+        };
+        if byte > 127 {
             return None;
         }
         Some(Self {
@@ -171,11 +185,7 @@ impl Fails {
                 Raised::ImportError
             },
             installed: byte & 8 != 0,
-            declared: if byte & 32 == 0 {
-                Declared::Nothing
-            } else {
-                Declared::ExtensionModule
-            },
+            declared,
             certainty: if byte & 16 == 0 {
                 Certainty::Certain
             } else {
@@ -327,7 +337,8 @@ impl<'bytes, R: Role> Graph<'bytes, R> {
     /// of `docs/spec/graph.md`) and that the tree does not declare an
     /// extension module (2.90), and none where the file has no module name
     /// (1.10); each possible where its file would stand at an ignored path
-    /// (2.68), and certain otherwise.
+    /// (2.68), or where its stub is left ([`Graph::with_left`]), and
+    /// certain otherwise.
     pub fn writing_from(
         &self,
         file: FileId<R>,
@@ -338,9 +349,9 @@ impl<'bytes, R: Role> Graph<'bytes, R> {
             .filter(|_| named)
             .unwrap_or_default();
         let loads = self.sections.bytes(Section::MissingLoads);
-        let fails = self.sections.bytes(Section::MissingFails);
+        let graph = *self;
         range.filter_map(move |at| {
-            let fails = Fails::of(*fails.get(at)?)?;
+            let fails = graph.fails_at(at)?;
             let writes = !fails.caught && !fails.in_a_module && !fails.installed;
             (writes && !fails.declared.is_a_module()).then_some(())?;
             Some(MissingAt {
@@ -407,21 +418,50 @@ impl<'bytes, R: Role> Graph<'bytes, R> {
     }
 
     /// Returns how `missing`, a missing import, fails (2.60 to 2.62, 2.68
-    /// and 2.90 of `docs/spec/graph.md`); none for a missing import that the graph does
-    /// not hold.
+    /// and 2.90 of `docs/spec/graph.md`), as one whose stub is left fails
+    /// where it is ([`Graph::with_left`]); none for a missing import that
+    /// the graph does not hold.
     #[must_use]
     pub fn missing_fails(&self, missing: Missing<'_, R>) -> Option<Fails> {
+        self.fails_at(self.place_of(missing)?)
+    }
+
+    /// Returns whether `missing` is a missing import whose stub is left
+    /// ([`Graph::with_left`]).
+    #[must_use]
+    pub fn stub_left(&self, missing: Missing<'_, R>) -> bool {
+        let left = self.place_of(missing).zip(self.left);
+        left.is_some_and(|(at, left)| left.holds(at))
+    }
+
+    /// Returns where `missing` stands among the graph's missing imports.
+    fn place_of(&self, missing: Missing<'_, R>) -> Option<usize> {
         let offsets = self.sections.numbers(Section::MissingOffsets);
         let range = between(offsets, place(missing.from.index()))?;
         let names = self
             .sections
             .texts(Section::MissingNameOffsets, Section::MissingNameText);
         let loads = self.sections.bytes(Section::MissingLoads);
-        let fails = self.sections.bytes(Section::MissingFails);
-        let at = range.into_iter().find(|at| {
+        range.into_iter().find(|at| {
             names.text(*at) == Some(missing.name) && loads.get(*at) == Some(&missing.loads.byte())
-        })?;
-        Fails::of(*fails.get(at)?)
+        })
+    }
+
+    /// Returns how the missing import at `at` fails, as its byte keeps it;
+    /// where its stub is left, as one that the tree declares nothing of and
+    /// that fails possibly.
+    fn fails_at(&self, at: usize) -> Option<Fails> {
+        let fails = Fails::of(*self.sections.bytes(Section::MissingFails).get(at)?)?;
+        let left = self.left.is_some_and(|left| left.holds(at));
+        Some(if left {
+            Fails {
+                declared: Declared::Nothing,
+                certainty: Certainty::Possible,
+                ..fails
+            }
+        } else {
+            fails
+        })
     }
 
     /// Returns how many missing imports the graph keeps.

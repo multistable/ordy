@@ -109,7 +109,7 @@ fn frozen(graph: &model::Graph) -> Result<ordy_graph::Snapshot, ordy_graph::Buil
             installed: import.installed,
             declared: match import.declared {
                 Declares::Nothing => Declared::Nothing,
-                Declares::ExtensionModule => Declared::ExtensionModule,
+                Declares::ExtensionModule => Declared::Stub,
             },
             certainty: match import.certainty {
                 Sure::Certain => Certainty::Certain,

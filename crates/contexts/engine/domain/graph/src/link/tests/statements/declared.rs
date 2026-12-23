@@ -7,7 +7,7 @@ use facts::Facts;
 
 use super::super::{from, given, module, says};
 use crate::link::{Codebase, Declaring, LazyMode, Written, link_spread};
-use crate::{Graph, Head, InTurn, Kind, Snapshot};
+use crate::{Declared, Graph, Head, InTurn, Kind, Snapshot};
 
 /// The files of the codebase under the root `src`: the package `fast`, its
 /// plain module `models`, and the files whose imports are asked.
@@ -107,24 +107,19 @@ fn linked(facts: &dyn Fn(&str) -> Facts) -> Snapshot {
 /// Scenario: under the root `src`, the package `fast` holds the plain module `models.py` beside `models.pyi`, and the tree holds `BESIDE`. the files of `STUBBED` hold `from fast import _stubbed`, `import fast._stubbed` and `from fast._stubbed import go`; and `app.py` holds `import fast._folded.x` and `import fast._foldedd.x`, an import of each part of `PARTS` under `fast`, then `from fast.models import Thing` and `import fast.models.sub`.
 ///
 /// Expected behavior:
-/// - `from_it.py` keeps no missing import, its statement naming `fast/__init__.py` (2.17); `whole.py` and `below.py` each keep their one, `fast._stubbed` and `fast._stubbed.go`, declared an extension module; none of the three writes a missing name;
-/// - of `app.py`, `fast._folded.x`, `fast._cython`, `fast._template` and `fast._filled` are declared extension modules; the slips, `fast.settings`, `fast._elsewhere`, `fast._odd` and `fast.models.sub` are not, and `from fast.models import Thing` names `fast/models.py` (2.17), whatever its stub says;
+/// - `from_it.py` keeps no missing import, its statement naming `fast/__init__.py` (2.17); `whole.py` and `below.py` each keep their one, `fast._stubbed` and `fast._stubbed.go`, declared an extension module by a stub alone; none of the three writes a missing name;
+/// - of `app.py`, `fast._folded.x` is declared an extension module by a stub alone, and `fast._cython`, `fast._template` and `fast._filled` by a Cython source; the slips, `fast.settings`, `fast._elsewhere`, `fast._odd` and `fast.models.sub` are not, and `from fast.models import Thing` names `fast/models.py` (2.17), whatever its stub says;
 /// - `app.py` writes a missing name by each that is declared nothing and not looked up in a module: the slips, `fast._elsewhere`, `fast._odd` and `fast.settings`, and not `fast.models.sub`, looked up in the module `models.py` (2.61).
 #[test]
 fn a_missing_part_that_a_stub_or_a_cython_source_declares_is_an_extension_module() {
     let snapshot = linked(&said);
     let graph: Graph<'_, Head> = Graph::of(&snapshot);
 
-    let declared = |path: &str| -> BTreeMap<&str, bool> {
+    let declared = |path: &str| -> BTreeMap<&str, Declared> {
         let file = graph.file(path).unwrap();
         graph
             .missing_from(file)
-            .map(|import| {
-                (
-                    import.name,
-                    graph.missing_fails(import).unwrap().declared.is_a_module(),
-                )
-            })
+            .map(|import| (import.name, graph.missing_fails(import).unwrap().declared))
             .collect()
     };
     let writing = |path: &str| -> Vec<&str> {
@@ -138,26 +133,26 @@ fn a_missing_part_that_a_stub_or_a_cython_source_declares_is_an_extension_module
         STUBBED.map(declared),
         [
             BTreeMap::new(),
-            BTreeMap::from([("fast._stubbed", true)]),
-            BTreeMap::from([("fast._stubbed.go", true)]),
+            BTreeMap::from([("fast._stubbed", Declared::Stub)]),
+            BTreeMap::from([("fast._stubbed.go", Declared::Stub)]),
         ]
     );
     assert!(STUBBED.iter().all(|path| writing(path).is_empty()));
     assert_eq!(
         declared("src/fast/app.py"),
         BTreeMap::from([
-            ("fast._cython", true),
-            ("fast._cytho", false),
-            ("fast._elsewhere", false),
-            ("fast._filled", true),
-            ("fast._folded.x", true),
-            ("fast._foldedd.x", false),
-            ("fast._odd", false),
-            ("fast._stubbedd", false),
-            ("fast._templat", false),
-            ("fast._template", true),
-            ("fast.models.sub", false),
-            ("fast.settings", false),
+            ("fast._cython", Declared::Cython),
+            ("fast._cytho", Declared::Nothing),
+            ("fast._elsewhere", Declared::Nothing),
+            ("fast._filled", Declared::Cython),
+            ("fast._folded.x", Declared::Stub),
+            ("fast._foldedd.x", Declared::Nothing),
+            ("fast._odd", Declared::Nothing),
+            ("fast._stubbedd", Declared::Nothing),
+            ("fast._templat", Declared::Nothing),
+            ("fast._template", Declared::Cython),
+            ("fast.models.sub", Declared::Nothing),
+            ("fast.settings", Declared::Nothing),
         ])
     );
     assert_eq!(
