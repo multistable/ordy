@@ -7,8 +7,8 @@ use std::path::{Component, Path, PathBuf};
 use ::impact::{Policy, Ran, Recording, fresh};
 use graph::{Alignment, Builder, Graph, Head, Selector};
 use ports::{
-    Caches, Changes, Entry, Parser, Projects, RecordingFile, Recordings, Revisions, Stamp, Tree,
-    TreeError, TreePath, WorkingTrees,
+    Caches, Changes, Entry, Parser, Projects, RecordingFile, Recordings, Revisions, Stamp, Stands,
+    Tree, TreeError, TreePath, WorkingTrees,
 };
 
 use super::asked::Asked;
@@ -137,7 +137,8 @@ where
                 }
                 let there = here.as_ref().map(|_| folders(&listed));
                 let held = (here.as_ref(), there.as_ref());
-                let paths = impact::touches(&changes, (&touched, &said, was), held);
+                let paths = impact::touches(&changes, (&touched, &said, was), held)
+                    .with_nested(nested(&entries).chain(nested(&listed)));
                 Ok((snapshot, (touched, paths)))
             })
             .collect::<Result<(Vec<_>, Vec<_>), Unresolved>>()?;
@@ -427,6 +428,15 @@ fn listing(at_base: &impl Tree, here: Option<&BTreeSet<String>>) -> Result<Vec<E
         return at_base.entries();
     }
     Ok(Vec::new())
+}
+
+/// Returns the path of each entry of `entries` at which another repository's
+/// tree stands.
+fn nested(entries: &[Entry]) -> impl Iterator<Item = String> {
+    let nested = entries
+        .iter()
+        .filter(|entry| entry.stands == Stands::Nested);
+    nested.filter_map(|entry| entry.path.text().map(str::to_owned))
 }
 
 /// Returns the path from the repository's top, `folder`, of the file at

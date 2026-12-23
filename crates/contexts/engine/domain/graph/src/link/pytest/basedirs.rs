@@ -66,19 +66,26 @@ impl Through {
     /// only where it names a file for the whole name, since Python's
     /// import fails there otherwise (2.80).
     pub(in crate::link) fn read(self, mut reading: impl FnMut(Option<u32>) -> Folded) -> Folded {
+        let is_held = self.deciding.is_some() || self.portion.is_some() || !self.others.is_empty();
         let mut gives = reading(self.deciding);
-        let others: Vec<Folded> = self
+        let mut others: Vec<Folded> = self
             .others
             .into_iter()
             .map(|other| reading(Some(other)))
-            .filter(Folded::names_a_file)
             .collect();
+        let mut whole = gives.is_whole() || others.iter().any(Folded::is_whole);
+        others.retain(Folded::names_a_file);
         if self.deciding.is_some() {
-            gives.through_a_basedir(reading(None), &others);
+            let roots = reading(None);
+            whole |= roots.is_whole();
+            gives.through_a_basedir(roots, &others);
         }
         if let Some(portion) = self.portion {
-            gives.possibly(reading(Some(portion)));
+            let beside = reading(Some(portion));
+            whole |= beside.is_whole();
+            gives.possibly(beside);
         }
+        gives.short = !whole && is_held;
         for also in others {
             gives.possibly(also);
         }
@@ -132,6 +139,19 @@ impl<'given> Basedirs<'given> {
     /// none for a file that stands in no basedir.
     pub(in crate::link) fn stands_in(&self, file: usize) -> Option<(u32, &'given str)> {
         self.own.get(file).copied().flatten()
+    }
+
+    /// Returns whether a basedir holds something of `name` that a run may
+    /// load for the file at `file`, which stands in no basedir and is read
+    /// through none (section 5, item 26): a package or a module of its first
+    /// part, or a folder of that part with no `__init__.py`, where the name
+    /// goes on below it and its first part is no module of the standard
+    /// library.
+    pub(in crate::link) fn holds_unread(&self, file: usize, name: &str) -> bool {
+        let first = name.split('.').next().unwrap_or(name);
+        let of_a_folder = first != name && !crate::standard_library(first);
+        let held = self.holding.get(first).map_or(&[][..], Vec::as_slice);
+        self.stands_in(file).is_none() && held.iter().any(|(_, file)| *file || of_a_folder)
     }
 
     /// Returns the basedirs that a statement of the file at `file`, which

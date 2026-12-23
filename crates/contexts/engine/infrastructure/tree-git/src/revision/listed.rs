@@ -36,12 +36,14 @@ use super::objects::Objects;
 use crate::tree::TARGET;
 
 /// Holds a fixed revision's tree as listed: every entry in the order of
-/// its path, and the object of each file.
+/// its path, the object of each file, and the commit of each nested tree.
 pub(super) struct Listed {
     /// Every entry, in the order of the paths, byte by byte.
     pub(super) entries: Vec<Entry>,
     /// The object of each file, by its path.
     pub(super) files: BTreeMap<TreePath, gix::ObjectId>,
+    /// The commit that each nested tree is recorded at, by its path.
+    pub(super) nested: BTreeMap<TreePath, gix::ObjectId>,
 }
 
 /// Returns the refusal of the listing of `revision`, where the object at
@@ -190,6 +192,8 @@ struct Walk<'a> {
     held: Vec<(TreePath, Stands)>,
     /// The object of each file, by its path.
     files: BTreeMap<TreePath, gix::ObjectId>,
+    /// The commit that each nested tree is recorded at, by its path.
+    nested: BTreeMap<TreePath, gix::ObjectId>,
     /// The least path, in the tree's order, whose object is absent: empty
     /// for the top.
     missing: Option<Vec<u8>>,
@@ -250,7 +254,10 @@ impl Walk<'_> {
                 }
                 self.held.push((at, Stands::Link(target)));
             }
-            EntryKind::Commit => self.held.push((at, Stands::Nested)),
+            EntryKind::Commit => {
+                self.nested.insert(at.clone(), id);
+                self.held.push((at, Stands::Nested));
+            }
         }
         Ok(())
     }
@@ -276,6 +283,7 @@ pub(super) fn listed(
         revision,
         held: Vec::new(),
         files: BTreeMap::new(),
+        nested: BTreeMap::new(),
         missing: None,
     };
     let mut folders = vec![(Vec::new(), top)];
@@ -304,5 +312,6 @@ pub(super) fn listed(
     Ok(Listed {
         entries,
         files: walk.files,
+        nested: walk.nested,
     })
 }

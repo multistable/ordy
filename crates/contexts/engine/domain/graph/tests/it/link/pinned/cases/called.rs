@@ -4,7 +4,7 @@
 
 use std::num::NonZeroU32;
 
-use facts::{Anchor, Call, Callee, Facts, Place, Values};
+use facts::{Anchor, Call, Callee, Facts, Place, Pragma, Values};
 
 use super::super::Input;
 use super::{case, holding, module};
@@ -40,7 +40,11 @@ fn calling(mut facts: Facts, calls: Vec<(Callee, Option<Anchor>, Values)>) -> Fa
 /// `pkg.no-file`, which none does, unresolved; it runs a program by `-m`
 /// of `pkg.plugins`, whose `__main__` no file holds, and a child pytest of
 /// `tests/test_app.py`, and programs by `-m` of `pkg.0001-x` and of
-/// `pkg.no-file`, neither unresolved; `pkg.plugins.a` imports `pkg.models` by
+/// `pkg.no-file`, neither unresolved; and it imports twice a module of any
+/// name, on line 16 beside a declaration that lists `pkg.plugins.a` and an
+/// outside package, which settles the call, and on line 17 beside one that
+/// lists `pkg.models` and `pkg.typo`, which gives nothing, and leaves it
+/// unresolved; `pkg.plugins.a` imports `pkg.models` by
 /// `__import__` of a relative name, and by another a name above the top of
 /// its package, unresolved.
 pub(super) fn of_calls() -> Input {
@@ -50,7 +54,11 @@ pub(super) fn of_calls() -> Input {
         prefix: "pkg.plugins.".to_owned(),
         suffix: String::new(),
     };
-    let app = calling(
+    let any = || Values::Open {
+        prefix: String::new(),
+        suffix: String::new(),
+    };
+    let mut app = calling(
         holding(&[module("pkg.plugins")], &[]),
         vec![
             (Callee::WalkPackages, Some(Anchor::Imported(0)), known(".")),
@@ -66,8 +74,24 @@ pub(super) fn of_calls() -> Input {
             (Callee::Pytest, None, known("tests/test_app.py")),
             (Callee::Program, None, known("pkg.0001-x.__main__")),
             (Callee::Program, None, known("pkg.no-file.__main__")),
+            (Callee::ImportModule, None, any()),
+            (Callee::ImportModule, None, any()),
         ],
     );
+    let declare = |arguments: [&str; 2], line: u32| Pragma {
+        tool: "ordy".to_owned(),
+        verb: "loads".to_owned(),
+        arguments: arguments.map(str::to_owned).into(),
+        place: Place {
+            line: NonZeroU32::MIN.saturating_add(line - 1),
+            column: NonZeroU32::MIN,
+        },
+    };
+    app.pragmas = vec![
+        declare(["pkg.plugins.a", "yaml"], 16),
+        declare(["pkg.models", "pkg.typo"], 17),
+    ];
+    app.pragmas_within = vec![None; 2];
     let plugin = calling(
         none(),
         vec![

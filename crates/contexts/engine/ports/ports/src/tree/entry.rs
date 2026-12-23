@@ -29,7 +29,9 @@ pub enum Stands {
     /// path that may point anywhere, inside the tree or out of it.
     Link(Vec<u8>),
     /// Another repository's tree that stands at this place, as a submodule
-    /// does: its files are no files of this tree.
+    /// does: its files are no files of this tree, and what
+    /// [`Tree::nested`](super::Tree::nested) gives tells whether something
+    /// moved in it.
     Nested,
 }
 

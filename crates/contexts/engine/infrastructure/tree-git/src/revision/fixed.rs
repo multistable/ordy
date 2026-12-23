@@ -23,7 +23,8 @@ use super::objects::Objects;
 /// and so is its stamp ([`Stamp::held`]): a file that two revisions both
 /// hold under one id is never read twice for its facts. Its bytes are
 /// read from the repository's objects when they are asked, on any
-/// thread.
+/// thread. The token of a nested tree is the commit that the revision
+/// records there, which no object of the repository need hold.
 ///
 /// It stands at its repository's common folder, the one that git keeps
 /// for all its worktrees, as the system writes it with no link in it:
@@ -41,6 +42,8 @@ pub struct FixedTree {
     entries: Vec<Entry>,
     /// The object of each file, by its path.
     objects: BTreeMap<TreePath, gix::ObjectId>,
+    /// The commit that each nested tree is recorded at, by its path.
+    nested: BTreeMap<TreePath, gix::ObjectId>,
     /// The repository's objects.
     store: Objects,
 }
@@ -68,7 +71,11 @@ pub(crate) fn fixed(repository: &gix::Repository, name: &str) -> Result<FixedTre
             what: format!("The objects of revision `{revision}`"),
             why: error.to_string(),
         })?;
-    let Listed { entries, files } = listed(&store, repository.object_hash(), &revision, tree)?;
+    let Listed {
+        entries,
+        files,
+        nested,
+    } = listed(&store, repository.object_hash(), &revision, tree)?;
     let common = repository.common_dir();
     let common = std::fs::canonicalize(common).unwrap_or_else(|_| common.to_path_buf());
     Ok(FixedTree {
@@ -80,6 +87,7 @@ pub(crate) fn fixed(repository: &gix::Repository, name: &str) -> Result<FixedTre
         },
         entries,
         objects: files,
+        nested,
         store,
     })
 }
@@ -125,6 +133,10 @@ impl Tree for FixedTree {
         let id = self.file(path)?;
         let at = (self.revision.as_str(), path.as_bytes());
         object(&self.store, id, gix::objs::Kind::Blob, at)
+    }
+
+    fn nested(&self, path: &TreePath) -> Option<Token> {
+        self.nested.get(path).map(|id| Token::new(id.to_string()))
     }
 
     fn place(&self) -> Option<Place> {
