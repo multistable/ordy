@@ -4,7 +4,7 @@
 use graph::{Alignment, Builder, Certainty, Graph, Head, Kind, Loads, Snapshot};
 use ordy_impact::{
     Actor, Chains, Change, Ran, Reason, Recorded, Recording, Selection, Start, Touch, Touches,
-    select,
+    Widened, select,
 };
 
 /// Returns a graph of `paths` and `edges`, each certain, at import by an
@@ -75,8 +75,26 @@ pub(crate) fn selected_beside(asked: &Asked<'_>, recording: &Recording, any: &[&
 pub(crate) fn selected_over(
     asked: &Asked<'_>,
     recording: &Recording,
-    (any, nested): (&[&str], &[&str]),
+    beside: (&[&str], &[&str]),
 ) -> Selection {
+    told(asked, recording, beside).0
+}
+
+/// Returns the tests that the change owes, as [`selected_beside`] selects them, only for files of `any`.
+pub(crate) fn widened_beside(
+    asked: &Asked<'_>,
+    recording: &Recording,
+    any: &[&str],
+) -> Option<Widened> {
+    told(asked, recording, (any, &[])).1
+}
+
+/// Returns what [`selected_over`] does, and which of its tests are owed for a load alone.
+fn told(
+    asked: &Asked<'_>,
+    recording: &Recording,
+    (any, nested): (&[&str], &[&str]),
+) -> (Selection, Option<Widened>) {
     let head: Graph<'_, Head> = Graph::of(asked.graph);
     let aligned = Alignment::of(Graph::of(asked.graph), head);
     let paths = asked
@@ -86,8 +104,10 @@ pub(crate) fn selected_over(
     let nested = nested.iter().map(|path| (*path).to_owned());
     let touches = Touches::new(paths, |folder, _| asked.held.contains(&folder)).with_nested(nested);
     let change = Change::new(&aligned, asked.touched.iter().copied(), any.iter().copied());
-    let change = change.recorded(touches, Some(recording));
-    select(&head, &[change], Chains::Kept)
+    let changes = [change.recorded(touches, Some(recording))];
+    let selection = select(&head, &changes, Chains::Kept);
+    let widened = selection.widened(&changes);
+    (selection, widened)
 }
 
 /// Returns each test that `selection` owes, by its path, with its reason.

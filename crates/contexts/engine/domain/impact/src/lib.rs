@@ -19,8 +19,9 @@
 //!
 //! [`select`] joins what a head owes against each of its bases: a
 //! [`Selection`], the tests owed, the [`Cause`]s that pull them, and the
-//! touched files that no test reaches; and [`pulled`], how many tests
-//! each file that may load any file pulls on every change.
+//! touched files that no test reaches; [`Selection::widened`] the tests owed
+//! only for files that may load any file, [`Widened`], with those files; and
+//! [`pulled`], how many tests each such file pulls on every change.
 //!
 //! # Examples
 //!
@@ -61,6 +62,7 @@ mod seen;
 mod selection;
 mod untested;
 mod walk;
+mod widened;
 
 pub use change::{Change, suite};
 pub use grounds::{CEILING, FRESH_FOR, Group, fresh, group, passes};
@@ -70,3 +72,4 @@ pub use pulled::pulled;
 pub use recording::{Actor, Parts, Ran, Recorded, Recording, Use, Used};
 pub use seen::{Touch, Touches};
 pub use selection::{Cause, Chains, Selection, select};
+pub use widened::{Widened, Widening};

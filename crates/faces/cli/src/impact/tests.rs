@@ -29,6 +29,7 @@ fn reaching(commit: &str, cause: &str, standing: Option<&str>) -> Impacted {
             commits: vec!["c1".to_owned()],
             shallow: false,
         },
+        untouched: false,
         changed: vec!["shop/rates.py".to_owned(), "tests/test_a.py".to_owned()],
         digests: None,
         recording: None,
@@ -50,6 +51,7 @@ fn reaching(commit: &str, cause: &str, standing: Option<&str>) -> Impacted {
                 chain: None,
             },
         ],
+        widened: None,
         causes: vec![pulls(cause), pulls("tests/test_a.py")],
         standing: standing.map(str::to_owned),
         untested: Vec::new(),
@@ -147,7 +149,7 @@ fn the_folder_and_each_option_reach_the_engine_whole() {
     );
 }
 
-/// After a result the next actions are the chain of the first test that a chain joins and the tests that can load the file that pulls the most, each only where a line can ask it with no word of the caller's.
+/// After a result the next actions are the chain of a test that a chain joins and the tests that can load the file that pulls the most, each only where a line can ask it with no word of the caller's.
 ///
 /// Scenario: a stand-in answers one change as the current folder's with no option, against `main`, at `v2`, asked about a test, and as `pkg`'s; its first test is changed, and its second, whose path holds a space, reaches `shop/rates.py`. Another answers a change whose cause the head no longer holds.
 ///
@@ -183,6 +185,36 @@ fn a_next_action_is_offered_only_where_a_line_can_ask_it() {
     assert_eq!(offered(&told(&engine, "impact --at v2")), none);
     assert_eq!(offered(&told(&engine, "impact pkg")), none);
     assert_eq!(offered(&told(&gone, "impact")), [chain]);
+}
+
+/// The chain that a next action asks for is that of the nearest test that the change surely reaches by one, and where it surely reaches none so, of the first listed that a chain joins.
+///
+/// Scenario: a change touches `test_a.py`; reaches `test_b.py` by a load alone, `test_c.py` surely by two hops, and `test_d.py` surely by one; then the same change with no more than the first two.
+///
+/// Expected behavior:
+/// - the first offers the chain of `test_d.py`, and the second that of `test_b.py`.
+#[test]
+fn the_chain_offered_is_of_the_nearest_test_surely_reached() {
+    let by = |path: &str, sure: Sure, end: End, hops: usize| Owed {
+        path: path.to_owned(),
+        why: Owing::Reached { sure, end, hops },
+        chain: None,
+    };
+    let rates = || End::Touched("shop/rates.py".to_owned());
+    let mut whole = reaching("c2", "shop/rates.py", None);
+    whole.tests.truncate(1);
+    let any = End::LoadsAny("shop/any.py".to_owned());
+    whole.tests.push(by("test_b.py", Sure::Possible, any, 1));
+    let few = whole.clone();
+    whole.tests.push(by("test_c.py", Sure::Certain, rates(), 2));
+    whole.tests.push(by("test_d.py", Sure::Certain, rates(), 1));
+    let offers = |impacted: Impacted| {
+        let engine = InMemory::new().with_impact(".", (None, None, None), Ok(impacted));
+        offered(&told(&engine, "impact")).join(" ")
+    };
+
+    assert_eq!(offers(whole), "ordy impact --test //test_d.py");
+    assert_eq!(offers(few), "ordy impact --test //test_b.py");
 }
 
 /// A refusal offers the change against each branch that the history holds, or each test nearest to the path at which none stands, where the line names no folder and no revision.

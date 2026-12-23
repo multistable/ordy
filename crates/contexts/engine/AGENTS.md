@@ -26,7 +26,8 @@ Owns:
 - **link**: a symbolic link, named with its target as the link holds it; no adapter reads one through. The reading of a tree through its links, from which a codebase is read, is `read_through`, from a tree's entries alone: it gives a `ReadThrough`, each file that stands as a `Standing`, with the path of the file whose bytes it holds, and each link that is left out at a path as a `LeftOut`, with why (`NotThrough`), or it refuses entries that are no tree's (`NotATree`).
 - **nested tree**: another repository's tree of files at a path, as a submodule is: named, and never entered.
 - **token**: what stands for a file's bytes, so that a file whose token is known is not read again, `Token`.
-- **changed**: said of a path that two trees of files both hold, where what stands there differs, `Changes`.
+- **changed**: said of a path that two trees of files both hold, where what stands there differs, or where one marks the file as executable and the other does not, `Changes`.
+- **executable**: said of a file that a tree of files marks as one that may be run, the one bit of a file's mode that a history keeps, `Tree::executable`; a stamp's mode is the disk's, whole.
 - **move**: a file of one tree of files that stands at another path of a later one, with how that is known, `Moved`.
 - **in-memory form**: the implementation of a trait of `ports` that holds in memory what a test states, `MemoryTree`, `MemoryParser`, `MemoryProjects`, `MemoryRecordings` and `MemoryCaches`.
 - **tree's place**: where a tree of files stands on the machine, its repository's folder and its own, which names its cache, `Place`.

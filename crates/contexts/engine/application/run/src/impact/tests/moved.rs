@@ -210,7 +210,7 @@ impl Recordings for At {
 /// Scenario: a policy whose `recording` is `rec/run.jsonl`; the working tree adds that file beside the base's, and a recording that stands only at the top's `rec/run.jsonl`, of a whole run at the base, whose tests used nothing; nothing else changes.
 ///
 /// Expected behavior:
-/// - the recording is read and named, and the change touches nothing: no path changed, no ground.
+/// - the recording is read and named, and the change is empty: no path changed, no ground.
 #[test]
 fn the_recording_s_file_is_read_from_the_top_and_left_out_of_the_change() {
     let base = with(&SHOP, "ordy.toml", OWN);
@@ -238,8 +238,12 @@ fn the_recording_s_file_is_read_from_the_top_and_left_out_of_the_change() {
         Some("r7")
     );
     assert_eq!(
-        (impacted.changed.len(), impacted.grounds.len()),
-        (0, 0),
+        (
+            impacted.changed.len(),
+            impacted.grounds.len(),
+            impacted.untouched
+        ),
+        (0, 0, true),
         "{:?}",
         impacted.grounds
     );
@@ -250,7 +254,7 @@ fn the_recording_s_file_is_read_from_the_top_and_left_out_of_the_change() {
 /// Scenario: the working tree adds `rec.jsonl` beside the base's, and `--recording` names it by its whole path, from the system's root; then the working tree adds `rec/run.jsonl` instead, which the policy's `recording` names as `./rec//run.jsonl`; each a recording of a whole run at the base whose tests used nothing; nothing else changes.
 ///
 /// Expected behavior:
-/// - each recording is read and named, and the change touches nothing: no path changed, no ground.
+/// - each recording is read and named, and the change is empty: no path changed, no ground.
 #[test]
 fn the_recording_s_file_is_left_out_however_its_path_is_written() {
     let own = "[impact]\nrecording = \"./rec//run.jsonl\"\n";
@@ -302,8 +306,12 @@ fn the_recording_s_file_is_left_out_however_its_path_is_written() {
             Some("r7")
         );
         assert_eq!(
-            (impacted.changed.len(), impacted.grounds.len()),
-            (0, 0),
+            (
+                impacted.changed.len(),
+                impacted.grounds.len(),
+                impacted.untouched
+            ),
+            (0, 0, true),
             "{:?}",
             impacted.grounds
         );

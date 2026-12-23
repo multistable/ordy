@@ -52,15 +52,17 @@ fn empty() -> Stood {
 /// repository, whose tokens are the ids of git's objects.
 ///
 /// A path of one tree alone is removed or added, and a path of both is
-/// changed where what stands there differs, or something moved in the nested
-/// tree there, as [`Tree::nested`] of each tells. Then what the base alone
-/// holds is paired with what the head alone holds, as git's rename detection
-/// pairs them with its defaults, its similarity at 50%, and with no copy and
-/// no empty file: each pair of two files is a move, that carried its bytes
-/// whole where the two share a token and is alike otherwise. A link and a
-/// nested tree are candidates as git takes them, counted by its name rule
-/// and its limit, and never move: a link that git pairs with a link of the
-/// same target is removed, and the other added.
+/// changed where what stands there differs, or something moved in the
+/// nested tree there, as [`Tree::nested`] of each tells, or one tree alone
+/// holds the file there as one that may be run ([`Tree::executable`]).
+/// Then what the base alone holds is paired with what the head alone
+/// holds, as git's rename detection pairs them with its defaults, its
+/// similarity at 50%, and with no copy and no empty file: each pair of two
+/// files is a move, that carried its bytes whole where the two share a
+/// token and is alike otherwise. A link and a nested tree are candidates
+/// as git takes them, counted by its name rule and its limit, and never
+/// move: a link that git pairs with a link of the same target is removed,
+/// and the other added.
 ///
 /// # Errors
 ///
@@ -77,6 +79,9 @@ pub(crate) fn between<B: Tree, H: Tree>(base: &B, head: &H) -> Result<Changes, T
         match after.get(path) {
             Some(is) if is != was => changes.changed.push(path.clone()),
             Some(Stood::Nested) if base.nested(path) != head.nested(path) => {
+                changes.changed.push(path.clone());
+            }
+            Some(Stood::File(_)) if base.executable(path) != head.executable(path) => {
                 changes.changed.push(path.clone());
             }
             Some(_) => {}

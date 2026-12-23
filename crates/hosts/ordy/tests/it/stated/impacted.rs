@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The tests that a change can reach, asked of repositories that `git` made: the case `docs/spec/cases/u05-selection.md`, whose tests are its first layer's, and its recording given at version 0, deprecated; a submodule moved, added and removed, given a recording of a whole run, as `submodule.rs` makes it; and one change asked with the cache empty and warm, of the working tree and of the history alone.
+//! The tests that a change can reach, asked of repositories that `git` made: the case `docs/spec/cases/u05-selection.md`, whose tests are its first layer's, and its recording given at version 0, deprecated; a submodule moved, added and removed, given a recording of a whole run, as `submodule.rs` makes it; one change asked with the cache empty and warm, of the working tree and of the history alone; a change that git lists nothing of; and, as `rooted.rs` asks it, a change of the roots that the configuration gives.
 
 use std::ffi::OsStr;
 use std::path::Path;
@@ -8,6 +8,7 @@ use std::process::Output;
 use formats::Outcome;
 use toml::de::DeTable;
 
+mod rooted;
 mod submodule;
 
 use submodule::{ALONE, Submoduled};
@@ -310,15 +311,15 @@ fn a_change_is_answered_the_same_whatever_the_cache_holds_and_of_the_history_as_
 
 /// A submodule in which something moved is a path that the change touches, and nothing that a recording shows of the submodule's own path explains it, so that the answer owes every test; one that is where the base has it is no change, checked out or not.
 ///
-/// Scenario: a repository records five tests that load nothing, `tests/test_alone.py` and `tests/test_reads.py`, which opens `sub/data.txt`, among them, and the submodule `sub`, whose one commit holds `data.txt`; a recording of a whole run at that commit shows `test_reads.py` opening `sub/data.txt`, and `test_alone.py` checking `sub` and listing the top. `impact --base HEAD` is asked with it of the working tree, `test_alone.py` edited; then with `sub/data.txt` edited too, then with that edit recorded in the submodule, then with a file added there, not recorded. The repository records the submodule's new commit, and `impact --base HEAD~1` is asked of the working tree and of `--at HEAD`; last, `sub` left an empty folder, as a clone that fetches no submodule leaves it, `impact --base HEAD` is asked.
+/// Scenario: a repository records five tests that load nothing, `tests/test_alone.py` and `tests/test_reads.py`, which opens `sub/data.txt`, among them, and the submodule `sub`, whose one commit holds `data.txt`; a recording of a whole run at that commit shows `test_reads.py` opening `sub/data.txt`, and `test_alone.py` checking `sub` and listing the top. `impact --base HEAD` is asked with it of the working tree, `test_alone.py` edited; then with `sub/data.txt` edited too, then with that edit recorded in the submodule, then with a file added there, not recorded. The repository records the submodule's new commit, and `impact --base HEAD~1` is asked of the working tree and of `--at HEAD`. Then `impact --base HEAD` is asked with nothing changed, and with `sub/data.txt` alone edited again; last, `sub` left an empty folder, as a clone that fetches no submodule leaves it, `impact --base HEAD` is asked.
 ///
 /// Expected behavior:
 /// - with `sub` where the base has it, the answer is narrowed and owes `tests/test_alone.py`, changed;
 /// - with an edit, a commit or a new file in the submodule, and with the new commit recorded, of the tree and of the history, the answer is `everything`, by `unread` at `sub` alone;
-/// - with `sub` left empty the answer is narrowed, and owes nothing.
+/// - with nothing changed, and with `sub` left empty, the change is empty, narrowed, and owes nothing; with the submodule alone moved it is not empty, is `everything`, by `unread` at `sub`, and owes `tests/test_alone.py`, which checked `sub`.
 #[test]
 fn a_submodule_in_which_something_moved_is_a_changed_path_that_no_recording_explains() {
-    let made = Submoduled::made("impacted-submodule").unwrap();
+    let made = Submoduled::made("impacted-submodule", "sub").unwrap();
     let (top, sub) = (&made.top, &made.sub);
     let asked = |words: &[&str]| made.asked(words).unwrap();
     let record = ["commit", "--quiet", "--no-verify", "--all", "-m", "step"];
@@ -336,19 +337,79 @@ fn a_submodule_in_which_something_moved_is_a_changed_path_that_no_recording_expl
     recorded(top);
     let of_the_tree = asked(&["--base", "HEAD~1"]);
     let of_the_history = asked(&["--at", "HEAD", "--base", "HEAD~1"]);
+    let clean = asked(&["--base", "HEAD"]);
+    placed(sub, "data.txt", "4\n").unwrap();
+    let alone_moved = asked(&["--base", "HEAD"]);
     std::fs::remove_dir_all(sub).unwrap();
     std::fs::create_dir(sub).unwrap();
     let left_empty = asked(&["--base", "HEAD"]);
 
     let owed = vec![format!("{ALONE} changed")];
-    let narrowed = "\"narrowed\" nothing nothing nothing".to_owned();
-    assert_eq!(unmoved, (narrowed.clone(), owed.clone()));
-    let everything = "\"everything\" \"unread\" [\"sub\"] nothing".to_owned();
+    let narrowed = "\"narrowed\" nothing nothing nothing nothing".to_owned();
+    assert_eq!(unmoved, (narrowed, owed.clone()));
+    let everything = "\"everything\" \"unread\" [\"sub\"] nothing nothing".to_owned();
     let answers = [edited, moved, added, of_the_tree, of_the_history];
     for (at, answer) in answers.into_iter().enumerate() {
         assert_eq!(answer, (everything.clone(), owed.clone()), "{at}");
     }
-    assert_eq!(left_empty, (narrowed, Vec::new()));
+    let checked = vec![format!("{ALONE} recorded")];
+    assert_eq!(alone_moved, (everything, checked));
+    let empty = "\"narrowed\" nothing nothing nothing true".to_owned();
+    assert_eq!(
+        [clean, left_empty],
+        [(empty.clone(), vec![]), (empty, vec![])]
+    );
+}
+
+/// A change of which git lists nothing is empty and owes no test for a file that may load any file; a policy that moved in a file that git ignores is no empty change, since the rules of the answer are other than the base's.
+///
+/// Scenario: a repository whose `.gitignore` names `*.log` and `ordy.toml` records `shop/plugins.py`, which loads a module by a name that it makes as it runs, and `tests/test_plugins.py`, which loads it. `impact --base HEAD` is asked as it stands, of the working tree and of `--at HEAD`; with `debug.log` written, which git ignores; with `shop/plugins.py` written again with its own text; and with an `ordy.toml` written that owes a test on every change. With that gone, `tests/data.txt` is written, which git lists.
+///
+/// Expected behavior:
+/// - the first four are empty, narrowed, with no ground, and owe nothing;
+/// - with the policy the change is not empty: it is `everything`, by the input at `ordy.toml`, and owes the test;
+/// - with the file that git lists it is not empty, and owes the test for the call.
+#[test]
+fn a_change_that_git_lists_nothing_of_is_empty_and_a_policy_that_moved_is_none() {
+    let (top, home) = fresh("impacted-empty").unwrap();
+    let plugins = "import importlib\n\nloaded = importlib.import_module(name())\n";
+    let files = [
+        (".gitignore", "*.log\nordy.toml\n"),
+        ("shop/__init__.py", ""),
+        ("shop/plugins.py", plugins),
+        ("tests/test_plugins.py", "import shop.plugins\n"),
+    ];
+    assert!(committed(&top, &home, &files).unwrap());
+    let variables = [("HOME", home.as_path())];
+    let asked = |words: &[&str]| {
+        let words: Vec<&str> = ["impact"].iter().chain(words).copied().collect();
+        let printed = ran(env!("CARGO_BIN_EXE_ordy"), &words, &top, &variables).unwrap();
+        let fields = ["untouched", "decision", "grounds.0.by", "suite.owed"];
+        held(&printed, &fields).unwrap().join(" ")
+    };
+    let of_the_tree = || asked(&["--base", "HEAD"]);
+    let policy = "format_version = 1\n\n[[impact.owes]]\ntests = \"//tests/test_plugins.py\"\nwhy = \"It reads all.\"\n";
+
+    let as_it_is = of_the_tree();
+    let of_the_history = asked(&["--at", "HEAD", "--base", "HEAD"]);
+    placed(&top, "debug.log", "noise\n").unwrap();
+    let ignored = of_the_tree();
+    placed(&top, "shop/plugins.py", plugins).unwrap();
+    let written_again = of_the_tree();
+    let own = placed(&top, "ordy.toml", policy).unwrap();
+    let policed = of_the_tree();
+    std::fs::remove_file(own).unwrap();
+    placed(&top, "tests/data.txt", "1\n").unwrap();
+    let listed = of_the_tree();
+
+    for (at, answer) in [as_it_is, of_the_history, ignored, written_again]
+        .iter()
+        .enumerate()
+    {
+        assert_eq!(answer, "true \"narrowed\" nothing 0", "{at}");
+    }
+    assert_eq!(policed, "nothing \"everything\" \"input\" 1");
+    assert_eq!(listed, "nothing \"everything\" \"unread\" 1");
 }
 
 /// A submodule that one of the two trees holds and the other does not is a path that the change touches, whichever of them holds it, and nothing that a recording shows of the submodule's own path, of a file in it or of a list of its folder explains it.
@@ -359,7 +420,7 @@ fn a_submodule_in_which_something_moved_is_a_changed_path_that_no_recording_expl
 /// - each of the four answers is `everything`, by `unread` at `sub` alone, and owes `tests/test_alone.py`, by the recording.
 #[test]
 fn a_submodule_that_one_tree_alone_holds_is_a_changed_path_that_no_recording_explains() {
-    let made = Submoduled::made("impacted-submodule-alone").unwrap();
+    let made = Submoduled::made("impacted-submodule-alone", "sub").unwrap();
     let both_ways = || {
         assert!(made.step(&made.top, &["add", "--all"]).unwrap());
         let of_the_tree = made.asked(&["--base", "HEAD"]).unwrap();
@@ -374,7 +435,7 @@ fn a_submodule_that_one_tree_alone_holds_is_a_changed_path_that_no_recording_exp
     assert!(committed(&made.sub, &made.home, &[("data.txt", "1\n")]).unwrap());
     let added = both_ways();
 
-    let everything = "\"everything\" \"unread\" [\"sub\"] nothing".to_owned();
+    let everything = "\"everything\" \"unread\" [\"sub\"] nothing nothing".to_owned();
     let answer = (everything, vec![format!("{ALONE} recorded")]);
     assert_eq!(removed, [answer.clone(), answer.clone()]);
     assert_eq!(added, [answer.clone(), answer]);
