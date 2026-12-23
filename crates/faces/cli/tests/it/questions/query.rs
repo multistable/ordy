@@ -107,7 +107,7 @@ const CASES: [(&str, &[&str], u8, bool); 2] = [
 /// Expected behavior:
 /// - the line is the golden under `goldens/questions/json/`, and the rendering the golden under `goldens/questions/human/`, to the byte;
 /// - the result exits `0` and the refusal `6`, in both forms; the line goes to standard output, and the rendering to standard output for the result and to standard error for the refusal;
-/// - the result is valid against `set.v1.json`.
+/// - the result is valid against `set.v2.json`.
 #[test]
 fn every_answer_of_the_leaf_query_is_its_golden_in_both_forms() {
     let tree = crate::profile::program();

@@ -174,7 +174,7 @@ fn a_line_that_leaves_the_schema_of_an_output_is_told_and_a_refusal_is_a_line_al
 ///
 /// Expected behavior:
 /// - each line meets `output.v1`;
-/// - the first result meets `compatible.v0`, and the second `set.v1`.
+/// - the first result meets `compatible.v0`, and the second `set.v2`.
 #[test]
 fn a_value_added_to_a_set_that_may_grow_meets_the_release() {
     let check = json!({
@@ -195,7 +195,7 @@ fn a_value_added_to_a_set_that_may_grow_meets_the_release() {
     let dependents = json!({
         "format_version": 1, "ok": true, "command": "ordy dependents", "args": {},
         "result": {
-            "format_version": 1, "producer": "ordy 1.2.3", "revision": { "working": {} },
+            "format_version": 2, "producer": "ordy 1.2.3", "revision": { "working": {} },
             "selector": "dependents(//app.py)", "when": "mentioned",
             "files": {
                 "count": 1, "total": 1, "certain": 0, "truncated": false,
@@ -215,7 +215,7 @@ fn a_value_added_to_a_set_that_may_grow_meets_the_release() {
         format: format.to_owned(),
     };
     assert_eq!(waived, [met("output.v1"), met("compatible.v0")]);
-    assert_eq!(likely, [met("output.v1"), met("set.v1")]);
+    assert_eq!(likely, [met("output.v1"), met("set.v2")]);
 }
 
 /// A value added to a set that 3.4 of the page declares closed leaves the release's schema, in the words that a change to a schema adding it breaks with.

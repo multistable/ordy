@@ -8,7 +8,7 @@ use crate::{Edge, LISTED, Revision};
 /// The version of the format of `reach`'s and `dependents`' result, which every such result carries as `format_version`.
 ///
 /// It is also the number in the name of its committed schema.
-pub const SET_VERSION: u32 = 1;
+pub const SET_VERSION: u32 = 2;
 
 /// What `reach`, `dependents` and `query` return: what wrote it, which state of the files it read, the canonical form of the set answered, the point, and the set's files and external packages.
 #[derive(Clone, Debug, PartialEq, Eq)]

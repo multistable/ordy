@@ -215,7 +215,7 @@ fn the_committed_table_holds_the_thirty_one_surfaces_of_the_tree_each_with_its_t
                 Tier::Stable,
                 "crates/formats/schemas/chain.v1.json"
             ),
-            row("set.v1", Tier::Stable, "crates/formats/schemas/set.v1.json"),
+            row("set.v2", Tier::Stable, "crates/formats/schemas/set.v2.json"),
             row(
                 "ordy why",
                 Tier::Preview,

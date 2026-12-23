@@ -103,12 +103,13 @@ name = "chain.v1"
 tier = "stable"
 files = ["crates/formats/schemas/chain.v1.json"]
 
-# What `ordy reach`, `ordy dependents` and `ordy query` return, made stable
-# at version 1: a set's members, each with its certainty.
+# What `ordy reach`, `ordy dependents` and `ordy query` return, at version 2,
+# where `certain` took its one meaning: a set's members, each with its
+# certainty.
 [[surface]]
-name = "set.v1"
+name = "set.v2"
 tier = "stable"
-files = ["crates/formats/schemas/set.v1.json"]
+files = ["crates/formats/schemas/set.v2.json"]
 
 # The command that answers whether one set of files can load another, and
 # by which chain, in preview: its lines, as the goldens of its JSON output
