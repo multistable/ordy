@@ -41,7 +41,7 @@ In a real codebase the path is longer and harder to spot. In Django, importing o
 
 ## Declare the architecture you want
 
-You don't have to clean up first. A rule about your code can already be broken when you write it: `ordy check --human` shows the first old breaches, says how many each rule has, and fails only on new ones. Where a rule's `from` could already load its `to`, a change is still refused if it imports the one straight into the other, or if it joins them by imports where only a package's `__init__.py` did before. So you can declare the architecture you want, not just the one you have, and what it breaks stops growing from the first day. The files and folders a rule names do have to exist.
+You don't have to clean up first. A rule about your code can already be broken when you write it: `ordy check --human` shows the first old breaches of each rule, says how many there are, and fails only on new ones. Where a rule's `from` could already load its `to`, a change is still refused if it imports the one straight into the other, or if it joins them by imports where only a package's `__init__.py` did before. So you can declare the architecture you want, not just the one you have, and what it breaks stops growing from the first day. The files and folders a rule names do have to exist.
 
 [Writing rules](https://github.com/multistable/ordy/blob/main/docs/writing-rules.md) shows every kind of rule, each with an import it refuses, and lists every key a rule can have.
 

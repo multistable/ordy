@@ -90,7 +90,7 @@ to = "ext:sqlite3"
 passed
 ```
 
-Under each rule the check shows the first breaches that it owes, three at most, and says how many more there are. Its line of JSON, which it prints without `--human`, lists more. Where the code owes a great many, some rules' are `not shown here`. `ordy why`, at the end of this section, shows how one comes about. A breach is **paid** once a change takes its import away.
+Under each rule the check names the first three breaches that it owes, or fewer where many rules owe some, and says how many more there are. Its line of JSON, which it prints without `--human`, lists more. `owed, possible:` stands before one that ordy cannot be sure of. `ordy why`, at the end of this section, shows how one comes about. A breach is **paid** once a change takes its import away.
 
 Where a rule's `from` could already load its `to`, two things are new all the same: an import straight from the one into the other, and a route of imports where only a package's `__init__.py` joined them before. Another way round, through other files, stays owed, since the one could load the other already. Here the import goes straight:
 
