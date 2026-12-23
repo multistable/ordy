@@ -106,7 +106,7 @@ fn the_tree_is_rendered_as_a_page_that_lists_each_command_with_its_first_clause(
     let tree = json!({ "tree": {
         "leaves": [
             leaf("send", "Send a crate: by the day asked for."),
-            leaf("rules read", "Read ordy.toml. It writes nothing."),
+            leaf("rules read", "Read ordy.toml as it stands. It writes nothing."),
             leaf("count", "Count each crate that was sent and that arrived and that nobody asked for at all, by day."),
         ],
         "options": [{ "name": "--human", "description": "Print a page, for a person." }],
@@ -128,7 +128,7 @@ fn the_tree_is_rendered_as_a_page_that_lists_each_command_with_its_first_clause(
 what, and says what loads what and which tests a change owes.
 usage  ordy <command>
   send        Send a crate
-  rules read  Read ordy.toml
+  rules read  Read ordy.toml as it stands
   count       Count each crate that was sent and that arrived and that nobody
               asked for at all
 options of every command
