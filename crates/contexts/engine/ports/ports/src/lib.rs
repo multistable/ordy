@@ -66,5 +66,5 @@ pub use tree::{
     Carried, Changes, DefaultBase, Entry, Ignoring, LeftOut, MemoryFolders, MemoryRevisions,
     MemoryTree, Moved, NotATree, NotThrough, OFFERED, ORIGIN, Place, ReadThrough, Revision,
     Revisions, SETTLED, Stamp, Standing, Stands, Token, Tree, TreeError, TreePath, WorkingTrees,
-    nanoseconds, read_through,
+    is_binary, lf_ends, nanoseconds, read_through,
 };

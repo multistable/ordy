@@ -11,7 +11,7 @@ use crate::profile::{fresh, placed, ran};
 
 mod declared;
 mod drafted;
-mod ends;
+pub(crate) mod ends;
 mod first_hour;
 mod followed;
 mod moved;

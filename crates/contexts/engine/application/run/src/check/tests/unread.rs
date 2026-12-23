@@ -110,6 +110,26 @@ fn a_file_whose_only_edit_is_its_line_ends_is_no_change_and_any_other_edit_is_on
     assert_eq!(lone, refused);
 }
 
+/// A file that git holds as binary is compared by its bytes, since git never writes its line ends anew on its own.
+///
+/// Scenario: the base holds `zero.py`, which the grammar refuses, with a zero byte and an LF, and the head holds it with a CRLF in its place. The check is asked.
+///
+/// Expected behavior:
+/// - it is refused as an unread change naming `zero.py`.
+#[test]
+fn a_binary_file_whose_line_ends_alone_differ_is_a_change() {
+    let base = [("shop/__init__.py", ""), ("shop/zero.py", "\0def (\n")];
+    let head = [("shop/__init__.py", ""), ("shop/zero.py", "\0def (\r\n")];
+
+    let refused = judged(&engine(&head, history(&base, &head), MemoryProjects::new())).unwrap_err();
+
+    let unread = Unjudged::UnreadChange {
+        folder: FOLDER.to_owned(),
+        files: vec!["shop/zero.py".to_owned()],
+    };
+    assert_eq!(refused, unread);
+}
+
 /// The refusal names the first ten files, each cut as a caller's text is, counts them all, and says that it names fewer than there are.
 ///
 /// Scenario: the head adds twelve files that the grammar refuses, each at a path of 150 characters, past the 128 that a caller's text is cut to. The check is asked, and its refusal spelled.

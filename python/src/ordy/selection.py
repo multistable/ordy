@@ -353,7 +353,8 @@ def _moved(head: checkout.Head, decision: "Decision", own: set[str | None]) -> "
 
     A decision of a commit is of the commit checked out, with no file that
     differs from it but the decision's own; a decision of a working tree is of
-    the paths that differ from its base now, each with the bytes it read.
+    the paths that differ from its base now, each with the bytes it read, or
+    with that text at the line ends of another checkout.
     Where the commit is another, returns why.
     """
     if not decision.working:
@@ -366,28 +367,36 @@ def _moved(head: checkout.Head, decision: "Decision", own: set[str | None]) -> "
     changed = set(decision.changed)
     digests = decision.digests or {}
     differ = {path for path in head.moved(decision.base) if path not in own | changed}
-    differ |= {path for path in changed if _digest(head.top, path) != digests.get(path)}
+    differ |= {path for path in changed if digests.get(path) not in _digests(head.top, path)}
     return sorted(differ)
 
 
-def _digest(top: str, path: str) -> bytes | None:
-    """Returns the SHA-256 of the bytes at `path`, read through a link that stays inside `top`.
+def _digests(top: str, path: str) -> set[bytes | None]:
+    """Returns the SHA-256 of the bytes at `path`, in each spelling of their line ends.
 
-    A path at which nothing is read, as a removed file, a link that leads
-    outside `top` or a loop of links, has none, as a decision's record says.
+    The bytes are read through a link that stays inside `top`. Git writes the
+    line ends of a text anew as it checks it out, where it is told to, so that
+    one text stands with LF in one checkout and with CRLF in another: of a
+    text, the digests are those of its bytes, of these with each CRLF as LF,
+    and of those with each LF as CRLF. A file that git holds as binary, with a
+    zero byte among its first 8,000, has the one of its bytes. A path at which
+    nothing is read, as a removed file, a link that leads outside `top` or a
+    loop of links, has none, as a decision's record says.
     """
     try:
         real = Path(top, path).resolve(strict=True)
     except (OSError, RuntimeError):
         # Python before 3.13 raises `RuntimeError` for a loop of links.
-        return None
+        return {None}
     if not real.is_relative_to(top) or not real.is_file():
-        return None
+        return {None}
     try:
         held = real.read_bytes()
     except OSError:
-        return None
-    return hashlib.sha256(held).digest()
+        return {None}
+    lf = held.replace(b"\r\n", b"\n")
+    spelled = {held} if b"\0" in lf[:8000] else {held, lf, lf.replace(b"\n", b"\r\n")}
+    return {hashlib.sha256(each).digest() for each in spelled}
 
 
 def _ground(by: str, paths: list[str]) -> str:
