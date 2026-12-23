@@ -182,11 +182,11 @@ fn rest(text: &mut String, record: &Record) {
         }
     }
     if left > 0 {
-        of.push(format!("{left} of rules not named here"));
+        of.push(format!("{left} of rules not shown here"));
     }
     let _ = writeln!(
         text,
-        "and {}, counted and not named: {}",
+        "and {}, not shown here: {}",
         counted(more, "more new breach", "more new breaches"),
         of.join(", "),
     );
@@ -379,7 +379,7 @@ fn altered(text: &mut String, changes: &RuleChanges) {
     if more > 0 {
         let _ = writeln!(
             text,
-            "and {}, counted and not named",
+            "and {}, not shown here",
             counted(more, "more rule change", "more rule changes"),
         );
     }
