@@ -83,10 +83,11 @@ pub(crate) struct Ruled {
     /// The new breaches that are named, in the order of their codes and
     /// then their fingerprints.
     pub(crate) new: Vec<Finding>,
-    /// The owed breaches that are named, the first ones in the same order.
+    /// The owed breaches that are named, taken in turn over the rules as
+    /// the new ones are, and in the same order.
     pub(crate) owed: Vec<Finding>,
-    /// The base's breaches that the head pays and that are named, the
-    /// first ones in the same order.
+    /// The base's breaches that the head pays and that are named, taken in
+    /// turn over the rules as the new ones are, and in the same order.
     pub(crate) paid: Vec<Paid>,
 }
 
