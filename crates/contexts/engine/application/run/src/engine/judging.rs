@@ -165,7 +165,7 @@ where
             totals: checked.totals,
             rules: checked.rules,
             declarations: checked.declarations,
-            rule_changes: rule_changes(&base_files, &files),
+            rule_changes: rule_changes(&base_files, (&files, &made), &plain),
             new: checked.new,
             owed: checked.owed,
             paid: checked.paid,

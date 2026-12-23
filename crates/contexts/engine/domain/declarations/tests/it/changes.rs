@@ -2,9 +2,14 @@
 //! What a change did to what the base's rule files declare, place by place: a rule removed or changed, a default declined, a grant, `open`, an exception and an accept added, each where it stands, a rule that the head adds none, and a place compared once however many rules a template gives of it (3.12 of `docs/spec/check.md`).
 
 use ordy_declarations::{
-    Added, Altered, Entry, Fault, Part, RuleChange, RuleFiles, Table, Value, read, read_local,
-    rule_changes,
+    Added, Altered, Entry, Fault, RuleChange, RuleFiles, Stood, Table, Value, read, read_local,
+    resolve, rule_changes,
 };
+
+mod stood;
+
+/// The paths of the files of a tree, the same on the base and on the head.
+const PATHS: &[&str] = &["shop/domain/a.py", "shop/infra/b.py"];
 
 /// Returns the text `text` as a value.
 fn text(text: &str) -> Value {
@@ -75,6 +80,26 @@ fn files(file: &str, entries: Vec<Entry>, locals: Vec<(&str, Table)>) -> Result<
             .collect(),
         declarations,
     })
+}
+
+/// Returns the rule changes of `head` against `bases`, whose files are at `was` and the head's at `is`, as a check lists them, with how many times what stood in a tree of the base was asked.
+fn listed(
+    bases: &[&RuleFiles],
+    head: &RuleFiles,
+    (was, is): (&[&str], &[&str]),
+) -> (Vec<RuleChange>, usize) {
+    let made = resolve(&head.declarations, is);
+    let mut asked = 0;
+    let changes = rule_changes(bases, (head, &made), |at| {
+        asked += 1;
+        bases.get(at).map(|base| Stood::on(base, was))
+    });
+    (changes, asked)
+}
+
+/// Returns the rule changes of `head` against `bases`, each tree's files at [`PATHS`], as a check lists them.
+fn checked(bases: &[&RuleFiles], head: &RuleFiles) -> Vec<RuleChange> {
+    listed(bases, head, (PATHS, PATHS)).0
 }
 
 /// Returns each of `changes` as what it says, its code, its key, its file and its line.
@@ -195,7 +220,7 @@ fn each_kind_of_rule_change_is_listed_at_its_place() -> Result<(), Fault> {
         Vec::new(),
     )?;
 
-    let changes = rule_changes(&[&base], &head);
+    let changes = checked(&[&base], &head);
 
     assert_eq!(
         said(&changes),
@@ -274,7 +299,7 @@ fn a_rule_that_moves_and_texts_of_one_meaning_change_nothing() -> Result<(), Fau
         Vec::new(),
     )?;
 
-    assert_eq!(said(&rule_changes(&[&base], &head)), []);
+    assert_eq!(said(&checked(&[&base], &head)), []);
     Ok(())
 }
 
@@ -334,82 +359,13 @@ fn a_place_of_a_template_is_one_rule_change_however_many_rules_it_gives() -> Res
 
     let code = "//shop/*, //lib/*";
     assert_eq!(
-        said(&rule_changes(&[&base], &head)),
+        said(&checked(&[&base], &head)),
         [
             one("changed", code, Some("mode"), ("ordy.toml", 2)),
             one("changed", code, Some("to"), ("ordy.toml", 9)),
             one("added", code, Some("reads"), ("ordy.toml", 3)),
         ]
     );
-    Ok(())
-}
-
-/// A local file's rules and grants are compared by its path: a rule that it no longer declares is removed at the base's place, coded by its folder, and a grant that its base lacks is added, in a local file that the base lacks too.
-///
-/// Scenario: the base's `shop/sales/ordy.toml` reads `../kernel` and declares the forbid `no-tax`; the head's reads `../tax` too and declares nothing; and the head adds `shop/tax/ordy.toml`, which reads `../kernel`.
-///
-/// Expected behavior:
-/// - `removed` of the local file's rule `no-tax`, at the base's `shop/sales/ordy.toml` line 3, coded `//shop/sales`;
-/// - `added` of `reads` at `shop/sales/ordy.toml`'s line 2, coded `//shop/sales`;
-/// - `added` of `reads` at `shop/tax/ordy.toml`'s line 1, coded `//shop/tax`.
-#[test]
-fn a_local_file_is_compared_by_its_path() -> Result<(), Fault> {
-    let local = |reads: Value, rules: Vec<Table>| {
-        let mut document = Table {
-            line: 1,
-            entries: vec![entry("reads", 1, reads)],
-        };
-        if !rules.is_empty() {
-            document.entries.push(tables("forbid", rules));
-        }
-        document
-    };
-    let no_tax = forbid(3, "no-tax", (text("."), text("../tax")), &[]);
-    let base = files(
-        "ordy.toml",
-        Vec::new(),
-        vec![(
-            "shop/sales/ordy.toml",
-            local(text("../kernel"), vec![no_tax]),
-        )],
-    )?;
-    let head = files(
-        "ordy.toml",
-        Vec::new(),
-        vec![
-            (
-                "shop/sales/ordy.toml",
-                local(
-                    Value::List(vec![(1, text("../kernel")), (2, text("../tax"))]),
-                    Vec::new(),
-                ),
-            ),
-            ("shop/tax/ordy.toml", local(text("../kernel"), Vec::new())),
-        ],
-    )?;
-
-    let changes = rule_changes(&[&base], &head);
-
-    assert_eq!(
-        said(&changes),
-        [
-            one("removed", "//shop/sales", None, ("shop/sales/ordy.toml", 3)),
-            one(
-                "added",
-                "//shop/sales",
-                Some("reads"),
-                ("shop/sales/ordy.toml", 2)
-            ),
-            one(
-                "added",
-                "//shop/tax",
-                Some("reads"),
-                ("shop/tax/ordy.toml", 1)
-            ),
-        ]
-    );
-    let removed = Part::LocalRule("shop/sales/ordy.toml".to_owned(), "no-tax".to_owned());
-    assert_eq!(changes.first().map(|change| &change.of), Some(&removed));
     Ok(())
 }
 
@@ -455,14 +411,14 @@ fn a_rule_change_is_listed_where_every_tree_of_the_base_gives_it() -> Result<(),
     )?;
 
     assert_eq!(
-        said(&rule_changes(&[&first, &second], &head)),
+        said(&checked(&[&first, &second], &head)),
         [
             one("removed", "keep-b", None, ("ordy.toml", 6)),
             one("changed", "keep-a", Some("mode"), ("ordy.toml", 5)),
         ]
     );
     assert_eq!(
-        said(&rule_changes(&[&first, &third], &head)),
+        said(&checked(&[&first, &third], &head)),
         [one("changed", "keep-a", Some("mode"), ("ordy.toml", 5))]
     );
     Ok(())

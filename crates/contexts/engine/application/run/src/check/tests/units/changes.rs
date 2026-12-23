@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! What a check finds that its change did to what the base's rule files declare: each rule change, which refuses nothing; a default that a first configuration declines; a base that does not read, said and never refusing; and two merge bases, of which a rule change is listed where both give it (3.11, 3.12 of `docs/spec/check.md`).
+//! What a check finds that its change did to what the base's rule files declare: each rule change, which refuses nothing; a default that a first configuration declines; an exception and a local file's grant listed where what they loosen stood on the base's own paths; a base that does not read, said and never refusing; and two merge bases, of which a rule change is listed where both give it (3.11, 3.12 of `docs/spec/check.md`).
 
 use declarations::{Altered, Entry, Table, Value};
 use ports::{MemoryProjects, MemoryRevisions};
 
-use super::super::declared::{declaring, text};
+use super::super::declared::{declaring, rule, text};
 use super::super::{commit, engine, history, judged};
-use super::asides::{checked_apart, exception};
+use super::asides::{checked_apart, exception, top};
 use super::standing::{RULE, domain, forbid};
 use crate::check::{Judged, RuleChanges};
 
@@ -104,6 +104,47 @@ fn a_first_configuration_lists_a_default_that_it_declines_and_no_rule_that_it_ad
             "ordy.toml".to_owned(),
             1
         )]
+    );
+}
+
+/// An exception and a local file's grant that a change adds are listed where what they loosen stood on the base's own paths: of a unit that the change makes, none.
+///
+/// Scenario: the root declares the forbid and the units of `shop/*` on both; the head adds `shop/sales/b.py`, so the unit `sales`, an exception of `domain/reads` at line 20 and one of `sales/reads` at line 25, and the local files `shop/domain/ordy.toml` and `shop/sales/ordy.toml`, each reading `../kernel` at line 1.
+///
+/// Expected behavior:
+/// - `added` of the exception of `domain/reads`, at `ordy.toml`'s line 20;
+/// - `added` of `reads` at `shop/domain/ordy.toml`'s line 1, coded `//shop/domain`;
+/// - nothing of `sales`.
+#[test]
+fn an_addition_is_listed_where_what_it_loosens_stood_on_the_base_s_paths() {
+    let units = || rule("units", 10, vec![text("match", 11, "shop/*")]);
+    let base = declaring(vec![forbid(), units()]);
+    let from = ("shop/domain/a.py", "shop/infra");
+    let root = declaring(vec![
+        forbid(),
+        units(),
+        ("exceptions", exception(20, "domain/reads", from)),
+        ("exceptions", exception(25, "sales/reads", from)),
+    ]);
+    let reads = top(vec![text("reads", 1, "../kernel")]);
+    let locals = [
+        ("shop/domain/ordy.toml", "# domain\n", reads.clone()),
+        ("shop/sales/ordy.toml", "# sales\n", reads),
+    ];
+    let head = [domain(&HEAD), vec![("shop/sales/b.py", "y = 1\n")]].concat();
+
+    let judged = checked_apart((&domain(&BASE), &head), (Some(base), root), (&[], &locals));
+
+    let added = |code: &str, key: &str, (file, line): (&str, u32)| {
+        let (code, key, file) = (code.to_owned(), Some(key.to_owned()), file.to_owned());
+        ("added", code, key, file, line)
+    };
+    assert_eq!(
+        listed(&judged),
+        [
+            added("domain/reads", "exceptions", ("ordy.toml", 20)),
+            added("//shop/domain", "reads", ("shop/domain/ordy.toml", 1)),
+        ]
     );
 }
 

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The rule files of each tree of a check's base, read as the head's are: which accepts of the head stand, and what the change did to what the base declares (3.11 and 3.12 of `docs/spec/check.md`).
 
-use declarations::{Placed, RuleFiles, Taken};
+use declarations::{Placed, Resolved, RuleFiles, Stood, Taken};
+use graph::{Base, Graph};
 use ports::{Caches, Parser, Projects, Revisions, Tree, WorkingTrees};
 
 use super::super::building::{Building, through};
@@ -59,12 +60,27 @@ pub(super) fn standing(based: &[Option<RuleFiles>], asides: &[Placed]) -> Vec<bo
 }
 
 /// Returns what the change did to what the rule files of the base, as
-/// `based` holds each tree's, declare, against `head`, the head's: each
-/// rule change, or that a tree's rule files do not read (3.12 of
-/// `docs/spec/check.md`).
-pub(super) fn rule_changes(based: &[Option<RuleFiles>], head: &RuleFiles) -> RuleChanges {
+/// `based` holds each tree's, declare, against `head`, the head's rule
+/// files and what its declarations make on its paths: each rule change, or
+/// that a tree's rule files do not read (3.12 of `docs/spec/check.md`).
+/// What stood in a tree is resolved on the paths of its graph in `graphs`,
+/// only where the head adds an exception, an accept or a local file's
+/// grant against it.
+pub(super) fn rule_changes(
+    based: &[Option<RuleFiles>],
+    head: (&RuleFiles, &Resolved),
+    graphs: &[Graph<'_, Base>],
+) -> RuleChanges {
     let Some(read) = based.iter().map(Option::as_ref).collect::<Option<Vec<_>>>() else {
         return RuleChanges::Unread;
     };
-    RuleChanges::Listed(declarations::rule_changes(&read, head))
+    let stood = |at: usize| {
+        let (files, graph) = (read.get(at)?, graphs.get(at)?);
+        let paths: Vec<&str> = graph
+            .files()
+            .map(|file| graph.path(file).unwrap_or_default())
+            .collect();
+        Some(Stood::on(files, &paths))
+    };
+    RuleChanges::Listed(declarations::rule_changes(&read, head, stood))
 }

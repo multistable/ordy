@@ -88,7 +88,7 @@ mod values;
 mod why;
 
 pub use aside::{Aside, Limited, Placed, Taken};
-pub use changes::{Added, Altered, Part, RuleChange, RuleFiles, rule_changes};
+pub use changes::{Added, Altered, Part, RuleChange, RuleFiles, Stood, rule_changes};
 pub use document::{Entry, Table, Value};
 pub use drafted::{drafted, held};
 pub use fault::{Fault, QUOTED, Reason, Templated, quoted, unwritten};
