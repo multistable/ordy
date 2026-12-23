@@ -9,6 +9,8 @@ use super::{
 };
 use crate::{Base, BaseFrom, Edge, Hop, HopWord, SHOWN, Shown};
 
+mod widened;
+
 /// Returns whether `value` meets the committed schema of the result.
 fn valid(value: &Value) -> bool {
     let schema: Value = serde_json::from_str(IMPACT_SCHEMA).unwrap();
@@ -43,9 +45,16 @@ fn result(grounds: Vec<Ground>, tests: Vec<Reachable>) -> Impact {
             shallow: false,
         },
         recording: None,
+        untouched: false,
         grounds,
-        suite: Suite { total: 40, owed },
+        suite: Suite {
+            total: 40,
+            owed,
+            certain: 0,
+        },
+        first: Shown::of(Vec::new()),
         tests: Shown::of(tests),
+        widened: None,
         causes: Shown::of(vec![Pull {
             end: "shop/rates.py".to_owned(),
             tests: owed,
@@ -166,7 +175,10 @@ fn a_list_names_its_first_twenty_and_the_suite_counts_every_test() {
     );
     assert_eq!(listed["tests"].as_array().unwrap().len(), SHOWN);
     assert_eq!(listed["tests"][19]["path"], "tests/test_19.py");
-    assert_eq!(value["suite"], json!({ "total": 40, "owed": 30 }));
+    assert_eq!(
+        value["suite"],
+        json!({ "total": 40, "owed": 30, "certain": 0 })
+    );
     assert_eq!(value["causes"]["causes"][0]["tests"], 30);
     assert!(valid(&value), "{value}");
 }

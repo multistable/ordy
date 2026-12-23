@@ -1,0 +1,6 @@
+impact of the working tree over 5e1f9b2c0d4a against origin/main, the remote's default branch, at 9a0b1c2d3e4f
+the change touches no file that git lists: 1 test is owed, by the repository's policy alone
+owed
+  An entry of the repository's policy owes `tests/test_clock.py`: It reads the clock.
+try   ordy describe impact
+      ordy describe

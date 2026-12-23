@@ -3,10 +3,10 @@
 
 use std::path::{Path, PathBuf};
 
-use ordy_tree_git::Repository;
-use ports::{Changes, Revisions, Tree, TreePath};
+use ports::{Changes, TreePath};
 use ports_suite::tree::{Folder, Prepared};
 
+use super::asked::{changed, changed_by_git, write};
 use crate::git::{checkout, git, nested, repository};
 use crate::room::room;
 
@@ -14,15 +14,6 @@ use crate::room::room;
 fn holding_a_submodule(name: &str) -> Folder {
     let prepared = Prepared::new().file("a.txt", "a\n").nested("sub");
     checkout(room(), name, &prepared)
-}
-
-/// Writes `text` to the file `name` of the folder `at`.
-#[expect(
-    clippy::expect_used,
-    reason = "what prepares a test fails as an assertion does, by a panic: only tests call it"
-)]
-fn write(at: &Path, name: &str, text: &str) {
-    std::fs::write(at.join(name), text).expect("the file is written");
 }
 
 /// Leaves the folder `at` empty, as a clone that fetches no submodule leaves one.
@@ -39,33 +30,6 @@ fn left_empty(at: &Path) {
 fn record(home: &Path, place: &Path) {
     let _ = git(home, place, &["add", "--all"]);
     let _ = git(home, place, &["commit", "--quiet", "--message", "a step"]);
-}
-
-/// Returns what changed in the working tree at `top` since the revision that its `HEAD` names.
-#[expect(
-    clippy::expect_used,
-    reason = "what prepares a test fails as an assertion does, by a panic: only tests call it"
-)]
-fn changed(top: &Path) -> Changes {
-    let opened = Repository::open(top).expect("the folder is a repository");
-    let base = opened.tree("HEAD").expect("the revision is listed");
-    let tree = opened.working_tree().expect("it has a working tree");
-    tree.changed_since(&base).expect("the two are compared")
-}
-
-/// Returns the paths that `git` says differ between the working tree at `top` and its `HEAD`, a submodule with work of its own among them.
-#[expect(
-    clippy::expect_used,
-    reason = "what prepares a test fails as an assertion does, by a panic: only tests call it"
-)]
-fn changed_by_git(home: &Path, top: &Path) -> Vec<TreePath> {
-    let words = ["diff", "--name-only", "--ignore-submodules=none", "HEAD"];
-    let printed = git(home, top, &words);
-    let paths = printed.split(|byte| *byte == b'\n');
-    let paths = paths.filter(|path| !path.is_empty());
-    paths
-        .map(|path| TreePath::new(path).expect("git writes a path"))
-        .collect()
 }
 
 /// Returns the change of `sub` and of nothing else.

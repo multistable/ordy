@@ -1,0 +1,40 @@
+impact of the working tree over 5e1f9b2c0d4a against origin/main, the remote's default branch, at 9a0b1c2d3e4f
+run first: 1 test that the change surely reaches, the nearest first
+  tests/test_rates.py
+then the other 3 tests owed, of the 214
+3 tests are owed only since they reach a file that may load any file. With the first 2 of the 22 files settled, 1 test is left owed so; with 1 settled, 3 still are.
+  shop/hub.py:1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20 and 1 more: 3 left
+  shop/plugins.py:7, 9: 1 left
+  shop/task_00.py:4: 1 left
+  shop/task_01.py:4: 1 left
+  shop/task_02.py:4: 1 left
+  shop/task_03.py:4: 1 left
+  shop/task_04.py:4: 1 left
+  shop/task_05.py:4: 1 left
+  shop/task_06.py:4: 1 left
+  shop/task_07.py:4: 1 left
+  shop/task_08.py:4: 1 left
+  shop/task_09.py:4: 1 left
+  shop/task_10.py:4: 1 left
+  shop/task_11.py:4: 1 left
+  shop/task_12.py:4: 1 left
+  shop/task_13.py:4: 1 left
+  shop/task_14.py:4: 1 left
+  shop/task_15.py:4: 1 left
+  shop/task_16.py:4: 1 left
+  shop/task_17.py:4: 1 left
+  … and 2 more
+  fix: On a line of each call of `calls` write the comment `# ordy: loads(<module>)`, with the name of the module that the call loads in place of `<module>`, or several with a comma between, or `# ordy: loads()` where that is no `.py` file that git lists.
+narrowed: no other test is to run
+pulled by
+  shop/hub.py: 3 tests
+  shop/rates.py: 1 test
+owed
+  `tests/test_app.py` may reach `shop/hub.py`, whose call of `importlib.import_module` on line 1 loads a module whose name is not worked out, so it may load any file.
+  `tests/test_cli.py` may reach `shop/hub.py`, whose call of `importlib.import_module` on line 1 loads a module whose name is not worked out, so it may load any file.
+  `tests/test_jobs.py` may reach `shop/hub.py`, whose call of `importlib.import_module` on line 1 loads a module whose name is not worked out, so it may load any file.
+  `tests/test_rates.py` reaches `shop/rates.py`, which the change touches.
+try   ordy impact --test //tests/test_rates.py
+      ordy dependents //shop/hub.py --only kind:test
+      ordy describe impact
+      ordy describe

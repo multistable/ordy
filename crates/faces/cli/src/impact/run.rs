@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use ::run::{Engine, Reaching, Refused};
-use formats::{NextAction, Outcome, PROGRAM, Reachable, ReachableBy, Reason, Refusal, echo};
+use formats::{NextAction, Outcome, PROGRAM, Reason, Refusal, echo};
 use serde_json::{Map, Value};
 
 use crate::check::args::{AT, BASE, asked, base, here, valued};
@@ -33,17 +33,10 @@ fn chain_of(path: &str, why: &str) -> Option<NextAction> {
     of(path, |word| format!("{PATH} {TEST} {word}"), why)
 }
 
-/// Returns the next action that shows the chain of the first test that `reaching` names and that a chain joins.
+/// Returns the next action that shows the chain of the test of `reaching` whose chain says the most: the nearest that the change surely reaches, else the first listed that a chain joins.
 fn first_chain(reaching: &Reaching) -> Option<NextAction> {
-    let joined = |test: &&Reachable| {
-        matches!(
-            test.by,
-            ReachableBy::Reached { .. } | ReachableBy::Recorded { .. }
-        )
-    };
-    let first = reaching.impact.tests.items().iter().find(joined)?;
     chain_of(
-        &first.path,
+        reaching.nearest.as_ref()?,
         "Show the chain of the first test that the change reaches.",
     )
 }

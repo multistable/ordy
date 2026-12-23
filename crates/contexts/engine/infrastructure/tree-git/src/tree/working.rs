@@ -188,16 +188,22 @@ fn hold(
 
 /// Returns the token of the file at each of `paths`, in their order: the
 /// id that git gives the bytes that stand on disk, with no filter applied,
-/// by the object hash `hash`.
+/// by the object hash `hash`. Tells `looked` the stamp of each file, as it
+/// was looked at before its bytes were read.
 pub(super) fn tokens(
     hash: gix::hash::Kind,
     disk: &mut Disk,
     paths: &[TreePath],
+    looked: impl Fn(&TreePath, Stamp),
 ) -> Result<Vec<Token>, TreeError> {
     paths
         .iter()
         .map(|path| {
-            let bytes = read(&place(disk, path)?, path)?;
+            let found = disk.stands(path)?;
+            if let Some(stamp) = found.as_ref().and_then(|found| found.stamp) {
+                looked(path, stamp);
+            }
+            let bytes = read(&place(found, path)?, path)?;
             gix::objs::compute_hash(hash, gix::objs::Kind::Blob, &bytes)
                 .map(|id| Token::new(id.as_bytes()))
                 .map_err(|error| file(path, &error))
@@ -205,14 +211,14 @@ pub(super) fn tokens(
         .collect()
 }
 
-/// Returns where the file at `path` stands on disk, whose bytes [`read`]
-/// gives, or why it is no file of the working tree: nothing stands there
+/// Returns where the file at `path` stands on disk, as `found` says what
+/// stands there, whose bytes [`read`] gives, or why it is no file of the
+/// working tree: nothing stands there
 /// by that exact name, or a folder does, or a folder above it is no plain
 /// folder; or a link, a file that holds a link's text or a nested
 /// repository stands there.
-pub(super) fn place(disk: &mut Disk, path: &TreePath) -> Result<PathBuf, TreeError> {
-    let stands = disk.stands(path)?.map(|found| (found.place, found.what));
-    match stands {
+pub(super) fn place(found: Option<Found>, path: &TreePath) -> Result<PathBuf, TreeError> {
+    match found.map(|found| (found.place, found.what)) {
         Some((place, What::File)) => Ok(place),
         Some((_, What::Link | What::LinkText | What::Nested)) => {
             Err(TreeError::NotAFile { path: path.clone() })
