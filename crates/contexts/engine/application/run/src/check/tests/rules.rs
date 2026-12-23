@@ -8,8 +8,8 @@ use rules::{Declaration, Forbids, Form, Grain, Mode, Rule, Subject, Universe, de
 use super::{engine, history, judged};
 use crate::check::{Undecided, Verdict, ruled};
 
-/// A head whose base holds no codebase: a cycle at import of `a` and `b`; an import in a function's body and one for types only, which close none; a missing import `shop.nope`; one caught, one looked up in a module, one installed by `plug/__init__.py`, one by a file with no module name, and one by a test file; and an environment, `venv`, whose file writes a missing import too.
-const HEAD: [(&str, &str); 14] = [
+/// A head whose base holds no codebase: a cycle at import of `a` and `b`; an import in a function's body and one for types only, which close none; a missing import `shop.nope`; one caught, one looked up in a module, one installed by `plug/__init__.py`, one that the stub `shop/_fast.pyi` declares an extension module, one by a file with no module name, and one by a test file; and an environment, `venv`, whose file writes a missing import too.
+const HEAD: [(&str, &str); 16] = [
     ("shop/__init__.py", ""),
     ("shop/a.py", "import shop.b\nimport shop.later\n"),
     ("shop/b.py", "import shop.a\nimport shop.typed\n"),
@@ -29,6 +29,8 @@ const HEAD: [(&str, &str); 14] = [
         "import sys\nsys.modules['plug.made'] = sys\n",
     ),
     ("shop/f.py", "import plug.made\n"),
+    ("shop/_fast.pyi", "def go() -> None: ...\n"),
+    ("shop/g.py", "import shop._fast\n"),
     ("my-tools/run.py", "import shop.lost\n"),
     ("tests/test_a.py", "import shop.held\n"),
     ("venv/pyvenv.cfg", "home = /usr\n"),
@@ -42,7 +44,7 @@ const HEAD: [(&str, &str); 14] = [
 /// Expected behavior:
 /// - the cycle rule is broken by the cycle of `a` and `b` alone, new, its chain from `a` to `b` and back to `a`, its two hops its cause and its span at the first, saying that the two now load each other;
 /// - the missing rule is broken by `shop/c.py`'s `shop.nope` alone, new, at its line;
-/// - it leaves four imports undecided: one installed, one caught, one looked up in a module and one with no module name, `plug/__init__.py` the one file that installs names; the test file's and the environment's count nowhere;
+/// - it leaves five imports undecided: one installed, one caught, one looked up in a module, one into an extension module and one with no module name, `plug/__init__.py` the one file that installs names; the test file's and the environment's count nowhere;
 /// - nothing is owed or paid;
 /// - the profile's lines count the one cycle and leave out the environment `venv`.
 #[test]
@@ -102,10 +104,11 @@ fn the_default_rules_find_their_breaches_and_count_what_is_left_undecided() {
     assert_eq!(
         judged.rules[1].undecided,
         Some(Undecided {
-            total: 4,
+            total: 5,
             installed: 1,
             caught: 1,
             in_a_module: 1,
+            extension_module: 1,
             no_module_name: 1,
             installers: vec!["plug/__init__.py".to_owned()],
         })

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A forbid's breach that the base owes, made new where the head has a straight hop of it that the base does not hold (7.17 of `docs/spec/rules.md`).
 
-use crate::graph::{Certainty, External, Files, Graph, Loads, Missing};
+use crate::graph::{Certainty, Declared, External, Files, Graph, Loads, Missing};
 use crate::rules::{Compared, Forbids, Form, Moves, Rule, State, Step, Universe, compared};
 use crate::selector::{Node, Selector};
 use Certainty::{Certain, Possible};
@@ -224,6 +224,7 @@ fn writing(graph: Graph, missing: &[(&str, &str)]) -> Graph {
                     caught: false,
                     in_a_module: false,
                     installed: false,
+                    declared: Declared::Nothing,
                     certainty: Certain,
                 })
                 .collect(),

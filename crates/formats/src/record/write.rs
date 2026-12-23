@@ -42,6 +42,7 @@ fn undecided(undecided: &Undecided) -> Value {
         "installed": undecided.installed,
         "caught": undecided.caught,
         "in_a_module": undecided.in_a_module,
+        "extension_module": undecided.extension_module,
         "no_module_name": undecided.no_module_name,
         "installers": shown(&undecided.installers, "files", |file| json!(file)),
     })

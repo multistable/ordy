@@ -339,6 +339,7 @@ pub(super) fn undecided(part: &Value) -> Result<Undecided, RecordError> {
         installed: whole(fields, "installed", field)?,
         caught: whole(fields, "caught", field)?,
         in_a_module: whole(fields, "in_a_module", field)?,
+        extension_module: whole(fields, "extension_module", field)?,
         no_module_name: whole(fields, "no_module_name", field)?,
         installers: shown(installers, "files", "rules.undecided.installers", |file| {
             file.as_str()

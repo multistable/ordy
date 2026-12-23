@@ -8,7 +8,7 @@ use facts::{Facts, Literal, Place};
 use super::super::super::lookup::Lookup;
 use super::super::super::order::{NOTHING, counted};
 use super::super::super::walk::Lookups;
-use super::super::super::{Codebase, LazyMode, Written, link, link_spread};
+use super::super::super::{Codebase, Declaring, LazyMode, Written, link, link_spread};
 use super::super::{defines, from, given, module, says};
 use super::{beside_a_shared_root, over, stacked};
 use crate::{Kind, Spread};
@@ -110,9 +110,10 @@ fn linking_in_pieces_reads_nothing_again_that_the_names_kept() {
     ] {
         let counts = over(&made, |codebase| {
             let in_turn = read_and_asked(|| drop(link(codebase)));
+            let nothing = Declaring::default();
             let widths = [2, 4, 8].map(|width| {
                 let spread = OnThisThread(width);
-                read_and_asked(|| drop(link_spread(codebase, &|_| false, &spread)))
+                read_and_asked(|| drop(link_spread(codebase, (&|_| false, &nothing), &spread)))
             });
             (in_turn, widths)
         });
@@ -145,9 +146,10 @@ fn pieces_read_nothing_again_that_a_piece_of_an_earlier_wave_read() {
     };
 
     let (in_turn, _) = read_and_asked(|| drop(link(&codebase)));
+    let nothing = Declaring::default();
     let widths = [2, 4, 8].map(|width| {
         let spread = OnThisThread(width);
-        read_and_asked(|| drop(link_spread(&codebase, &|_| false, &spread))).0
+        read_and_asked(|| drop(link_spread(&codebase, (&|_| false, &nothing), &spread))).0
     });
 
     assert_eq!(widths, [in_turn; 3], "as many as in turn");

@@ -4,7 +4,7 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
-use graph::{BuildError, Builder, Snapshot, Spread, extends_its_path};
+use graph::{BuildError, Builder, Declaring, Snapshot, Spread, extends_its_path};
 use ports::{Ignoring, TreeError, TreePath};
 
 use super::building::{not_read, unbuilt};
@@ -22,7 +22,10 @@ pub(super) fn opened(builder: Builder) -> Result<Snapshot, BuildError> {
     builder.freeze()
 }
 
-/// Returns the graph of the codebase `read` from the files under `folder`, frozen, linked under the roots `given`, or under those that its projects state or that are inferred from them where none is given, its files' statements read in pieces on `spread`, with what the codebase says beside its facts and what linking found.
+/// Which paths the tree's own rules ignore, as the tree answers.
+type Ignores<'t> = &'t dyn Fn(&TreePath) -> Result<Option<Ignoring>, TreeError>;
+
+/// Returns the graph of the codebase `read` from the files under `folder`, frozen, linked under the roots `given`, or under those that its projects state or that are inferred from them where none is given, each path ignored that `rules` ignores and each extension module declared that `declaring` declares, its files' statements read in pieces on `spread`, with what the codebase says beside its facts and what linking found.
 ///
 /// # Errors
 ///
@@ -34,7 +37,7 @@ pub(super) fn frozen(
     folder: &str,
     read: &AsRead,
     given: &[String],
-    rules: &dyn Fn(&TreePath) -> Result<Option<Ignoring>, TreeError>,
+    (rules, declaring): (Ignores<'_>, &Declaring<'_>),
     spread: &impl Spread,
 ) -> Result<(Snapshot, Said, Linked), Unanswered> {
     let files: Vec<&str> = read.files.iter().map(|(path, _)| path.as_str()).collect();
@@ -60,8 +63,8 @@ pub(super) fn frozen(
             }
         }
     };
-    let builder =
-        build::linked(read, &found, &ignored, spread).map_err(|twice| unbuilt(folder, &twice))?;
+    let builder = build::linked(read, &found, (&ignored, declaring), spread)
+        .map_err(|twice| unbuilt(folder, &twice))?;
     if let Some(error) = failed.into_inner() {
         return Err(not_read(folder, error.into()));
     }
@@ -137,6 +140,8 @@ pub(super) fn answered(
     given: &[String],
     revision: ports::Revision,
 ) -> Result<crate::profile::Profile, Unanswered> {
-    let (snapshot, said, linked) = frozen(folder, read, given, &|_| Ok(None), &graph::InTurn)?;
+    let (ignored, declaring) = (|_: &TreePath| Ok(None), Declaring::default());
+    let (snapshot, said, linked) =
+        frozen(folder, read, given, (&ignored, &declaring), &graph::InTurn)?;
     Ok(build::profiled(&snapshot, &said, &linked, revision))
 }

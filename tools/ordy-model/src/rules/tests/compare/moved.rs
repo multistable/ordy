@@ -2,7 +2,7 @@
 //! Two graphs compared across the moves of a change: which moves pair files, and each breach compared by its identity named in the other graph's paths (7.11 and 7.12 of `docs/spec/rules.md`).
 
 use crate::graph::Certainty::Certain;
-use crate::graph::{File, Followed, Graph, Kind, Loads, Missing, Point, Unit};
+use crate::graph::{Declared, File, Followed, Graph, Kind, Loads, Missing, Point, Unit};
 use crate::rules::{
     Compared, Forbids, Form, Grain, Identity, Member, Moves, Rule, State, Subject, Universe,
     compared, moved,
@@ -293,6 +293,7 @@ fn writing(file: &str, unit: &str) -> Graph {
                     caught: false,
                     in_a_module: false,
                     installed: false,
+                    declared: Declared::Nothing,
                     certainty: Certain,
                 }],
                 files(&[file]).into_iter().collect(),

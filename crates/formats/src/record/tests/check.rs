@@ -46,6 +46,7 @@ fn checked() -> Record {
             installed: 2,
             caught: 1,
             in_a_module: 0,
+            extension_module: 0,
             no_module_name: 1,
             installers: Shown::of(vec!["billing/__init__.py".to_owned()]),
         });

@@ -3,11 +3,13 @@
 
 use std::collections::BTreeSet;
 
-use model::graph::{Certainty as Sure, External, Followed as Follows, Kind as Of};
+use model::graph::{
+    Certainty as Sure, Declared as Declares, External, Followed as Follows, Kind as Of,
+};
 use model::laws::{Hand, Mix, Random, followed, set, spelled, tree};
 use ordy_graph::{
-    Atoms, Binding, Builder, Certainty, Fails, FileId, Followed, Graph, Head, Kind, Loads, Point,
-    Selector, Set, Signs,
+    Atoms, Binding, Builder, Certainty, Declared, Fails, FileId, Followed, Graph, Head, Kind,
+    Loads, Point, Selector, Set, Signs,
 };
 
 /// The folders that a selector is spelled from.
@@ -105,6 +107,10 @@ fn frozen(graph: &model::Graph) -> Result<ordy_graph::Snapshot, ordy_graph::Buil
             caught: import.caught,
             in_a_module: import.in_a_module,
             installed: import.installed,
+            declared: match import.declared {
+                Declares::Nothing => Declared::Nothing,
+                Declares::ExtensionModule => Declared::Stub,
+            },
             certainty: match import.certainty {
                 Sure::Certain => Certainty::Certain,
                 Sure::Possible => Certainty::Possible,

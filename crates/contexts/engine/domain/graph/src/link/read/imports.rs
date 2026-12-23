@@ -5,8 +5,8 @@ use facts::Raised;
 
 use super::super::fold::{Edges, Folded, Pending, put_edges};
 use super::super::statement::asked;
-use super::Linking;
-use super::missing;
+use super::declaring::Declaring;
+use super::{Linking, missing};
 use crate::build::{Builder, Takes};
 use crate::edge::Loads;
 
@@ -15,8 +15,13 @@ impl Linking<'_, '_> {
     /// each once for its file and in groups of one manner and one line,
     /// and the external packages and the missing imports of each statement,
     /// each missing import ignored where `ignored` ignores a path at which
-    /// its file would stand.
-    pub(super) fn edges(&mut self, builder: &mut Builder, ignored: &dyn Fn(&str) -> bool) {
+    /// its file would stand and an extension module where `declaring`
+    /// declares one there.
+    pub(super) fn edges(
+        &mut self,
+        builder: &mut Builder,
+        (ignored, declaring): (&dyn Fn(&str) -> bool, &Declaring<'_>),
+    ) {
         let mut pending = Vec::new();
         let mut at_import = Vec::new();
         for file in 0..self.statements.len() {
@@ -29,7 +34,7 @@ impl Linking<'_, '_> {
             pending,
             (installs.collect(), &at_import),
             &paths,
-            ignored,
+            (ignored, declaring),
         );
     }
 

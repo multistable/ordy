@@ -12,7 +12,7 @@ use super::statement::{Asked, Statement};
 use super::walk::Way;
 use crate::build::Takes;
 use crate::edge::{Certainty, Loads};
-use crate::graph::Fails;
+use crate::graph::{Declared, Fails};
 use crate::name::first_part;
 use facts::Raised;
 
@@ -40,9 +40,9 @@ pub(super) struct Folded {
     /// The files loaded on the way of each way on which the statement
     /// writes its missing import, each once (2.22, 2.62).
     pub(super) on_the_way: Vec<usize>,
-    /// The paths at which the file of its missing part would stand, on
-    /// each way on which the statement writes its missing import, each
-    /// once (2.68).
+    /// Where the file of its missing part would stand, on each way on which
+    /// the statement writes its missing import, each once: the path of the
+    /// part in each folder in which it is looked up (2.68, 2.90).
     pub(super) would_be: Vec<String>,
 }
 
@@ -64,7 +64,8 @@ pub(super) struct Pending {
     pub(super) fails: Fails,
     /// The files loaded on its way.
     pub(super) on_the_way: Vec<usize>,
-    /// The paths at which the file of its missing part would stand.
+    /// Where the file of its missing part would stand: the path of the part
+    /// in each folder in which it is looked up.
     pub(super) would_be: Vec<String>,
 }
 
@@ -94,8 +95,9 @@ pub(super) struct Asks<'asks> {
     /// Whether, on some order of a group, the first file makes the name
     /// at its top level without loading the second file (2.24, 2.52).
     pub(super) unsure: &'asks mut dyn FnMut(usize, &str, usize, Group) -> bool,
-    /// The paths at which the file of a missing part would stand in the
-    /// places of a path, where it is looked up (2.68).
+    /// Where the file of a missing part would stand in the places of a
+    /// path: the path of the part in each folder in which it is looked up
+    /// (2.68, 2.90).
     pub(super) would_be: &'asks dyn Fn(&Path, &str) -> Vec<String>,
 }
 
@@ -378,6 +380,7 @@ impl Folded {
             in_a_module: self.in_a_module,
             raised: self.raised,
             installed: false,
+            declared: Declared::Nothing,
             certainty: Certainty::Certain,
         };
         for name in &self.missing {

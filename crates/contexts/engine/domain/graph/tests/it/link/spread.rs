@@ -7,7 +7,7 @@ use std::num::NonZeroU32;
 
 use facts::{Call, Callee, Facts, Place, Values};
 use fastrand::Rng;
-use ordy_graph::{Builder, Codebase, Spread, link_ignoring, link_spread};
+use ordy_graph::{Builder, Codebase, Declaring, Spread, link_ignoring, link_spread};
 
 use super::relink::fuller;
 use crate::written::{Written, in_projects, written};
@@ -148,7 +148,7 @@ fn linking_in_pieces_gives_the_content_that_linking_in_turn_gives() {
         for width in [2, 3, 7] {
             let spread = Backwards::of(width);
             let pieces = linked(&drawn, &files, &|codebase| {
-                link_spread(codebase, &ignored, &spread).ok()
+                link_spread(codebase, (&ignored, &Declaring::default()), &spread).ok()
             });
 
             assert_eq!(pieces, in_turn, "seed {seed}, width {width}");
@@ -184,7 +184,7 @@ fn linking_reads_at_most_eight_pieces_at_once() {
         let files = fuller(&drawn, &mut rng);
         for spread in [&four, &eighteen] {
             let _ = linked(&drawn, &files, &|codebase| {
-                link_spread(codebase, &ignored, spread).ok()
+                link_spread(codebase, (&ignored, &Declaring::default()), spread).ok()
             });
         }
     }

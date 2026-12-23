@@ -7,7 +7,7 @@ BROKEN ordy/no-cycle-at-import: shop/vouchers.py and shop/wallet.py now load eac
   fix: Move what both files need into a module that imports neither, or import it where it is used.
   ordy/no-cycle-at-import: 1 new, 0 owed, 0 paid
   ordy/no-missing-import: 0 new, 0 owed, 0 paid
-    0 missing imports left undecided: 0 installed, 0 caught, 0 looked up in a module, 0 by a file with no module name
+    0 missing imports left undecided: 0 installed, 0 caught, 0 looked up in a module, 0 into an extension module, 0 by a file with no module name
 refused: a held rule has a new certain breach, or was not judged
 try   ordy describe check
       ordy describe

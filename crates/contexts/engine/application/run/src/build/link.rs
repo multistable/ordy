@@ -2,8 +2,8 @@
 //! The roots of the codebase as read, given or found in its projects, and the codebase linked under them into the content of a graph.
 
 use graph::{
-    Builder, Codebase, Found, Loads, Project, Spread, StatedRoot, Statements, States, Twice,
-    Unfound, Written, kind, link_spread, roots,
+    Builder, Codebase, Declaring, Found, Loads, Project, Spread, StatedRoot, Statements, States,
+    Twice, Unfound, Written, kind, link_spread, roots,
 };
 
 use ports::{Ignoring, Reading};
@@ -76,7 +76,7 @@ pub(crate) fn roots_found(
     roots(files, &given, &projects)
 }
 
-/// Returns the content of the graph of `read` under the roots that `found` holds, each file's names read on the orders of the roots that are allowed for it, ready to freeze, each file of the kind that the graph reads from its path, and each missing import whose file would stand at a path that `ignored` says the repository's own rules ignore kept as such (2.68 of `docs/spec/graph.md`); the files' statements read in pieces on `spread`, which changes no content.
+/// Returns the content of the graph of `read` under the roots that `found` holds, each file's names read on the orders of the roots that are allowed for it, ready to freeze, each file of the kind that the graph reads from its path, each missing import whose file would stand at a path that `ignored` says the repository's own rules ignore kept as such (2.68 of `docs/spec/graph.md`), and each whose missing part `declaring`, the tree's paths that may declare one, declares an extension module kept as one (2.90 there); the files' statements read in pieces on `spread`, which changes no content.
 ///
 /// # Errors
 ///
@@ -85,7 +85,7 @@ pub(crate) fn roots_found(
 pub(crate) fn linked(
     read: &AsRead,
     found: &Found,
-    ignored: &dyn Fn(&str) -> bool,
+    tree: (&dyn Fn(&str) -> bool, &Declaring<'_>),
     spread: &impl Spread,
 ) -> Result<Builder, Twice> {
     let files = read
@@ -102,5 +102,5 @@ pub(crate) fn linked(
         found,
         lazy: LAZY,
     };
-    link_spread(&codebase, ignored, spread)
+    link_spread(&codebase, tree, spread)
 }
