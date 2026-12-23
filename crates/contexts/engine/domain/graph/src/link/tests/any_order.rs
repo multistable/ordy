@@ -312,7 +312,7 @@ fn a_lazy_import_that_names_the_module_hands_on_to_the_import_that_binds_the_nam
 #[test]
 fn a_name_under_a_package_that_two_projects_extend_gives_the_file_of_each() {
     let inferred = |root: &str| crate::Rooted::Inferred {
-        root: root.to_owned(),
+        roots: vec![root.to_owned()],
         dropped: Vec::new(),
     };
     let stated = crate::Rooted::Stated {

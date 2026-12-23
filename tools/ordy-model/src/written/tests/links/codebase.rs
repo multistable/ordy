@@ -321,7 +321,7 @@ fn a_pyproject_toml_at_a_path_through_a_link_founds_no_project_and_is_kept_as_pa
 ///
 /// Expected behavior:
 /// - the projects are the top, `app` and `lib`, and `app/vendored` is none;
-/// - each project's root is inferred: the top's own folder, `app`'s own folder, since no file of it stands under `app/src`, and `lib/src`; no root stands under `app/vendored`;
+/// - each project's roots are inferred: the top's own folder, `app`'s own folder alone, since no file of it stands under `app/src`, and `lib` and then `lib/src`; no root stands under `app/vendored`;
 /// - `lib/src/core/m.py` bears `core.m`, under its own project's root, and `app/vendored/src/core/m.py` bears `vendored.src.core.m`, under the root of `app`.
 #[test]
 fn a_file_under_a_link_is_of_the_project_whose_folder_holds_the_link() {
@@ -350,7 +350,12 @@ fn a_file_under_a_link_is_of_the_project_whose_folder_holds_the_link() {
     assert_eq!(read.projects, owned(&[TOP, "app", "lib"]));
     assert_eq!(
         found.roots(),
-        [inferred(TOP), inferred("app"), inferred("lib/src")]
+        [
+            inferred(TOP),
+            inferred("app"),
+            inferred("lib"),
+            inferred("lib/src")
+        ]
     );
     assert_eq!(
         module_name("lib/src/core/m.py", &named).as_deref(),

@@ -201,9 +201,9 @@ fn the_committed_table_holds_the_thirty_one_surfaces_of_the_tree_each_with_its_t
                 ],
             ),
             row(
-                "profile.v1",
+                "profile.v2",
                 Tier::Stable,
-                "crates/formats/schemas/profile.v1.json"
+                "crates/formats/schemas/profile.v2.json"
             ),
             row(
                 "ordy profile",

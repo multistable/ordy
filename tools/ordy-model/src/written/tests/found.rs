@@ -115,14 +115,14 @@ fn roots_that_are_given_are_the_roots_in_the_order_given_and_nothing_beside_them
     assert_eq!(one, Ok(alone(vec![given("lib")])));
 }
 
-/// Where no root is given, each project gives its own roots, the top first and then the projects in the order of their paths: those that it states, with the file that states them, or the one inferred from its own files.
+/// Where no root is given, each project gives its own roots, the top first and then the projects in the order of their paths: those that it states, with the file that states them, or those inferred from its own files.
 ///
 /// Scenario: the codebase holds `-old/a.py`, `packages/alpha/src/alpha/__init__.py`, `packages/beta/beta/__init__.py` and `tools/gen.py`. A project at the top states nothing, and nor does the project `-old`, whose path comes before the top's as text; the project `packages/alpha` states the root `packages/alpha/src`; and the project `packages/beta` states the root `packages/beta`. The projects are given with the top last.
 ///
 /// Expected behavior:
 /// - the roots are the top, inferred; `-old`, inferred; `packages/alpha/src`, stated by `packages/alpha/pyproject.toml`; and `packages/beta`, stated by `packages/beta/pyproject.toml`: the top stands first whatever its path, and its own files are `tools/gen.py` alone, so no folder `src` is inferred for it.
 #[test]
-fn each_project_gives_the_roots_that_it_states_or_the_one_inferred_from_its_own_files() {
+fn each_project_gives_the_roots_that_it_states_or_those_inferred_from_its_own_files() {
     let files = owned(&[
         "-old/a.py",
         "packages/alpha/src/alpha/__init__.py",
@@ -169,18 +169,18 @@ fn a_top_that_states_its_roots_gives_those_alone() {
     assert_eq!(found, Ok(alone(vec![stated("lib", "pyproject.toml")])));
 }
 
-/// A project's inferred root is its folder `src` where a file of its own stands under it, and its own folder otherwise, a folder of the project's own name being no root.
+/// A project's inferred roots are its own folder, and then its folder `src` where a file of its own stands under it, a folder of the project's own name being no root.
 ///
 /// Scenario: the members are nine codebases, each with the roots that 1.18 of the graph page infers: a project at the top with `src/shop/__init__.py` and a test beside it; one with the package `shop/__init__.py` at its top; one with `shop/main.py` in a folder with no `__init__.py`; one with both `src/a.py` and `shop/lib/b.py`; one with `srcc/a.py`, in a folder whose name only begins with `src`; a tree with no project and the file `a.py`; a tree with no project and no file; a project at `packages/alpha` that holds `src/alpha/x.py`, under a top with no file of its own; and a project `app` whose folder `src` is itself a project, which holds `lib/x.py`.
 ///
 /// Expected behavior:
-/// - the first infers `src` alone, and the fourth too: the project's own folder is no root beside its `src`;
-/// - the second, the third and the fifth infer the project's own folder, the top: neither a package of any name nor a folder with no `__init__.py` is a root, and `srcc` is no `src`;
+/// - the first infers the top and then `src`, and the fourth too: the project's own folder stands first, so that a test or a package beside `src` has a name;
+/// - the second, the third and the fifth infer the project's own folder, the top, alone: neither a package of any name nor a folder with no `__init__.py` is a root, and `srcc` is no `src`;
 /// - the tree with no project infers its top, with a file and with none;
-/// - the eighth infers the top, and then `packages/alpha/src`;
+/// - the eighth infers the top, then `packages/alpha` and then `packages/alpha/src`;
 /// - the last infers the top, then `app` for `app`, no file of its own standing under its `src`, and then `app/src` for the project inside, which has no `src` of its own.
 #[test]
-fn a_project_s_inferred_root_is_its_src_where_a_file_of_its_own_stands_under_it_and_its_folder_otherwise()
+fn a_project_s_inferred_roots_are_its_folder_and_then_its_src_where_a_file_of_its_own_stands_under_it()
  {
     let top = [project(TOP, States::Nothing)];
     let alpha = [project("packages/alpha", States::Nothing)];
@@ -192,18 +192,18 @@ fn a_project_s_inferred_root_is_its_src_where_a_file_of_its_own_stands_under_it_
         (
             &["src/shop/__init__.py", "tests/test_shop.py"],
             &top,
-            &["src"],
+            &[TOP, "src"],
         ),
         (&["shop/__init__.py", "tests/test_shop.py"], &top, &[TOP]),
         (&["shop/main.py"], &top, &[TOP]),
-        (&["shop/lib/b.py", "src/a.py"], &top, &["src"]),
+        (&["shop/lib/b.py", "src/a.py"], &top, &[TOP, "src"]),
         (&["srcc/a.py"], &top, &[TOP]),
         (&["a.py"], &[], &[TOP]),
         (&[], &[], &[TOP]),
         (
             &["packages/alpha/src/alpha/x.py"],
             &alpha,
-            &[TOP, "packages/alpha/src"],
+            &[TOP, "packages/alpha", "packages/alpha/src"],
         ),
         (&["app/src/lib/x.py"], &nested, &[TOP, "app", "app/src"]),
     ];
@@ -257,20 +257,20 @@ fn dropped(folder: &str, root: &str) -> Dropped {
     }
 }
 
-/// A project whose file is invalid, or of a form not read, is passed over: its root is inferred from its own files, and it is kept with why.
+/// A project whose file is invalid, or of a form not read, is passed over: its roots are inferred from its own files, and it is kept with why.
 ///
 /// Scenario: the codebase holds `lib/x.py` and `src/shop/__init__.py`. Its roots are found three times with one project at the top: one whose file is invalid; one whose file is of a form not read; and, beside the top stating `src`, a project `lib` whose file is invalid.
 ///
 /// Expected behavior:
-/// - the first two each give the one root `src`, inferred, and pass the top over, for an invalid file and for a form not read;
+/// - the first two each give the top and then `src`, inferred, and pass the top over, for an invalid file and for a form not read;
 /// - the last gives `src`, stated by `pyproject.toml`, and then `lib`, inferred, and passes `lib` over for its invalid file.
 #[test]
-fn a_project_passed_over_is_rooted_where_its_root_is_inferred_and_kept_with_why() {
+fn a_project_passed_over_is_rooted_where_its_roots_are_inferred_and_kept_with_why() {
     let files = owned(&["lib/x.py", "src/shop/__init__.py"]);
     let at_the_top = |states| [project(TOP, states)];
     let inferring = |why: Why| {
         Ok(Lists {
-            roots: inferred(&["src"]),
+            roots: inferred(&[TOP, "src"]),
             dropped: Vec::new(),
             passed: vec![passed(TOP, why)],
         })
@@ -330,12 +330,12 @@ fn each_stated_root_is_judged_alone_and_one_that_holds_no_file_is_dropped() {
     assert_eq!(two, lib(&["plugins", "nowhere"]));
 }
 
-/// A project none of whose stated roots holds a file drops each of them and is rooted where its root is inferred, and it is not passed over.
+/// A project none of whose stated roots holds a file drops each of them and is rooted where its roots are inferred, and it is not passed over.
 ///
 /// Scenario: the codebase holds `src/shop/__init__.py`, under a project at the top whose file states `plugins` and then `nowhere`, neither of which holds a file.
 ///
 /// Expected behavior:
-/// - the one root is `src`, inferred;
+/// - the roots are the top and then `src`, inferred;
 /// - `plugins` and then `nowhere` are dropped, each kept with the top's project, and no project is passed over.
 #[test]
 fn a_project_none_of_whose_stated_roots_holds_a_file_drops_each_and_is_rooted_where_inferred() {
@@ -347,19 +347,19 @@ fn a_project_none_of_whose_stated_roots_holds_a_file_drops_each_and_is_rooted_wh
     assert_eq!(
         found,
         Ok(Lists {
-            roots: inferred(&["src"]),
+            roots: inferred(&[TOP, "src"]),
             dropped: vec![dropped(TOP, "plugins"), dropped(TOP, "nowhere")],
             passed: Vec::new(),
         })
     );
 }
 
-/// The projects passed over in one codebase are each kept with why, in the order of their paths, the top first, and each is rooted where its own root is inferred; beside them, a project whose one stated root holds no file drops it and is rooted where inferred, and is not passed over.
+/// The projects passed over in one codebase are each kept with why, in the order of their paths, the top first, and each is rooted where its own roots are inferred; beside them, a project whose one stated root holds no file drops it and is rooted where inferred, and is not passed over.
 ///
 /// Scenario: the codebase holds `app.py`, `b/src/b/__init__.py`, `a/a.py` and `c/c.py`. The top's file states `nowhere`, which holds no file; the project `b` is invalid; the project `a` is of a form not read; and the project `c` is invalid. The projects are given `b` first.
 ///
 /// Expected behavior:
-/// - the roots are the top, `a`, `b/src` and `c`, each inferred;
+/// - the roots are the top, `a`, `b`, `b/src` and `c`, each inferred;
 /// - the top drops `nowhere`;
 /// - the projects passed over are `a`, for a form not read, then `b` and `c`, each for its invalid file, in that order.
 #[test]
@@ -377,7 +377,7 @@ fn the_projects_passed_over_in_one_codebase_are_each_kept_with_why_in_the_order_
     assert_eq!(
         found,
         Ok(Lists {
-            roots: inferred(&[TOP, "a", "b/src", "c"]),
+            roots: inferred(&[TOP, "a", "b", "b/src", "c"]),
             dropped: vec![dropped(TOP, "nowhere")],
             passed: vec![
                 passed("a", Why::NotRead),

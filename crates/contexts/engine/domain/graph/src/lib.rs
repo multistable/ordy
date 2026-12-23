@@ -14,7 +14,7 @@
 //!
 //! [`roots`] gives what finding a codebase's roots gives, a [`Found`]:
 //! the roots as given, or else each [`Project`]'s folder with how it is
-//! [`Rooted`], at the roots that its file states, at the one inferred
+//! [`Rooted`], at the roots that its file states, at those inferred
 //! from its files, or passed over. The codebase's roots in their order,
 //! each a [`Root`] with its [`Source`], each stated root [`Dropped`] and
 //! each project passed over, a [`Passed`] with its [`Why`], are read
@@ -192,8 +192,8 @@ pub use link::{
     Asks, BASEDIR, CONFTEST, Codebase, DECLARED, DISCOVERY, Entering, IMPORT_STATEMENT, LINKER,
     LINKER_READS, LazyMode, MECHANISMS, Missed, Moves, NameLayer, PARENT_PACKAGE, PROGRAM,
     PathChange, Relinked, Relinking, Row, Rows, STRING, TOP, Twice, Within, Written, basedirs,
-    extends_its_path, head_overlay, link, link_ignoring, link_spread, may_move, moves, names_moved,
-    read_alike,
+    extends_its_path, head_overlay, link, link_ignoring, link_spread, may_move, moves, nameable,
+    names_moved, read_alike,
 };
 pub use overlay::{Gives, Overlay, OverlayError};
 pub use roots::{

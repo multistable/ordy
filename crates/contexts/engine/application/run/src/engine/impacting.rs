@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
 
 use ::impact::{Policy, Ran, Recording, fresh};
-use graph::{Alignment, Builder, Graph, Head, Selector};
+use graph::{Alignment, Graph, Head, Selector};
 use ports::{
     Caches, Entry, Parser, Projects, RecordingFile, Recordings, Revisions, Stamp, Tree, TreeError,
     TreePath, WorkingTrees,
@@ -13,12 +13,12 @@ use ports::{
 
 use super::asked::Asked;
 use super::building::{Building, through};
+use super::judging::empty;
 use crate::Because;
 use crate::check::{self, Unjudged};
 use crate::impact::{
     self, Asking, Deprecation, Given, Impacted, Impacting, Unimpacted, Unrecorded,
 };
-use crate::question::Unanswered;
 use crate::resolve::{self, Side, Unresolved, refused, unbuilt};
 
 /// How many seconds an hour holds.
@@ -100,20 +100,17 @@ where
             refused(folder, Side::Head)(error).into()
         })
         .map_err(Unimpacted::Configuration)?;
-        let empty = Builder::default()
-            .freeze()
-            .map_err(|refused| Unanswered::Unbuilt {
-                folder: folder.to_owned(),
-                why: refused.to_string(),
-            })
-            .map_err(unbuilt(Side::Head))?;
+        let empty = empty(folder)?;
         let empty = Graph::of(&empty);
         let (policy, stated) = policied(configured.as_ref(), &empty)?;
+        let roots = self.roots_of((tree, &listed), folder, asked.roots());
+        let roots = roots.map_err(Unimpacted::Configuration)?;
         let resolved = resolve::resolved(history, folder, asked.revision(), asking.base)?;
         let commits = &resolved.base.commits;
-        let bases = self.bases_of(folder, (tree, history), (&entries, &listed), asked, commits)?;
+        let under = (roots.as_slice(), asked.roots(), commits.as_slice());
+        let bases = self.bases_of(folder, (tree, history), (&entries, &listed), under)?;
         let (snapshot, said, _) = self
-            .head_of(folder, tree, (&entries, &listed), asked, &bases)
+            .head_of(folder, tree, (&entries, &listed), (asked, &roots), &bases)
             .map_err(unbuilt(Side::Head))?;
         let (file, kept) = recorded_file(folder, asking.recording, &policy);
         let bound = policy.fresh_for.unwrap_or(::impact::FRESH_FOR);

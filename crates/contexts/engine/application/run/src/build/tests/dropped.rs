@@ -166,7 +166,7 @@ fn a_root_dropped_is_listed_where_another_project_is_passed_over() {
 ///
 /// Expected behavior:
 /// - in the first, the one root is `pkg/lib`, stated by the top's `pyproject.toml`, and `pkg/gen` is dropped, stated by `pkg/pyproject.toml`: that file names a root dropped and none of the roots, though its project's root is the stated `pkg/lib`;
-/// - in the second, the one root is `src`, inferred for the top, and `svc/gone` is dropped, stated by `svc/pyproject.toml`: no root is inferred for `svc`, whose root is the stated `src`;
+/// - in the second, the roots are the top and `src`, inferred for the top, and `svc/gone` is dropped, stated by `svc/pyproject.toml`: no root is inferred for `svc`, whose root is the stated `src`;
 /// - neither passes a project over.
 #[test]
 fn a_root_that_an_earlier_project_found_keeps_its_source_where_a_later_file_states_it() {
@@ -199,10 +199,10 @@ fn a_root_that_an_earlier_project_found_keeps_its_source_where_a_later_file_stat
     );
     assert_eq!(
         second.roots().used(),
-        [Root {
-            folder: "src".to_owned(),
+        [".", "src"].map(|folder| Root {
+            folder: folder.to_owned(),
             source: Source::Inferred,
-        }]
+        })
     );
     assert_eq!(
         second.roots().dropped(),

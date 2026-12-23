@@ -31,7 +31,8 @@
 //! [`holds`] gives a rule's sign, a [`Holds`]; [`on_units`] what the unit
 //! graph shows of it, [`OnUnits`]; [`declared`] what of its declaration
 //! matches nothing on a head, asked through the head's atoms, each an
-//! [`Unmatched`] of a [`Declared`];
+//! [`Unmatched`] of a [`Declared`], and [`unimportable`] whether a forbid's
+//! second set names no module there;
 //! [`findings`] each breach of a judgment as one [`Finding`], with its
 //! [`Span`]; a [`Declaration`] is a rule with what its author says beside
 //! it, its [`Mode`] and its [`Place`] among them, and [`defaults`] the two
@@ -115,7 +116,7 @@ pub use breach::{Breach, Forbidden, Identity, Member, Proof, Route};
 pub use change::{Accept, Aside, Built, Changes, Handle, Split, Standing};
 pub use compare::{Compared, State, Stated, compare};
 pub use declaration::{Declaration, Mode, Place};
-pub use declared::{Declared, Unmatched, declared};
+pub use declared::{Declared, Unmatched, declared, unimportable};
 pub use defaults::{AT_AN_IGNORED_PATH, NO_CYCLE_AT_IMPORT, NO_MISSING_IMPORT, defaults};
 pub use draft::{Drafted, Needed, draft, holders};
 pub use finding::{Finding, Span, finding, findings};

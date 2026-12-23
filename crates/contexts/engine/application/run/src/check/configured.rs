@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The configuration of a check, looked for at the top alone: `ordy.toml`, or the table `[tool.ordy]` of the top's `pyproject.toml`, each read as the tree reads a file through its links, with the rules that it declares (section 3 of `docs/spec/check.md`, `docs/spec/documents.md`).
 
-use declarations::{Declarations, Reason, Table as Document};
+use declarations::{Declarations, Reason, Table as Document, Unrooted};
 
 use crate::Because;
 use ports::{NotThrough, Projects, ReadThrough, Tool, Tree, TreeError, TreePath};
 
 use super::answer::{Configured, Unjudged};
+use crate::build;
 use crate::impact;
 
 /// The configuration's own file.
@@ -303,15 +304,114 @@ pub(crate) fn held(
         line: Some(fault.line),
         why: Because::of(fault.reason),
     });
-    let declarations = match (shaped, declared) {
-        (Ok(_), Ok(declarations)) => declarations,
-        (Err(refused), Ok(_)) | (Ok(_), Err(refused)) => return Err(refused),
-        (Err(shape), Err(fault)) => return Err(first(shape, fault)),
-    };
+    let rooted = declarations::roots(&document)
+        .err()
+        .map(|fault| unrooted(file, fault));
+    let refused = [shaped.err(), declared.as_ref().err().cloned(), rooted]
+        .into_iter()
+        .flatten()
+        .reduce(first);
+    if let Some(refused) = refused {
+        return Err(refused);
+    }
+    let declarations = declared?;
     let configured = Configured {
         file: file.to_owned(),
         table,
         declined: declarations.declined.clone(),
     };
     Ok(Some((configured, impact, declarations)))
+}
+
+/// Returns the refusal of `fault`, of the key `roots` of the configuration
+/// `file`.
+fn unrooted(file: &str, fault: Unrooted) -> Unjudged {
+    Unjudged::InvalidConfiguration {
+        file: file.to_owned(),
+        line: Some(fault.line),
+        why: Because::of(fault.why),
+    }
+}
+
+/// Returns whether `path`, a path from the top, stands under `folder`, a
+/// folder by its path from the top, `.` for the top itself.
+fn under(folder: &str, path: &str) -> bool {
+    folder == "."
+        || path
+            .strip_prefix(folder)
+            .is_some_and(|rest| rest.starts_with('/'))
+}
+
+/// Returns the roots that the configuration at the top of `tree`, which
+/// `through` reads through its links, gives in its key `roots`, read by
+/// `projects` alone, every other key passed over: none where neither file
+/// holds a configuration, or where it gives none (1.16 of
+/// `docs/spec/graph.md`). A `pyproject.toml` that does not read as TOML
+/// holds none here: its project is passed over, as the profile names it
+/// (1.19 there), and `check` refuses it beside (3.4 of
+/// `docs/spec/check.md`). Each root is a folder of the tree under which a
+/// file of the codebase stands.
+///
+/// # Errors
+///
+/// `refused` of the tree's refusal, where a file cannot be read;
+/// [`Unjudged::TwoConfigurations`], where both files hold one, `folder`
+/// naming the folder asked of; and [`Unjudged::InvalidConfiguration`],
+/// where a file is a link that the reading leaves out, where `ordy.toml`
+/// does not read as TOML, where a file holds a value there that is no
+/// table, where `ordy.toml` is a folder, or where `roots` is at fault, at
+/// the line of its first fault: its value, then a folder that the tree
+/// does not hold, then one under which no file of the codebase stands.
+pub(crate) fn rooted(
+    (tree, through): (&impl Tree, &ReadThrough<'_>),
+    projects: &impl Projects,
+    folder: &str,
+    refused: impl Fn(TreeError) -> Unjudged,
+) -> Result<Vec<String>, Unjudged> {
+    let (own, project) = standing((tree, through), &refused)?;
+    let own = own
+        .map(|bytes| document(projects, (OWN, &bytes), &[]))
+        .transpose()?;
+    let table = project
+        .filter(|bytes| projects.table(bytes, &[]).is_ok())
+        .map(|bytes| document(projects, (PROJECT, &bytes), &TABLE))
+        .transpose()?
+        .flatten();
+    let (file, document) = match (own, table) {
+        (Some(_), Some(_)) => {
+            return Err(Unjudged::TwoConfigurations {
+                folder: folder.to_owned(),
+            });
+        }
+        (Some(read), None) => (OWN, read.unwrap_or_default()),
+        (None, Some(read)) => (PROJECT, read),
+        (None, None) => return Ok(Vec::new()),
+    };
+    let given = declarations::roots(&document).map_err(|fault| unrooted(file, fault))?;
+    let Some(given) = given else {
+        return Ok(Vec::new());
+    };
+    let listed = build::listed(through);
+    let code = listed.bytes_of();
+    for (line, root) in &given.folders {
+        if !listed.standing.iter().any(|path| under(root, path)) {
+            return Err(unrooted(file, Unrooted::no_folder(*line, root)));
+        }
+        if !code.iter().any(|(path, _)| under(root, path)) {
+            return Err(unrooted(file, Unrooted::no_file(*line, root)));
+        }
+    }
+    Ok(given.folders())
+}
+
+/// Returns each of `roots`, folders by their paths from the top, under
+/// which a file of the codebase that `through` lists stands, in their
+/// order.
+pub(crate) fn holding(roots: &[String], through: &ReadThrough<'_>) -> Vec<String> {
+    let code = build::listed(through).bytes_of();
+    roots
+        .iter()
+        .filter(|root| code.iter().any(|(path, _)| under(root, path)))
+        .cloned()
+        .collect()
 }

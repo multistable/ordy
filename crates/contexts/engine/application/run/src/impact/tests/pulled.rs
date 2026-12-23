@@ -176,3 +176,43 @@ fn a_slip_below_a_name_that_another_folder_of_tests_holds_leaves_its_call_not_wo
     let by_its_chain = |edited: &str| [format!("tests/test_alone.py possible 1 {edited}")];
     assert_eq!(right, [shared, part].map(by_its_chain));
 }
+
+/// A declaration of a slip below a package that stands beside `src` leaves its call not worked out, whether the tests' folder is its own basedir or a package whose basedir is the project's folder; the name spelled right settles it.
+///
+/// Scenario: the project's inferred roots are its folder and `src`, which holds the package `shop`; the package `lib`, beside `src`, holds `thing.py`. `tests/test_alone.py` loads a module by a name that it makes as it runs, on line 3, beside a declaration of loads, and two tests load nothing; a recording of a whole run an hour before the base names the three. The change edits `lib/thing.py`. The members are the declaration, `lib.tpyo` and `lib.thing`, each with `tests` holding no `__init__.py` and holding one.
+///
+/// Expected behavior:
+/// - each answer is narrowed, with no ground, and owes `tests/test_alone.py` alone;
+/// - under `lib.tpyo` it is owed for its call on line 3, and under `lib.thing` by its chain to `lib/thing.py`, certain, either way.
+#[test]
+fn a_slip_below_a_package_beside_src_leaves_its_call_not_worked_out() {
+    let owed_under = |name: &str, package: bool| {
+        let call = format!(
+            "import importlib\n\nloaded = importlib.import_module(name())  # ordy: loads({name})\n"
+        );
+        let mut base = vec![
+            ("src/shop/__init__.py", ""),
+            ("src/shop/rates.py", "RATE = 1\n"),
+            ("lib/__init__.py", ""),
+            ("lib/thing.py", "THING = 1\n"),
+            ("tests/test_alone.py", call.as_str()),
+            ("tests/test_a.py", ""),
+            ("tests/test_b.py", ""),
+        ];
+        base.extend(package.then_some(("tests/__init__.py", "")));
+        let head = with(&base, "lib/thing.py", "THING = 2\n");
+        after_a_whole_run(&base, &head)
+    };
+
+    let slips = [owed_under("lib.tpyo", false), owed_under("lib.tpyo", true)];
+    let right = [
+        owed_under("lib.thing", false),
+        owed_under("lib.thing", true),
+    ];
+
+    let by_its_call =
+        "tests/test_alone.py possible 0 unresolved tests/test_alone.py:3 importlib.import_module";
+    assert_eq!(slips, [[by_its_call], [by_its_call]]);
+    let by_its_chain = "tests/test_alone.py 1 lib/thing.py";
+    assert_eq!(right, [[by_its_chain], [by_its_chain]]);
+}

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! What finding the roots of a codebase gives: the roots as given, or each project with how it is rooted, at the roots that it states, each judged by the path that its file gives for it, at the one inferred, or passed over, with the stated roots dropped and why (1.15 to 1.20 and 1.32 of `docs/spec/graph.md`).
+//! What finding the roots of a codebase gives: the roots as given, or each project with how it is rooted, at the roots that it states, each judged by the path that its file gives for it, at those inferred, or passed over, with the stated roots dropped and why (1.15 to 1.20 and 1.32 of `docs/spec/graph.md`).
 //!
 //! Nothing here reads a file: the codebase's files are given by their
 //! paths, each project by its folder, and what a project's
@@ -93,7 +93,7 @@ impl StatedRoot {
 /// whoever read the file gives it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum States {
-    /// Nothing, or the project has no such file: its root is inferred.
+    /// Nothing, or the project has no such file: its roots are inferred.
     #[default]
     Nothing,
     /// These roots, each with the path judged for it, in the order
@@ -120,7 +120,7 @@ pub struct Dropped {
 }
 
 /// Why a project is passed over: its file gives no roots to judge, and
-/// its root is inferred (1.19).
+/// its roots are inferred (1.19).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Why {
     /// Its file is of a form that this version does not read.
@@ -156,21 +156,24 @@ pub enum Rooted {
         /// judged, however often it is stated with that path.
         dropped: Vec<StatedRoot>,
     },
-    /// At the one root inferred from its own files: its file states
+    /// At the roots inferred from its own files: its file states
     /// nothing, or each root that it states is dropped.
     Inferred {
-        /// The root inferred.
-        root: String,
+        /// The roots inferred, in their order: the project's own folder,
+        /// and then its folder `src` where a file of the project stands
+        /// under it.
+        roots: Vec<String>,
         /// The roots that its file states, each dropped, with the path
         /// judged for it, in the order stated, once for each path judged;
         /// none where it states nothing.
         dropped: Vec<StatedRoot>,
     },
-    /// At the one root inferred from its own files, the project passed
+    /// At the roots inferred from its own files, the project passed
     /// over: its file gives no roots to judge.
     PassedOver {
-        /// The root inferred.
-        root: String,
+        /// The roots inferred, in their order, as of
+        /// [`Rooted::Inferred`].
+        roots: Vec<String>,
         /// Why it is passed over.
         why: Why,
     },
@@ -193,7 +196,7 @@ pub enum Found {
 
 /// Returns the roots that the project at `project` gives, rooted as
 /// `rooted` says, in its order: those that its file states, each with
-/// that file as its source, or the one inferred.
+/// that file as its source, or those inferred.
 fn given_by(project: &str, rooted: &Rooted) -> Vec<Root> {
     match rooted {
         Rooted::Stated { root, more, .. } => {
@@ -206,10 +209,13 @@ fn given_by(project: &str, rooted: &Rooted) -> Vec<Root> {
                 })
                 .collect()
         }
-        Rooted::Inferred { root, .. } | Rooted::PassedOver { root, .. } => vec![Root {
-            folder: root.clone(),
-            source: Source::Inferred,
-        }],
+        Rooted::Inferred { roots, .. } | Rooted::PassedOver { roots, .. } => roots
+            .iter()
+            .map(|folder| Root {
+                folder: folder.clone(),
+                source: Source::Inferred,
+            })
+            .collect(),
     }
 }
 
@@ -343,9 +349,9 @@ pub(super) fn joined(folder: &str, part: &str) -> String {
 /// is stated or inferred beside them. Otherwise each project is rooted
 /// on its own, the top first and then `projects` in the order of their
 /// paths:
-/// the roots that it states, or the one inferred from its own files, its
-/// folder `src` where a file of the project stands under it and its own
-/// folder otherwise. Each root that a project states is judged alone, by
+/// the roots that it states, or those inferred from its own files, its
+/// own folder and then its folder `src` where a file of the project
+/// stands under it. Each root that a project states is judged alone, by
 /// the path judged for it: it is a root where a file stands under that
 /// path, or, where the path is not the root itself, is that path, and
 /// where it is one by any of several paths; otherwise it is dropped,
@@ -375,12 +381,13 @@ pub(super) fn joined(folder: &str, part: &str) -> String {
 ///
 /// let found = roots(&files, &[], &[lib])?;
 ///
-/// let at = |project: &str, root: &str| {
-///     (project.to_owned(), Rooted::Inferred { root: root.to_owned(), dropped: Vec::new() })
+/// let at = |project: &str, roots: &[&str]| {
+///     let roots = roots.iter().map(|root| (*root).to_owned()).collect();
+///     (project.to_owned(), Rooted::Inferred { roots, dropped: Vec::new() })
 /// };
-/// assert_eq!(found, Found::Projects(vec![at(".", "."), at("lib", "lib/src")]));
+/// assert_eq!(found, Found::Projects(vec![at(".", &["."]), at("lib", &["lib", "lib/src"])]));
 /// let inferred = |folder: &str| Root { folder: folder.to_owned(), source: Source::Inferred };
-/// assert_eq!(found.roots(), [inferred("."), inferred("lib/src")]);
+/// assert_eq!(found.roots(), [inferred("."), inferred("lib"), inferred("lib/src")]);
 /// assert!(found.passed().is_empty() && found.dropped().is_empty());
 /// # Ok::<(), ordy_graph::Unfound>(())
 /// ```

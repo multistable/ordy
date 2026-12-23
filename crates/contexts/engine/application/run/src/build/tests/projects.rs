@@ -51,7 +51,7 @@ fn project(file: Option<&str>, used: Vec<Root>, dropped: Vec<Dropped>) -> Projec
     }
 }
 
-/// Each project is listed with its own roots: the top that holds no file with its inferred root and no file, a project that states roots with those that hold a file and those dropped, and a project that states nothing with its inferred root.
+/// Each project is listed with its own roots: the top that holds no file with its inferred root and no file, a project that states roots with those that hold a file and those dropped, and a project that states nothing with its inferred roots.
 ///
 /// Scenario: a tree holds `app.py` at its top, which holds no `pyproject.toml`; `a/src/x.py`, with `a/pyproject.toml`, which the reader reads as stating `a/src` and `a/gone`, under which no file stands; and `b/src/y.py`, with `b/pyproject.toml`, read as stating nothing. It is read and linked with no root given.
 ///
@@ -59,7 +59,7 @@ fn project(file: Option<&str>, used: Vec<Root>, dropped: Vec<Dropped>) -> Projec
 /// - the list by project holds three projects, the top first;
 /// - the top's has no file, is rooted at the top, inferred, and dropped nothing;
 /// - `a`'s is rooted at `a/src`, stated by `a/pyproject.toml`, and dropped `a/gone`, stated by that file;
-/// - `b`'s is rooted at `b/src`, inferred, and dropped nothing;
+/// - `b`'s is rooted at `b` and then `b/src`, each inferred, and dropped nothing;
 /// - none carries a why.
 #[test]
 fn each_project_is_listed_with_its_own_roots() {
@@ -88,7 +88,7 @@ fn each_project_is_listed_with_its_own_roots() {
             ),
             project(
                 Some("b/pyproject.toml"),
-                vec![inferred("b/src")],
+                vec![inferred("b"), inferred("b/src")],
                 Vec::new()
             ),
         ]
@@ -137,15 +137,15 @@ fn a_project_that_states_several_roots_is_listed_with_each_in_the_order_stated()
     assert_eq!(profile.roots().used(), all);
 }
 
-/// A project each of whose stated roots is dropped is listed with its inferred root and with every root that it drops, in the order stated, its own inferred root among them where its file states that folder.
+/// A project each of whose stated roots is dropped is listed with its inferred roots and with every root that it drops, in the order stated, its own inferred root among them where its file states that folder.
 ///
 /// Scenario: a tree holds `app.py`; `svc/src/svc/x.py`, with `svc/pyproject.toml`, which the reader reads as stating `svc/lib` and `svc/gen`, under neither of which a file stands; and `kit/pyproject.toml`, read as stating `kit` through the package `kit/core`, where no file stands, beside `kit/tool.py`. It is read and linked with no root given.
 ///
 /// Expected behavior:
-/// - `svc`'s project is rooted at `svc/src`, inferred, and dropped `svc/lib` and then `svc/gen`, each stated by `svc/pyproject.toml`;
+/// - `svc`'s project is rooted at `svc` and then `svc/src`, each inferred, and dropped `svc/lib` and then `svc/gen`, each stated by `svc/pyproject.toml`;
 /// - `kit`'s project is rooted at `kit`, inferred, and dropped `kit`, stated by `kit/pyproject.toml` and judged by `kit/core`.
 #[test]
-fn a_project_whose_stated_roots_are_all_dropped_is_listed_with_its_inferred_root() {
+fn a_project_whose_stated_roots_are_all_dropped_is_listed_with_its_inferred_roots() {
     let through = Reading::Roots(vec![StatedRoot::judged_by("kit", "kit/core").unwrap()]);
     let projects = MemoryProjects::new()
         .with(b"[svc]\n", stating(&["svc/lib", "svc/gen"]))
@@ -168,7 +168,7 @@ fn a_project_whose_stated_roots_are_all_dropped_is_listed_with_its_inferred_root
         by_project.get(2),
         Some(&project(
             Some("svc/pyproject.toml"),
-            vec![inferred("svc/src")],
+            vec![inferred("svc"), inferred("svc/src")],
             vec![
                 dropped("svc/lib", "svc/pyproject.toml", None),
                 dropped("svc/gen", "svc/pyproject.toml", None),
@@ -185,16 +185,16 @@ fn a_project_whose_stated_roots_are_all_dropped_is_listed_with_its_inferred_root
     );
 }
 
-/// A project passed over is listed with its one inferred root, with no root dropped, and with why, in the words of what read its file, for a form that is not read and for an invalid file alike.
+/// A project passed over is listed with its inferred roots, with no root dropped, and with why, in the words of what read its file, for a form that is not read and for an invalid file alike.
 ///
 /// Scenario: a tree holds `old/src/x.py`, with `old/pyproject.toml`, which the reader reads as of a form that is not read, `setup.py` standing beside the file; and `bad/y.py`, with `bad/pyproject.toml`, which it reads as invalid, the file being no TOML. It is read and linked with no root given.
 ///
 /// Expected behavior:
 /// - `bad`'s project is rooted at `bad`, inferred, dropped nothing, and carries the why of an invalid file, with the reader's words;
-/// - `old`'s project is rooted at `old/src`, inferred, dropped nothing, and carries the why of a form that is not read, with the reader's words;
+/// - `old`'s project is rooted at `old` and then `old/src`, each inferred, dropped nothing, and carries the why of a form that is not read, with the reader's words;
 /// - the projects passed over are the same two, each with the same why.
 #[test]
-fn a_project_passed_over_is_listed_with_its_inferred_root_and_why() {
+fn a_project_passed_over_is_listed_with_its_inferred_roots_and_why() {
     let (beside, broken) = ("`setup.py` stands beside the file", "the file is no TOML");
     let projects = MemoryProjects::new()
         .with(b"[old]\n", Reading::NotRead(beside.to_owned()))
@@ -213,19 +213,19 @@ fn a_project_passed_over_is_listed_with_its_inferred_root_and_why() {
 
     let invalid = Why::Invalid(broken.to_owned());
     let form = Why::Form(beside.to_owned());
-    let passed = |file: &str, root: &str, why: &Why| Project {
+    let passed = |file: &str, roots: &[&str], why: &Why| Project {
         file: Some(file.to_owned()),
-        used: vec![inferred(root)],
+        used: roots.iter().map(|root| inferred(root)).collect(),
         dropped: Vec::new(),
         why: Some(why.clone()),
     };
     assert_eq!(
         profile.roots().by_project().get(1),
-        Some(&passed("bad/pyproject.toml", "bad", &invalid))
+        Some(&passed("bad/pyproject.toml", &["bad"], &invalid))
     );
     assert_eq!(
         profile.roots().by_project().get(2),
-        Some(&passed("old/pyproject.toml", "old/src", &form))
+        Some(&passed("old/pyproject.toml", &["old", "old/src"], &form))
     );
     let flat: Vec<(&str, &Why)> = profile
         .roots()

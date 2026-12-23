@@ -9,6 +9,8 @@ use super::judging::{Configured, configured, policed};
 use crate::Because;
 use crate::check::{self, Unjudged};
 use crate::migrated::Text;
+use crate::question::Unanswered;
+use crate::resolve::{Side, Unresolved, refused};
 
 impl<W, P, J, C, R> Building<W, P, J, C, R> {
     /// Returns the engine that judges every check on what `texts` declare,
@@ -45,6 +47,81 @@ impl<W, P, J: Projects, C, R> Building<W, P, J, C, R> {
             Some(texts) => declared_by(projects, folder, texts),
             None => configured(tree, projects, folder),
         }
+    }
+
+    /// Returns the roots that a graph of the tree `tree` of the folder at
+    /// `folder`, which `through` reads through its links, is built under:
+    /// `asked`, where it names any (1.16 of `docs/spec/graph.md`); else
+    /// those that the key `roots` of the configuration at the tree's top
+    /// gives, as [`check::rooted`] reads them, whatever the engine
+    /// declares; none where neither names any, the roots then being found
+    /// in the tree's projects.
+    ///
+    /// # Errors
+    ///
+    /// As [`check::rooted`].
+    pub(super) fn roots_of(
+        &self,
+        tree: (&impl Tree, &ReadThrough<'_>),
+        folder: &str,
+        asked: &[String],
+    ) -> Result<Vec<String>, Unjudged> {
+        if !asked.is_empty() {
+            return Ok(asked.to_vec());
+        }
+        let refuse = |error| -> Unjudged { refused(folder, Side::Head)(error).into() };
+        check::rooted(tree, &self.outside().projects, folder, refuse)
+    }
+
+    /// Returns the roots that the key `roots` of the configuration at the
+    /// top of `tree`, a base's tree of the folder at `folder`, which it
+    /// reads through its links, gives, as [`check::rooted`] reads them;
+    /// none where it gives none, or where the base's configuration is
+    /// refused, since a base is history that a change may mend (2.9 of
+    /// `docs/spec/check.md`).
+    ///
+    /// # Errors
+    ///
+    /// The tree's refusal, where a file of the base cannot be read.
+    pub(super) fn own_roots(
+        &self,
+        tree: (&impl Tree, &ReadThrough<'_>),
+        folder: &str,
+    ) -> Result<Vec<String>, Unanswered> {
+        let refuse = |error| -> Unjudged { refused(folder, Side::Base)(error).into() };
+        match check::rooted(tree, &self.outside().projects, folder, refuse) {
+            Ok(roots) => Ok(roots),
+            Err(Unjudged::TwoConfigurations { .. } | Unjudged::InvalidConfiguration { .. }) => {
+                Ok(Vec::new())
+            }
+            Err(unjudged) => Err(unconfigured(folder, unjudged)),
+        }
+    }
+}
+
+/// Returns why a graph of the folder at `folder` is not built, where the
+/// roots of its configuration are refused as `unjudged` says, as
+/// [`check::rooted`] refuses them: the tree's refusal, two configurations,
+/// or an invalid one. A check's other refusals, which no reading of the
+/// roots gives, are the engine's own fault.
+pub(super) fn unconfigured(folder: &str, unjudged: Unjudged) -> Unanswered {
+    match unjudged {
+        Unjudged::Unresolved(Unresolved::Unanswered { unanswered, .. }) => unanswered,
+        Unjudged::TwoConfigurations { .. } => Unanswered::TwoConfigurations {
+            folder: folder.to_owned(),
+        },
+        Unjudged::InvalidConfiguration { file, line, why } => Unanswered::InvalidConfiguration {
+            folder: folder.to_owned(),
+            file,
+            line,
+            why,
+        },
+        Unjudged::Unresolved(Unresolved::NoDefaultBase { .. } | Unresolved::NoMergeBase { .. })
+        | Unjudged::UnknownKey { .. }
+        | Unjudged::UnreadChange { .. } => Unanswered::Unbuilt {
+            folder: folder.to_owned(),
+            why: "The roots of the configuration were refused as only a check is.".to_owned(),
+        },
     }
 }
 

@@ -7,7 +7,8 @@ use super::example::{edited, example, planted};
 use super::schema::validator;
 use crate::{
     Configuration, DeclarationFinding, LocalFile, MATCHES_NOTHING, NOT_EXHAUSTIVE, OUTSIDE,
-    OVERRIDDEN, Place, Record, RecordError, Related, SAME_NAME, Shown, UNITS_NEST, UNUSED,
+    OVERRIDDEN, Place, Record, RecordError, Related, SAME_NAME, Shown, UNIMPORTABLE, UNITS_NEST,
+    UNUSED,
 };
 
 /// Returns the place at `line` of `ordy.toml`.
@@ -156,7 +157,7 @@ fn each_fault_of_a_declared_rule_is_refused_at_its_field() {
 
 /// What a record says of declared rules holds together (6.9): only a held rule holds its possible breaches, a finding is declared where its rule is, and a finding of the declarations names a rule at its place.
 ///
-/// Scenario: the record of two declared rules is planted with one fault at a time: its second rule, in `report`, says `possible`; its finding is declared at another line than its rule, and nowhere; its finding of the declarations names no rule, then stands above its rule's line, in another file, and, as a `matches_nothing`, a `units_nest`, a `not_exhaustive` and a `same_name`, below its rule's line. And the example record, whose rule no file declares, has its finding declared. Last, the record's `rules` counts a third rule that it does not name, of which its finding of the declarations is; with every rule named, the finding's code is a match, `//shop/*`; and the finding, an `unused`, an `overridden` or a later word, stands at line 12, below its rule's line 9.
+/// Scenario: the record of two declared rules is planted with one fault at a time: its second rule, in `report`, says `possible`; its finding is declared at another line than its rule, and nowhere; its finding of the declarations names no rule, then stands above its rule's line, in another file, and, as a `matches_nothing`, a `units_nest`, a `not_exhaustive`, a `same_name` and an `unimportable`, below its rule's line. And the example record, whose rule no file declares, has its finding declared. Last, the record's `rules` counts a third rule that it does not name, of which its finding of the declarations is; with every rule named, the finding's code is a match, `//shop/*`; and the finding, an `unused`, an `overridden` or a later word, stands at line 12, below its rule's line 9.
 ///
 /// Expected behavior:
 /// - each is refused for 6.9, naming the rule;
@@ -190,6 +191,7 @@ fn a_record_whose_declared_rules_do_not_hold_together_is_refused() {
         faulty(|record| below_as(record, UNITS_NEST)),
         faulty(|record| below_as(record, NOT_EXHAUSTIVE)),
         faulty(|record| below_as(record, SAME_NAME)),
+        faulty(|record| below_as(record, UNIMPORTABLE)),
     ];
     let undeclared = planted(|value| {
         value["findings"]["findings"][0]["declared"] = json!({ "file": "ordy.toml", "line": 3 });
@@ -214,6 +216,7 @@ fn a_record_whose_declared_rules_do_not_hold_together_is_refused() {
             named("billing/ledger-stays-pure"),
             named("billing/ledger-stays-pure"),
             named("gone"),
+            named("billing/no-cycles"),
             named("billing/no-cycles"),
             named("billing/no-cycles"),
             named("billing/no-cycles"),

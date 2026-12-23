@@ -6,10 +6,10 @@ use formats::{Bounded, DroppedRoot, Project, RootSource, UsedRoot, Why};
 use crate::profile::{fresh, profiled};
 use crate::projects::{asked, repository};
 
-/// Returns the project of the list by project whose file is `file`, none for the top that holds none, whose own roots are `used`, which dropped `dropped`, and was not passed over.
+/// Returns the project of the list by project whose file is `file`, none for the top that holds none, whose own roots are `used`, in their order, which dropped `dropped`, and was not passed over.
 fn listed(
     file: Option<&str>,
-    used: (&str, RootSource),
+    used: &[(&str, RootSource)],
     dropped: &[(&str, Option<&str>)],
 ) -> Project {
     let by = file.unwrap_or_default();
@@ -20,22 +20,26 @@ fn listed(
     });
     Project {
         file: file.map(str::to_owned),
-        used: Bounded::of(vec![UsedRoot {
-            folder: used.0.to_owned(),
-            source: used.1,
-        }]),
+        used: Bounded::of(
+            used.iter()
+                .map(|(folder, source)| UsedRoot {
+                    folder: (*folder).to_owned(),
+                    source: source.clone(),
+                })
+                .collect(),
+        ),
         dropped: Bounded::of(dropped.collect()),
         why: None,
     }
 }
 
-/// The program lists each project with its own roots: the top that holds no file, with its inferred root, and a project each of whose stated roots is dropped, with its inferred root and the roots that it drops.
+/// The program lists each project with its own roots: the top that holds no file, with its inferred root, and a project each of whose stated roots is dropped, with its inferred roots and the roots that it drops.
 ///
 /// Scenario: a repository that `git init` made holds `app.py` at its top, which holds no `pyproject.toml`, and the project `svc`, of setuptools, whose `where` names `lib` and `gen`, neither of which is there, beside `svc/src/svc/__init__.py`. The program is asked `profile` of it by its path.
 ///
 /// Expected behavior:
 /// - the repository is made, and the profile exits `0`;
-/// - the list by project holds the top's project first, with no file, which is rooted at the top, inferred; and then `svc`'s, which is rooted at `svc/src`, inferred, and dropped `svc/lib` and `svc/gen`.
+/// - the list by project holds the top's project first, with no file, which is rooted at the top, inferred; and then `svc`'s, which is rooted at `svc` and then `svc/src`, each inferred, and dropped `svc/lib` and `svc/gen`.
 #[test]
 fn the_program_lists_a_project_whose_stated_roots_are_all_dropped() {
     let (room, home) = fresh("listed").unwrap();
@@ -58,10 +62,13 @@ fn the_program_lists_a_project_whose_stated_roots_are_all_dropped() {
     assert_eq!(
         profile.roots.by_project.items(),
         [
-            listed(None, (".", RootSource::Inferred), &[]),
+            listed(None, &[(".", RootSource::Inferred)], &[]),
             listed(
                 Some("svc/pyproject.toml"),
-                ("svc/src", RootSource::Inferred),
+                &[
+                    ("svc", RootSource::Inferred),
+                    ("svc/src", RootSource::Inferred)
+                ],
                 &[("svc/lib", None), ("svc/gen", None)]
             ),
         ]
@@ -120,17 +127,17 @@ fn the_program_lists_a_folder_under_each_project_whose_root_it_is() {
         [
             listed(
                 Some("pyproject.toml"),
-                (".", RootSource::Inferred),
+                &[(".", RootSource::Inferred)],
                 &[("shared", Some("shared/gone"))]
             ),
             listed(
                 Some("b/pyproject.toml"),
-                ("shared", stated("b/pyproject.toml")),
+                &[("shared", stated("b/pyproject.toml"))],
                 &[]
             ),
             listed(
                 Some("c/pyproject.toml"),
-                ("shared", stated("c/pyproject.toml")),
+                &[("shared", stated("c/pyproject.toml"))],
                 &[]
             ),
         ]

@@ -242,7 +242,7 @@ impl Written {
             dropped: Vec::new(),
         };
         let inferred = |root| Rooted::Inferred {
-            root,
+            roots: vec![root],
             dropped: Vec::new(),
         };
         match &self.layout {
@@ -266,7 +266,7 @@ impl Written {
             dropped: Vec::new(),
         };
         let inferred = |root| ordy_graph::Rooted::Inferred {
-            root,
+            roots: vec![root],
             dropped: Vec::new(),
         };
         match &self.layout {

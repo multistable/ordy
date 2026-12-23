@@ -45,26 +45,26 @@ fn a_profile_is_written_with_its_fields_in_the_page_s_order_and_meets_its_schema
     assert!(meets(&without.value()));
 }
 
-/// The schema states the format `profile.v1`, holds the version and the point to their constants, and bounds each list at 100 paths.
+/// The schema states the format `profile.v2`, holds the version and the point to their constants, and bounds each list at 100 paths.
 ///
 /// Scenario: the schema that the code states is read, with the constants of the format.
 ///
 /// Expected behavior:
-/// - the version is `1`, the point `at-import`, and the bound of a list 100;
-/// - the schema names the dialect of 2020-12 and states `profile.v1` as its `$id`;
-/// - it holds `format_version` to the constant `1` and `cycles.when` to the constant `at-import`;
+/// - the version is `2`, the point `at-import`, and the bound of a list 100;
+/// - the schema names the dialect of 2020-12 and states `profile.v2` as its `$id`;
+/// - it holds `format_version` to the constant `2` and `cycles.when` to the constant `at-import`;
 /// - the files of the largest cycle, of each list of what was not read and of each list of what was left out are 100 paths at most, as are the roots, the projects passed over, the projects of the list by project, a project's own roots and those that it dropped, and the external packages, each `count` 100 at most, and the largest cycle's `total` is 2 at least.
 #[test]
 fn the_schema_states_the_format_its_constants_and_the_bound_of_each_list() {
     let schema = profile_schema();
 
-    assert_eq!((PROFILE_VERSION, WHEN, LISTED), (1, "at-import", 100));
+    assert_eq!((PROFILE_VERSION, WHEN, LISTED), (2, "at-import", 100));
     assert_eq!(
         schema["$schema"],
         "https://json-schema.org/draft/2020-12/schema"
     );
-    assert_eq!(schema["$id"], "profile.v1");
-    assert_eq!(schema["properties"]["format_version"]["const"], 1);
+    assert_eq!(schema["$id"], "profile.v2");
+    assert_eq!(schema["properties"]["format_version"]["const"], 2);
     assert_eq!(
         schema["$defs"]["Cycles"]["properties"]["when"]["const"],
         "at-import"

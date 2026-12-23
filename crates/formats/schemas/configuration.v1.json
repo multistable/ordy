@@ -1677,6 +1677,15 @@
         ],
         "additionalProperties": false
       }
+    },
+    "roots": {
+      "description": "an array of folders, one at least, each by its path from the top as the profile writes it, `.` for the top: the codebase's roots, in the order of Python's path, in place of those that its projects state or that are inferred (1.16 of `graph.md`)",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1
     }
   },
   "additionalProperties": false

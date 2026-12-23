@@ -61,7 +61,7 @@ pub struct Dropped {
 pub struct Project {
     /// The path of the `pyproject.toml`; none for the top that holds none.
     pub file: Option<String>,
-    /// The project's own roots, in its order: those that its file states and that are not dropped, or the one inferred; none for a file at a path through a link.
+    /// The project's own roots, in its order: those that its file states and that are not dropped, or those inferred, its folder and then its `src` where a file stands under it; none for a file at a path through a link.
     pub used: Vec<Root>,
     /// The roots that its file states and that are dropped, in the order stated.
     pub dropped: Vec<Dropped>,
