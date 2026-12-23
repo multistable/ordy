@@ -91,7 +91,7 @@ passed
 
 Under each rule the check names the first three breaches that it owes and says how many more there are; its line of JSON, which it prints without `--human`, holds more of them. `ordy why`, at the end of this section, shows how one comes about. A breach is **paid** once a change takes its import away.
 
-An owed breach covers nothing that a later change adds. An import straight from the one into the other is new, though the first could load the second before:
+Where a rule's `from` could already load its `to`, two things are new all the same: an import straight from the one into the other, and a route of imports where only a package's `__init__.py` joined them before. Another way round, through other files, stays owed, since the one could load the other already. Here the import goes straight:
 
 ```python
 # shop/store/api.py
