@@ -11,10 +11,10 @@
   dropped:
     plugins, stated by pyproject.toml, holds no file of the codebase
   passed over:
-    tools/pyproject.toml, a form that is not read: the build backend `maturin` is not read
+    tools/pyproject.toml, a form that is not read: the build backend `mesonpy` is not read
   projects: 2
     pyproject.toml: src, stated; dropped plugins
-    tools/pyproject.toml: tools, inferred; passed over, a form that is not read: the build backend `maturin` is not read
+    tools/pyproject.toml: tools, inferred; passed over, a form that is not read: the build backend `mesonpy` is not read
   imports: 3 statements into 2 external packages, 1 of the standard library named by 1 statement, 2 statements writing 2 missing imports, 0 module names that several files bear
   external packages:
     requests, 2 statements

@@ -63,7 +63,7 @@ fn here() -> Profile {
         ],
         [Passed {
             file: "tools/pyproject.toml".to_owned(),
-            why: Why::Form("the build backend `maturin` is not read".to_owned()),
+            why: Why::Form("the build backend `mesonpy` is not read".to_owned()),
         }],
     )
     .with_dropped([Dropped {
@@ -93,7 +93,7 @@ fn here() -> Profile {
             }],
             dropped: Vec::new(),
             why: Some(Why::Form(
-                "the build backend `maturin` is not read".to_owned(),
+                "the build backend `mesonpy` is not read".to_owned(),
             )),
         },
     ]);

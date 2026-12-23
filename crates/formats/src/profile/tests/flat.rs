@@ -151,7 +151,7 @@ fn a_reader_refuses_a_stated_root_that_its_project_infers_though_the_list_is_tru
 
 /// A reader refuses a project passed over whose `detail` is not the one that the list by project carries for its file, and one whose project carries no `why`.
 ///
-/// Scenario: the example's profile, whose project of `tools/pyproject.toml` is passed over for `form` with the words that its backend `maturin` is not read, is read changed one way at a time: `roots.passed_over` giving that project the same `why` with the words that `setup.py` stands beside the file; and the list by project naming that project with neither `why` nor `detail`.
+/// Scenario: the example's profile, whose project of `tools/pyproject.toml` is passed over for `form` with the words that its backend `mesonpy` is not read, is read changed one way at a time: `roots.passed_over` giving that project the same `why` with the words that `setup.py` stands beside the file; and the list by project naming that project with neither `why` nor `detail`.
 ///
 /// Expected behavior:
 /// - each of the two is refused at `roots.by_project`, for a project passed over that its project does not carry so.

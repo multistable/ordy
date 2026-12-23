@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! How the engine has the head of a range: its bases built first, each under the head's roots that hold its files and then its own, the head's refusal before a base's; written from its base where the base's layer of names answers the change, unless the engine links every head whole; and how many heads it had each way.
+//! How the engine has the head of a range: its bases built first, each under the head's roots that hold its files and under its own, a graph under each where the two differ, the head's refusal before a base's; written from its base where the base's layer of names answers the change, unless the engine links every head whole; and how many heads it had each way.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -56,6 +56,26 @@ pub(super) fn saw_linked(bytes: &[u8]) {
 /// A base of a change, its tree with its graph, what its codebase says
 /// beside its facts and what linking found of it.
 type BaseBuilt<T> = (T, (Snapshot, Said, Linked));
+
+/// Returns each of `built`, the graphs of the base `commit` of `history`,
+/// with its tree: `at_base`, that commit's tree, for the first, and the
+/// tree read again for each other, so that each graph of a base is judged
+/// as a base of its own (2.8 and 2.9 of `docs/spec/check.md`).
+///
+/// # Errors
+///
+/// The base's refusal, where its tree cannot be read again.
+pub(super) fn with_trees<R: Revisions, G>(
+    folder: &str,
+    (history, commit): (&R, &str),
+    at_base: R::Tree,
+    built: Vec<G>,
+) -> Result<Vec<(R::Tree, G)>, Unresolved> {
+    let again = (1..built.len()).map(|_| history.tree(commit).map_err(refused(folder, Side::Base)));
+    let trees = std::iter::once(Ok(at_base)).chain(again);
+    let trees = trees.collect::<Result<Vec<_>, _>>()?;
+    Ok(trees.into_iter().zip(built).collect())
+}
 
 /// How the engine has the head of a range, and how many heads it had each
 /// way: written from the base's graph where its layer of names answers the
@@ -163,16 +183,19 @@ where
     J: Projects,
     C: Caches,
 {
-    /// Returns the graph of `at_base`, a base's tree of the folder at
-    /// `folder`, listed as [`Building::built`] lists it, under the head's
-    /// `roots` that hold a file of the base's codebase, in their order, and
-    /// then the base's own, each folder once: those that its key `roots`
-    /// gives, or else those that it infers, so that a change which adds
-    /// the key reads its base's breaches as owed, and a root folder that it
-    /// renames keeps its debt; as its projects root it where neither gives
-    /// one (2.9 of `docs/spec/check.md`). Where the question `asked` its
-    /// roots, they are every revision's, and the base is read under those
-    /// that hold a file of it alone.
+    /// Returns the graphs of `at_base`, a base's tree of the folder at
+    /// `folder`, listed as [`Building::built`] lists it: one under the
+    /// head's `roots` that hold a file of the base's codebase, in their
+    /// order, so that a change which adds the key reads its base's
+    /// breaches as owed; and one under the base's own, those that its key
+    /// `roots` gives, or else those that its projects root it at, so that a
+    /// root folder that the change renames keeps its debt, and a change
+    /// that drops a root or turns two around reads no chain that neither
+    /// list gives (2.9 of `docs/spec/check.md`). Where the head's roots
+    /// hold no file of the base, or are the base's own key's, in their
+    /// order, the base is one graph, under its own. Where the question
+    /// `asked` its roots, they are every revision's, and the base is one
+    /// graph, under those that hold a file of it.
     ///
     /// # Errors
     ///
@@ -182,37 +205,27 @@ where
         folder: &str,
         at_base: &T,
         (roots, asked): (&[String], &[String]),
-    ) -> Result<(Snapshot, Said, Linked), Unanswered> {
+    ) -> Result<Vec<(Snapshot, Said, Linked)>, Unanswered> {
         let entries = self.entries_of(folder, at_base)?;
         let through = through(folder, &entries)?;
+        let listed = (&entries[..], &through);
         let held = check::holding(roots, &through);
-        let mut own = Vec::new();
-        if asked.is_empty() {
-            own = self.own_roots((at_base, &through), folder)?;
+        if !asked.is_empty() {
+            return Ok(vec![self.built_through(folder, at_base, listed, &held)?]);
         }
-        if own.is_empty() && asked.is_empty() && !held.is_empty() {
-            let (_, _, inferred) =
-                self.built_through(folder, at_base, (&entries, &through), &[])?;
-            own = inferred
-                .found
-                .roots()
-                .into_iter()
-                .map(|root| root.folder)
-                .collect();
+        let own = self.own_roots((at_base, &through), folder)?;
+        let under_own = self.built_through(folder, at_base, listed, &own)?;
+        if held.is_empty() || held == own {
+            return Ok(vec![under_own]);
         }
-        let mut given: Vec<String> = Vec::new();
-        for root in held.into_iter().chain(own) {
-            if !given.contains(&root) {
-                given.push(root);
-            }
-        }
-        self.built_through(folder, at_base, (&entries, &through), &given)
+        let under_held = self.built_through(folder, at_base, listed, &held)?;
+        Ok(vec![under_held, under_own])
     }
 
-    /// Returns each base of `commits`, its tree in `history` with its graph
-    /// built under the head's `roots` that hold a file of it and then its
-    /// own, or the roots `asked` alone, as [`Building::base_built`] builds
-    /// it; where one is refused, the head `tree`, linked under `roots`, whose
+    /// Returns each base of `commits`, its tree in `history` with each of
+    /// its graphs, under the head's `roots` that hold a file of it and
+    /// under its own, or under the roots `asked` alone, as
+    /// [`Building::base_built`] builds them; where one is refused, the head `tree`, linked under `roots`, whose
     /// entries are `entries` read through their links as `through`, is
     /// linked whole first, and its refusal, where it has one, comes before
     /// the base's (1.4 of `docs/spec/impact.md`).
@@ -234,9 +247,10 @@ where
                 let built = self
                     .base_built(folder, &at_base, (roots, asked))
                     .map_err(unbuilt(Side::Base))?;
-                Ok((at_base, built))
+                with_trees(folder, (history, commit), at_base, built)
             })
-            .collect::<Result<Vec<_>, Unresolved>>();
+            .collect::<Result<Vec<_>, Unresolved>>()
+            .map(|each| each.into_iter().flatten().collect());
         bases.or_else(|base| {
             self.built_through(folder, tree, (entries, through), roots)
                 .map_err(unbuilt(Side::Head))?;

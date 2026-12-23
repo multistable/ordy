@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! What a project of flit-core, `uv_build`, poetry-core or pdm-backend states of its roots (1.27, 1.28), and a folder read from a project's folder (1.24).
+//! What a project of flit-core, `uv_build`, poetry-core, pdm-backend or maturin states of its roots (1.27, 1.28), and a folder read from a project's folder (1.24).
 
 use super::super::super::{Reading, StatedRoot, TOP, Value, stated};
 use super::{
     FLAT, Keyed, LIB, MODULE, MODULE_ROOT, PDM_DIR, POETRY_PACKAGES, SRC, THREE, each_held, file,
-    nothing, states, table, text,
+    nothing, states, table, text, through,
 };
 
 /// The four other backends.
@@ -104,6 +104,69 @@ fn a_project_of_uv_build_poetry_core_or_pdm_backend_is_rooted_where_its_key_says
         ]
     );
     assert_eq!(got[6], states(&["lib"]));
+}
+
+/// maturin's folder of the Python sources.
+const PYTHON_SOURCE: &[&str] = &["tool", "maturin", "python-source"];
+/// maturin's name of the module that it builds.
+const MODULE_NAME: &[&str] = &["tool", "maturin", "module-name"];
+
+/// A project of maturin is rooted at the folder that its `python-source` names, judged by the package that its `module-name` names under it, where it names one.
+///
+/// Scenario: projects of `maturin` at the tree's top, as maturin 1.16.0 builds each in place: whose `python-source` is `python` and `module-name` `demo_pkg._native`, its package `python/demo_pkg`; the same keys, with `python/other` the one package; `python-source` `python` alone, its package `python/demo_pkg`; `module-name` `demo_pkg._native` alone, its package in its folder; `python-source` `./src/` and `module-name` `demo_pkg`, its package under `src`; and no key, its package under `src`.
+///
+/// Expected behavior:
+/// - the first states `python`, judged by `python/demo_pkg`, and is rooted there;
+/// - the second states the same, and drops `python`, where its package holds no file, so that it is rooted at the top, inferred;
+/// - the third states `python`, judged by itself;
+/// - the fourth states nothing, and is rooted at the top, inferred;
+/// - the fifth states `src`, judged by `src/demo_pkg`;
+/// - the last states nothing, and is rooted at the top and then `src`, inferred.
+#[test]
+fn a_project_of_maturin_is_rooted_at_its_python_source() {
+    let maturin = |keyed: Vec<Keyed<'_>>| file(Some("maturin"), keyed);
+    let named = || (MODULE_NAME, text("demo_pkg._native"));
+    let python = || (PYTHON_SOURCE, text("python"));
+    let cases: [(Value, &[&str]); 6] = [
+        (
+            maturin(vec![python(), named()]),
+            &["python/demo_pkg/__init__.py"],
+        ),
+        (
+            maturin(vec![python(), named()]),
+            &["python/other/__init__.py"],
+        ),
+        (maturin(vec![python()]), &["python/demo_pkg/__init__.py"]),
+        (maturin(vec![named()]), FLAT),
+        (
+            maturin(vec![
+                (PYTHON_SOURCE, text("./src/")),
+                (MODULE_NAME, text("demo_pkg")),
+            ]),
+            SRC,
+        ),
+        (maturin(Vec::new()), SRC),
+    ];
+
+    let got = each_held(&cases);
+
+    let judged = [("python", "python/demo_pkg")];
+    assert_eq!(
+        got[0..2],
+        [
+            through(&judged, &["python"], &[]),
+            through(&judged, &[TOP], &["python"]),
+        ]
+    );
+    assert_eq!(
+        got[2..],
+        [
+            states(&["python"]),
+            nothing(&[TOP]),
+            through(&[("src", "src/demo_pkg")], &["src"], &[]),
+            nothing(&[TOP, "src"]),
+        ]
+    );
 }
 
 /// A project of one of the four other backends that states no key states nothing, and its roots are inferred.
