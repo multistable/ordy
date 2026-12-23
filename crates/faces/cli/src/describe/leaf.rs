@@ -42,7 +42,7 @@ pub(crate) fn command() -> Command {
     });
     let leaf = Leaf {
         path: DESCRIBE.to_owned(),
-        description: "Describe the command tree, or one leaf of it.".to_owned(),
+        description: "Describe the command tree or one command of it.".to_owned(),
         template: "ordy describe [<name>]".to_owned(),
         parameters: object(parameters),
         result: object(description_schema()),

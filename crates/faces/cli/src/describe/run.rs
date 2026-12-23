@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! What `describe` returns: the tree, the leaf at a path, or the refusal of a path that no leaf has.
+//! What `describe` returns: the tree, the leaf at a path, or the refusal of a path that no leaf has; and what `--help` returns, that leaf with the schema of its result by name.
 
 use formats::{Description, Outcome, Refusal, TreeEntry, TreeOption};
 use serde_json::{Map, Value};
@@ -50,4 +50,16 @@ pub(crate) fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
     };
     let result = Description::Leaf(Box::new(command.leaf().clone())).value();
     (Outcome::Result { args, result }, vec![Tree::listing()])
+}
+
+/// Returns what `--help` returns of the leaf whose path `args` names: what `describe` returns of it, with the schema of its result by its name, and the next actions describe it whole and list the tree. With no `name`, it is what `describe` returns: the tree.
+pub(crate) fn help(tree: &Tree, args: Map<String, Value>) -> Ran {
+    let named = args.get("name").and_then(Value::as_str);
+    let Some(command) = named.and_then(|name| tree.command(name)) else {
+        return run(tree, args);
+    };
+    let leaf = command.leaf().clone().by_name();
+    let next_actions = vec![Tree::describing(&leaf.path), Tree::listing()];
+    let result = Description::Leaf(Box::new(leaf)).value();
+    (Outcome::Result { args, result }, next_actions)
 }

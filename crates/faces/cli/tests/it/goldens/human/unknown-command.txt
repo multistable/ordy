@@ -1,23 +1,7 @@
-format_version: 1
-ok: false
-command: ordy nope
-error:
-  code: usage
-  reason: unknown_command
-  message: No command of the tree has this path.
-  details:
-    command: nope
-fix: Call a command of the tree: the next actions describe the nearest leaf and list every leaf.
-next_actions:
-  -
-    command: ordy describe why
-    description: Describe `why`, the leaf nearest to what was asked.
-  -
-    command: ordy describe init
-    description: Describe `init`, the leaf nearest to what was asked.
-  -
-    command: ordy describe profile
-    description: Describe `profile`, the leaf nearest to what was asked.
-  -
-    command: ordy describe
-    description: List every leaf of the tree, and the options that every command takes.
+refused: No command of the tree has this path.
+  command: nope
+  fix: Call a command of the tree: the next actions describe the nearest leaf and list every leaf.
+try   ordy describe init
+      ordy describe why
+      ordy describe check
+      ordy describe

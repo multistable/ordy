@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! How many tests each of some files pulls, where it may load any file: the tests that reach it, which every change owes for it (2.7 of `docs/spec/impact.md`).
+//! How many tests each of some files pulls, where it may load any file: the tests that reach it, which every change but an empty one owes for it (2.7 of `docs/spec/impact.md`).
 
 use graph::{Certainty, Graph, Head, Set};
 
