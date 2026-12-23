@@ -100,7 +100,7 @@ const MISSING_NAMES: &str =
     "The selector holds missing names, which a query does not list, since no edge reaches one.";
 
 /// The fix of `names_nothing`: a name of the codebase, one offered first, and how each sort of name is written.
-const A_NAME_OF_THE_CODEBASE: &str = "Name a file, a folder, a unit or an external package of the codebase, such as one of the names nearest to it that this refusal offers, where it offers any: a file or a folder by its path, as `shop/orders.py` or `shop`, and not by its dotted module name; a unit as `unit:` and its name; an external package as `ext:` and its dotted name, as `ext:requests`.";
+const A_NAME_OF_THE_CODEBASE: &str = "Name a file, a folder, a unit or an external package of the codebase, or one that this refusal offers: a file or a folder by its path, `shop/orders.py` and not `shop.orders`; a unit as `unit:` and its name; an external package as `ext:` and its name, as `ext:requests`.";
 
 /// The fix of `holds_units`: the files named by their paths.
 const NAME_THE_FILES: &str = "Name the files by their paths in place of each unit, as the configuration's `match` of the unit writes its folders: a folder's path names every file under it.";

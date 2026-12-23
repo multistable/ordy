@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The rendering for a person: the fields it shows, and the characters it never sends; `check.rs`, a check's record in the native reading; `cut.rs`, the lists that a rendering cuts; `marked.rs`, a package of the standard library; `passed.rs`, the list of the projects passed over; `projects.rs`, the lines of the list by project; `questions.rs`, the answers of the questions; `rare.rs`, the lines that a profile of this version's own command rarely or never carries; `help.rs`, the page of a leaf's help; `refused.rs`, a refusal.
+//! The rendering for a person: the fields it shows, and the characters it never sends; `check.rs`, a check's record in the native reading; `cut.rs`, the lists that a rendering cuts; `owed.rs`, a rule's owed breaches; `marked.rs`, a package of the standard library; `passed.rs`, the list of the projects passed over; `projects.rs`, the lines of the list by project; `questions.rs`, the answers of the questions; `rare.rs`, the lines that a profile of this version's own command rarely or never carries; `help.rs`, the page of a leaf's help; `refused.rs`, a refusal.
 
 use formats::{NextAction, Outcome, Output, Refusal};
 use serde_json::{Map, json};
@@ -13,6 +13,7 @@ mod help;
 mod links;
 mod made;
 mod marked;
+mod owed;
 mod passed;
 mod projects;
 mod questions;

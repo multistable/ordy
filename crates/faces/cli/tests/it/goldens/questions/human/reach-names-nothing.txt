@@ -2,7 +2,7 @@ refused: A name in a set that the question is asked with names nothing of the gr
   option: <from>
   selector: //nope.py
   name: //nope.py
-  fix: Name a file, a folder, a unit or an external package of the codebase, such as one of the names nearest to it that this refusal offers, where it offers any: a file or a folder by its path, as `shop/orders.py` or `shop`, and not by its dotted module name; a unit as `unit:` and its name; an external package as `ext:` and its dotted name, as `ext:requests`.
+  fix: Name a file, a folder, a unit or an external package of the codebase, or one that this refusal offers: a file or a folder by its path, `shop/orders.py` and not `shop.orders`; a unit as `unit:` and its name; an external package as `ext:` and its name, as `ext:requests`.
 try   ordy reach //app.py
       ordy describe reach
       ordy describe

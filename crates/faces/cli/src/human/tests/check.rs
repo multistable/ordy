@@ -341,7 +341,7 @@ and 7139 more new breaches, counted and not named: 7139 of ordy/no-cycle-at-impo
 /// Scenario: the page's example result, its cycle rule owing three breaches, two of them accepted, none named, and so one that no accept takes on, and its exceptions masking five imports, is rendered.
 ///
 /// Expected behavior:
-/// - the rule's line says `3 owed (2 accepted)`, the line below it that the one that no accept takes on is counted and not named, and the next `5 imports masked by its exceptions`.
+/// - the rule's line says `3 owed (2 accepted)`, the line below it that one owed breach is not shown here, and the next `5 imports masked by its exceptions`.
 #[test]
 fn a_rule_s_accepted_breaches_and_masked_imports_are_rendered_by_its_counts() {
     let mut result = example();
@@ -356,7 +356,7 @@ fn a_rule_s_accepted_breaches_and_masked_imports_are_rendered_by_its_counts() {
     let rendered = rendered_check(result);
 
     let lines = "  ordy/no-cycle-at-import: 1 new, 3 owed (2 accepted), 0 paid
-    1 owed that no accept takes on, counted and not named
+    1 owed breach, not shown here
     5 imports masked by its exceptions
 ";
     assert!(rendered.contains(lines), "{rendered}");
@@ -405,81 +405,4 @@ and 1 more rule change, counted and not named
         "{unread}"
     );
     assert!(unread.ends_with("passed\n"), "{unread}");
-}
-
-/// Returns the page's example result, its cycle rule owing `owed` certain breaches, `accepted` of them accepted, and the record naming the first `named` of those that no accept takes on, the first one's chain going through `shop/__init__.py`, as it is rendered.
-fn owing(owed: u64, accepted: u64, named: u64) -> String {
-    let mut result = example();
-    let rule = &mut result["rules"]["rules"][0];
-    rule["owed"] = json!({ "certain": owed, "possible": 0 });
-    if accepted > 0 {
-        rule["accepted"] = json!({ "certain": accepted, "possible": 0 });
-    }
-    let mut findings = Vec::new();
-    for at in 0..named {
-        let mut finding = result["findings"]["findings"][0].clone();
-        finding.as_object_mut().unwrap().remove("cause");
-        finding["state"] = json!("owed");
-        let (from, to) = (format!("shop/a{at}.py"), format!("shop/b{at}.py"));
-        finding["message"] = json!(format!("{from} and {to} load each other at import."));
-        finding["fingerprint"] = json!([from, to]);
-        finding["span"] = json!({ "file": from, "line": 1 });
-        let hop = |file: &str, imports: &str, mechanism: &str| json!({ "file": file, "line": 1, "imports": imports, "edge": "certain", "when": "at import", "mechanism": mechanism });
-        finding["chain"] = if at == 0 {
-            json!([
-                hop(&from, "shop/__init__.py", "parent package"),
-                hop("shop/__init__.py", &to, "import statement"),
-                hop(&to, &from, "import statement")
-            ])
-        } else {
-            json!([
-                hop(&from, &to, "import statement"),
-                hop(&to, &from, "import statement")
-            ])
-        };
-        findings.push(finding);
-    }
-    result["owed"] =
-        json!({ "count": named, "total": owed, "truncated": owed > named, "findings": findings });
-    result["unaccepted"] = json!({ "certain": owed - accepted, "possible": 0 });
-    rendered_check(result)
-}
-
-/// A rule's owed breaches that no accept takes on are rendered under its counts, the first three that the record names, each its message and the package's `__init__.py` that its chain goes through, then how many more there are and how many of them the line names; a rule whose owed breaches are each accepted gets no such line.
-///
-/// Scenario: the page's example result, its cycle rule owing six breaches, one accepted, of which the record names four, the first going through `shop/__init__.py` by its parent package; then owing four, each named; then five, none named; then two, both accepted.
-///
-/// Expected behavior:
-/// - the first renders three `owed:` lines, the first ending `, through shop/__init__.py (parent package)`, then `and 2 more owed, of which the JSON line lists 1`;
-/// - the second ends its list with `and 1 more owed, which the JSON line lists`;
-/// - the third says `5 owed that no accept takes on, counted and not named`;
-/// - the fourth renders no `owed:` line, and nothing owed more.
-#[test]
-fn a_rule_s_first_owed_breaches_are_rendered_and_how_many_more() {
-    let (some, each, none, accepted) = (
-        owing(6, 1, 4),
-        owing(4, 0, 4),
-        owing(5, 0, 0),
-        owing(2, 2, 0),
-    );
-
-    let lines = "  ordy/no-cycle-at-import: 1 new, 6 owed (1 accepted), 0 paid
-    owed: shop/a0.py and shop/b0.py load each other at import, through shop/__init__.py (parent package)
-    owed: shop/a1.py and shop/b1.py load each other at import
-    owed: shop/a2.py and shop/b2.py load each other at import
-    and 2 more owed, of which the JSON line lists 1
-  ordy/no-missing-import:";
-    assert!(some.contains(lines), "{some}");
-    let all = "owed: shop/a2.py and shop/b2.py load each other at import\n    and 1 more owed, which the JSON line lists\n";
-    assert!(each.contains(all), "{each}");
-    let counted = "  ordy/no-cycle-at-import: 1 new, 5 owed, 0 paid\n    5 owed that no accept takes on, counted and not named\n";
-    assert!(none.contains(counted), "{none}");
-    assert!(
-        !accepted.contains("    owed:") && !accepted.contains("more owed"),
-        "{accepted}"
-    );
-    assert!(
-        accepted.contains("2 owed (2 accepted), 0 paid\n  ordy/no-missing-import:"),
-        "{accepted}"
-    );
 }
