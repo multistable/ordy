@@ -32,7 +32,7 @@ impl Opened {
     ///
     /// # Errors
     ///
-    /// The refusal `invalid_selector`, `names_units`, `holds_missing` or
+    /// The refusal `invalid_selector`, `holds_units`, `holds_missing` or
     /// `names_nothing`, in that order, its option `<selector>`, as `ordy
     /// query` gives them (section 4 of `docs/spec/questions.md`). A refusal
     /// is handed in a box.

@@ -83,8 +83,9 @@ pub trait Engine: Send + Sync {
     ///
     /// Those of [`Engine::reach`], save that `question` gives no point;
     /// and, after [`Unasked::NoSelector`] and before the graph is built,
-    /// [`Unasked::NamesUnits`], where the selector names a set of units,
-    /// and [`Unasked::HoldsMissing`], where it holds missing names.
+    /// [`Unasked::HoldsUnits`], where the selector holds a unit, and
+    /// [`Unasked::HoldsMissing`], where it holds missing names, each at any
+    /// depth.
     fn query(&self, asked: &Asked, question: &Question) -> Result<Members, Unasked>;
 
     /// Returns the report of import-linter's contracts, read from the file

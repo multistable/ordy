@@ -75,7 +75,7 @@ pub(crate) fn planted(engine: InMemory) -> InMemory {
         .with_query(
             HERE,
             asking("units(app.py)", &[]),
-            Err(Unasked::NamesUnits {
+            Err(Unasked::HoldsUnits {
                 selector: "units(//app.py)".to_owned(),
             }),
         )
@@ -97,7 +97,7 @@ pub(crate) fn planted(engine: InMemory) -> InMemory {
 /// The cases of the goldens: each name, its words, its exit, and whether it is a refusal.
 const CASES: [(&str, &[&str], u8, bool); 2] = [
     ("query", &["query", LOADED], 0, false),
-    ("query-names-units", &["query", "units(app.py)"], 6, true),
+    ("query-holds-units", &["query", "units(app.py)"], 6, true),
 ];
 
 /// Every answer of `query` is its golden, in the form of the line and in the rendering, with the exit and the stream that the page gives.

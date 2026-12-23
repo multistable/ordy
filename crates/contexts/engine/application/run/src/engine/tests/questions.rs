@@ -222,7 +222,7 @@ fn a_query_s_refusals_come_in_their_order() {
     );
     assert_eq!(
         units,
-        Err(Unasked::NamesUnits {
+        Err(Unasked::HoldsUnits {
             selector: "units(missing:)".to_owned()
         })
     );
@@ -396,14 +396,14 @@ fn a_question_at_a_revision_reads_its_files_and_says_its_commit() {
     );
 }
 
-/// A question at a revision is refused in its order: the point, the folder that holds the repository, then the revision, before the selectors and before a set a name of which names nothing, which says the commit.
+/// A question at a revision is refused in its order: the point, the folder that holds the repository, then the revision, before the selectors, before a query's set that holds units and before a set a name of which names nothing, which says the commit.
 ///
-/// Scenario: the engine of [`revised`] is asked `reach` of `"a.py` with no closing quote at the revision `nope`: with the point `soon`, from `nowhere`, where nothing stands; with the point `loaded`, from `nowhere`; and from `shop`; then the same at `HEAD~1` from `shop`; and `dependents nothing.py` at `HEAD~1` from `shop`.
+/// Scenario: the engine of [`revised`] is asked `reach` of `"a.py` with no closing quote at the revision `nope`: with the point `soon`, from `nowhere`, where nothing stands; with the point `loaded`, from `nowhere`; and from `shop`; then the same at `HEAD~1` from `shop`; `query 'units(a.py)'` at `nope` from `shop`; and `dependents nothing.py` at `HEAD~1` from `shop`.
 ///
 /// Expected behavior:
 /// - the first is refused for its point, `soon`;
 /// - the second for its folder, which names nothing;
-/// - the third for its revision, `nope`, which the history does not hold, before its selector is read;
+/// - the third for its revision, `nope`, which the history does not hold, before its selector is read, and so is the query, before its units are judged;
 /// - the fourth for its selector, at its set;
 /// - the fifth as its set's one name, `nothing.py`, naming nothing, the question that it poses again carrying the commit `r1`.
 #[test]
@@ -416,6 +416,7 @@ fn a_question_at_a_revision_is_refused_in_its_order() {
     let folder = engine.reach(&at("nowhere", "nope"), &unclosed("loaded"));
     let revision = engine.reach(&at("shop", "nope"), &unclosed("loaded"));
     let selector = engine.reach(&at("shop", "HEAD~1"), &unclosed("loaded"));
+    let units = engine.query(&at("shop", "nope"), &asking("units(a.py)", None));
     let nothing = engine.dependents(&at("shop", "HEAD~1"), &asking("nothing.py", None));
 
     assert_eq!(
@@ -437,6 +438,7 @@ fn a_question_at_a_revision_is_refused_in_its_order() {
             revision: "nope".to_owned()
         }))
     );
+    assert_eq!(units, revision);
     assert!(
         matches!(
             selector,

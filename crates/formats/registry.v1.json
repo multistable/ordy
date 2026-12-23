@@ -236,10 +236,10 @@
       }
     },
     {
-      "name": "names_units",
+      "name": "holds_units",
       "code": "invalid_input",
-      "message": "The selector names a set of units, where a query lists files and external packages.",
-      "fix": "Ask for the files of those units: write the selector inside `files(...)`.",
+      "message": "The selector holds a unit, and a question knows none: it builds its graph as `ordy profile` does, without reading the configuration that declares the units.",
+      "fix": "Name the files by their paths in place of each unit, as the configuration's `match` of the unit writes its folders: a folder's path names every file under it.",
       "details": {
         "option": "Where the selector was given, as the command's template writes it: `<selector>`.",
         "selector": "The selector's canonical form."

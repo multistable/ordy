@@ -56,7 +56,7 @@ const MEETS: [Reason; 18] = [
 
 /// Every reason that a line to `query` can meet, in the order of 4.7 of
 /// `docs/spec/questions.md`: those of the other questions but
-/// `invalid_point`, since it takes no point, with `names_units` and
+/// `invalid_point`, since it takes no point, with `holds_units` and
 /// `holds_missing` after `invalid_selector`.
 const MEETS_QUERY: [Reason; 19] = [
     Reason::InvalidWord,
@@ -73,7 +73,7 @@ const MEETS_QUERY: [Reason; 19] = [
     Reason::InvalidPath,
     Reason::MissingObjects,
     Reason::InvalidSelector,
-    Reason::NamesUnits,
+    Reason::HoldsUnits,
     Reason::HoldsMissing,
     Reason::NotATree,
     Reason::UnbuiltGraph,

@@ -113,6 +113,14 @@ impl Selector {
             .any(|(position, _)| matches!(position, Position::Missing(_)))
     }
 
+    /// Returns whether the selector holds units, at any depth: a unit, or
+    /// the units of a set, inside a call, a set that a walk avoids and the
+    /// files of a set too; whatever set the whole names.
+    #[must_use]
+    pub fn holds_units(&self) -> bool {
+        holds_units(self.node())
+    }
+
     /// Returns whether the selector holds missing names inside the set of a
     /// reach, a dependents, an imports or an importers, or a set that one
     /// avoids: where no walk asks of them (1.19 of
@@ -130,6 +138,24 @@ impl Selector {
         self.positions()
             .iter()
             .any(|(position, _)| matches!(position, Position::Member | Position::Siblings))
+    }
+}
+
+/// Returns whether `node` holds a unit or the units of a set, at any depth.
+fn holds_units(node: &Node) -> bool {
+    match node {
+        Node::Unit(_) | Node::Call(Call::Units, _) => true,
+        Node::Operation(_, first, rest) => holds_units(first) || rest.iter().any(holds_units),
+        Node::Call(Call::Reach(routes) | Call::Dependents(routes), set) => {
+            holds_units(set) || routes.avoiding.as_deref().is_some_and(holds_units)
+        }
+        Node::Call(Call::Imports(_) | Call::Importers(_) | Call::Files, set) => holds_units(set),
+        Node::Path(_)
+        | Node::External(_)
+        | Node::Missing(_)
+        | Node::Kind(_)
+        | Node::Member
+        | Node::Siblings => false,
     }
 }
 

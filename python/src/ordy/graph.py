@@ -293,8 +293,8 @@ class Graph:
         `ordy query` answers it.
 
         Raises:
-            Refused: `invalid_selector`; `names_units`, for a set of units;
-                `holds_missing`, for one that holds missing names; or
+            Refused: `invalid_selector`; `holds_units`, for one that holds a
+                unit; `holds_missing`, for one that holds missing names; or
                 `names_nothing`, with the selectors nearest to it in
                 `nearest`.
 

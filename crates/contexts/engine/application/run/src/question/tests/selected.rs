@@ -115,19 +115,19 @@ fn asked_listable(selector: &str) -> Result<(), Unasked> {
     )?)
 }
 
-/// A set of units and one that holds missing names are no set that a list answers, judged on the text alone, units first.
+/// A selector that holds a unit, or missing names, anywhere in its text is no set that a list answers, judged on the text alone, units first.
 ///
-/// Scenario: the texts `units(shop/cart.py)`, `unit:shop`, `missing:`, `shop union missing:pkg`, `units(missing:)`, `files(units(shop/cart.py))` and `shop union units(shop/cart.py)` are read and judged.
+/// Scenario: the texts `units(shop/cart.py)`, `unit:shop`, `files(units(shop/cart.py))`, `files(unit:shop)`, `shop union units(shop/cart.py)` and `reach(shop, avoiding=unit:shop)`; `missing:`, `shop union missing:pkg` and `reach(missing:pkg)`; `units(missing:)`; and `shop except reach(shop/cart.py)` are read and judged.
 ///
 /// Expected behavior:
-/// - the first two name units, each with its canonical form;
-/// - the next two hold missing names;
-/// - `units(missing:)`, which does both, names units;
-/// - the files of units, and units beside a set of files, are listed.
+/// - the first six hold units, each refused with its canonical form, those whose whole names a set of files among them;
+/// - the next three hold missing names, the last inside a call;
+/// - `units(missing:)`, which holds both, is refused for its units;
+/// - the last, which holds neither, is listed.
 #[test]
-fn a_set_of_units_or_of_missing_names_is_no_set_that_a_list_answers() {
+fn a_selector_that_holds_units_or_missing_names_is_no_set_that_a_list_answers() {
     let units = |selector: &str| {
-        Err(Unasked::NamesUnits {
+        Err(Unasked::HoldsUnits {
             selector: selector.to_owned(),
         })
     };
@@ -138,16 +138,29 @@ fn a_set_of_units_or_of_missing_names_is_no_set_that_a_list_answers() {
     };
 
     assert_eq!(
-        asked_listable("units(shop/cart.py)"),
-        units("units(//shop/cart.py)")
+        [
+            "units(shop/cart.py)",
+            "unit:shop",
+            "files(units(shop/cart.py))",
+            "files(unit:shop)",
+            "shop union units(shop/cart.py)",
+            "reach(shop, avoiding=unit:shop)",
+        ]
+        .map(asked_listable),
+        [
+            "units(//shop/cart.py)",
+            "unit:shop",
+            "files(units(//shop/cart.py))",
+            "files(unit:shop)",
+            "//shop union units(//shop/cart.py)",
+            "reach(//shop, avoiding=unit:shop)",
+        ]
+        .map(units)
     );
-    assert_eq!(asked_listable("unit:shop"), units("unit:shop"));
-    assert_eq!(asked_listable("missing:"), missing("missing:"));
     assert_eq!(
-        asked_listable("shop union missing:pkg"),
-        missing("//shop union missing:pkg")
+        ["missing:", "shop union missing:pkg", "reach(missing:pkg)"].map(asked_listable),
+        ["missing:", "//shop union missing:pkg", "reach(missing:pkg)"].map(missing)
     );
     assert_eq!(asked_listable("units(missing:)"), units("units(missing:)"));
-    assert_eq!(asked_listable("files(units(shop/cart.py))"), Ok(()));
-    assert_eq!(asked_listable("shop union units(shop/cart.py)"), Ok(()));
+    assert_eq!(asked_listable("shop except reach(shop/cart.py)"), Ok(()));
 }

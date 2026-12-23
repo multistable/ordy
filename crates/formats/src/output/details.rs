@@ -19,7 +19,7 @@ const OF_A_SELECTOR: &[(&str, &str)] = &[
     ("why", "Why it does not read."),
 ];
 
-/// The keys of the details of `names_units` and `holds_missing`.
+/// The keys of the details of `holds_units` and `holds_missing`.
 const OF_A_SET: &[(&str, &str)] = &[
     (
         "option",
@@ -233,7 +233,7 @@ impl Reason {
             | Self::InvalidPoint
             | Self::InvalidSelector
             | Self::NamesNothing
-            | Self::NamesUnits
+            | Self::HoldsUnits
             | Self::HoldsMissing
             | Self::NoSuchRevision
             | Self::ShallowHistory
@@ -276,7 +276,7 @@ impl Reason {
             }
             Self::NotATree => &["folder", "path"],
             Self::NamesNothing => &["selector", "name"],
-            Self::NamesUnits | Self::HoldsMissing => &["selector"],
+            Self::HoldsUnits | Self::HoldsMissing => &["selector"],
             Self::NoSuchRevision | Self::ShallowHistory | Self::NoMergeBase => {
                 &["folder", "revision"]
             }
@@ -325,7 +325,7 @@ impl Reason {
                     "The canonical form of the set's name that names nothing: a path, a glob, a unit, or `ext:` and a package's name.",
                 ),
             ],
-            Self::NamesUnits | Self::HoldsMissing => OF_A_SET,
+            Self::HoldsUnits | Self::HoldsMissing => OF_A_SET,
             Self::NoSuchRevision | Self::ShallowHistory | Self::NoMergeBase => OF_A_NAME,
             Self::NoDefaultBase => OF_A_DEFAULT_BASE,
             Self::MissingObjects => OF_AN_OBJECT,

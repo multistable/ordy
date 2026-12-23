@@ -191,7 +191,7 @@ fn each_refusal_of_a_question_names_the_part_as_its_template_writes_it() {
 ///
 /// Expected behavior:
 /// - the answer is the set of `//a.py`, at `mentioned`, its one file certain;
-/// - the first refusal is `names_units` and the second `holds_missing`, each under `invalid_input`, its `option` `<selector>` and its `selector` the canonical form, offering nothing beside it;
+/// - the first refusal is `holds_units` and the second `holds_missing`, each under `invalid_input`, its `option` `<selector>` and its `selector` the canonical form, offering nothing beside it;
 /// - the third is `names_nothing`, its `option` `<selector>`.
 #[test]
 fn a_query_is_spelled_as_the_set_and_its_refusals_by_its_selector() {
@@ -207,7 +207,7 @@ fn a_query_is_spelled_as_the_set_and_its_refusals_by_its_selector() {
         .with_query(
             ".",
             asking("units(a.py)"),
-            Err(Unasked::NamesUnits {
+            Err(Unasked::HoldsUnits {
                 selector: "units(//a.py)".to_owned(),
             }),
         )
@@ -246,7 +246,7 @@ fn a_query_is_spelled_as_the_set_and_its_refusals_by_its_selector() {
         r#"{"count":1,"total":1,"certain":1,"truncated":false,"members":[{"path":"a.py","certainty":"certain"}]}"#
     );
     for (refused, reason, selector) in [
-        (&units, Reason::NamesUnits, "units(//a.py)"),
+        (&units, Reason::HoldsUnits, "units(//a.py)"),
         (&missing, Reason::HoldsMissing, "missing:"),
     ] {
         assert_eq!(

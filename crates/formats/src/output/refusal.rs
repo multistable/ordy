@@ -244,10 +244,10 @@ impl Refusal {
         Self::of(Reason::NamesNothing, &[option, selector, name])
     }
 
-    /// Returns the refusal of a selector given at `option`, whose canonical form is `selector`, that names a set of units.
+    /// Returns the refusal of a selector given at `option`, whose canonical form is `selector`, that holds a unit.
     #[must_use]
-    pub fn names_units(option: &str, selector: &str) -> Self {
-        Self::of(Reason::NamesUnits, &[option, selector])
+    pub fn holds_units(option: &str, selector: &str) -> Self {
+        Self::of(Reason::HoldsUnits, &[option, selector])
     }
 
     /// Returns the refusal of a selector given at `option`, whose canonical form is `selector`, that holds missing names.

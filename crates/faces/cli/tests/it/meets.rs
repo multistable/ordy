@@ -42,7 +42,7 @@ fn reasons(text: &str) -> Vec<&'static str> {
 }
 
 /// The two reasons that 4.7 of the page on the questions names for `query` alone, which judge its selector's text.
-const QUERY_ALONE: [&str; 2] = ["names_units", "holds_missing"];
+const QUERY_ALONE: [&str; 2] = ["holds_units", "holds_missing"];
 
 /// The reason that 4.7 names for every question but `query`, which takes no point.
 const OF_A_POINT: &str = "invalid_point";
@@ -52,9 +52,9 @@ const OF_A_POINT: &str = "invalid_point";
 /// Scenario: the reasons of 5.3 of the page on the output, but for `unknown_command`, which a line to a leaf never meets, then those of 4.7 of the page on the questions, are read in the order that the pages write them; those of 4.6, the current folder's, are read too; `why`, `reach`, `dependents` and `query` are read from the program's tree.
 ///
 /// Expected behavior:
-/// - the pages give twenty reasons, `invalid_word` first and `names_nothing` last, `invalid_path` before `missing_objects`, and `names_units` and `holds_missing` after `invalid_selector`;
+/// - the pages give twenty reasons, `invalid_word` first and `names_nothing` last, `invalid_path` before `missing_objects`, and `holds_units` and `holds_missing` after `invalid_selector`;
 /// - each of the ten reasons of 4.6 is among them;
-/// - `why`, `reach` and `dependents` each name in `errors` those twenty but `names_units` and `holds_missing`, eighteen, in that order; `query` names them but `invalid_point`, nineteen, in that order;
+/// - `why`, `reach` and `dependents` each name in `errors` those twenty but `holds_units` and `holds_missing`, eighteen, in that order; `query` names them but `invalid_point`, nineteen, in that order;
 /// - each question meets those ten where the current folder is, and states no line for them.
 #[test]
 fn each_question_lists_every_reason_that_the_page_names_in_its_order() {
@@ -96,7 +96,7 @@ fn each_question_lists_every_reason_that_the_page_names_in_its_order() {
     );
     let selector = place("invalid_selector").map(|at| at + 1);
     assert_eq!(
-        (place("names_units"), place("holds_missing")),
+        (place("holds_units"), place("holds_missing")),
         (selector, selector.map(|at| at + 1)),
         "{order:?}"
     );

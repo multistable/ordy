@@ -190,8 +190,8 @@ pub(super) fn refused(of: Of, folder: &str, unasked: Unasked) -> Box<Refused> {
             nearest,
             Some(*posed),
         ),
-        Unasked::NamesUnits { selector } => (
-            Refusal::names_units(of.part(Part::Asked), &echo(&selector)),
+        Unasked::HoldsUnits { selector } => (
+            Refusal::holds_units(of.part(Part::Asked), &echo(&selector)),
             Vec::new(),
             None,
         ),
@@ -290,7 +290,7 @@ pub fn dependents(
 /// # Errors
 ///
 /// Those of [`why`] but `invalid_point`, the selector named `<selector>`;
-/// and, after `invalid_selector`, `names_units` and `holds_missing`.
+/// and, after `invalid_selector`, `holds_units` and `holds_missing`.
 pub fn query(
     engine: &dyn Engine,
     asked: &Asked,

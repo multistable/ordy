@@ -864,32 +864,42 @@ def test_select_answers_the_set_that_a_selector_names(opened: Opened) -> None:
     )
 
 
-@pytest.mark.parametrize(
-    "selector",
-    [
-        "store except store/cart.py",
-        "reach(store/cart.py, when=at-import)",
-        "reach(tests/test_app.py) except reach(store/cart.py)",
-        "units(app.py)",
-        "missing:",
-        "store/crat.py",
-    ],
-)
-def test_select_is_answered_and_refused_as_query_answers_it(opened: Opened, selector: str) -> None:
+SELECTED: Final[list[tuple[str, str | None]]] = [
+    ("store except store/cart.py", None),
+    ("reach(store/cart.py, when=at-import)", None),
+    ("reach(tests/test_app.py) except reach(store/cart.py)", None),
+    ("tag:core union units(app.py)", "invalid_selector"),
+    ("units(app.py)", "holds_units"),
+    ("files(units(app.py))", "holds_units"),
+    ("units(missing:)", "holds_units"),
+    ("missing:", "holds_missing"),
+    ("reach(missing:gone)", "holds_missing"),
+    ("store/crat.py union missing:", "holds_missing"),
+    ("store/crat.py", "names_nothing"),
+]
+"""Each selector selected, with the reason that it is refused for, in the order of 7.6, or none."""
+
+
+@pytest.mark.parametrize(("selector", "reason"), SELECTED)
+def test_select_is_answered_and_refused_as_query_answers_it(
+    opened: Opened, selector: str, reason: str | None
+) -> None:
     """`select` answers a selector field for field as `ordy query` does, and refuses it as it does.
 
     Scenario: on the store, each selector is selected of the graph and
     queried of the program: a folder less a file, a reach with a point, a
-    reach less a reach, a set of units, the missing names, and a path that
-    names nothing.
+    reach less a reach; a set that no selector writes beside units; units
+    alone, inside `files(...)` and beside missing names; missing names
+    alone, inside a call and beside a name that names nothing; and a path
+    that names nothing.
 
     Expected behavior:
     - where the line is a result, the answer holds its fields, each under its
       name, but for the three that say what wrote it and the two that say how
       it cut a list;
     - where it is a refusal, `select` raises it with the line's reason, code,
-      message, details and fix: `names_units`, `holds_missing` and
-      `names_nothing`.
+      message, details and fix, in the order `invalid_selector`,
+      `holds_units`, `holds_missing`, `names_nothing`, where several hold.
     """
     opened(STORE)
     graph = Graph.open()
@@ -899,6 +909,7 @@ def test_select_is_answered_and_refused_as_query_answers_it(opened: Opened, sele
         with pytest.raises(Refused) as raised:
             graph.select(selector)
         refused = raised.value
+        assert refused.reason == reason
         assert line["error"] == {
             "code": refused.code,
             "reason": refused.reason,
@@ -907,6 +918,7 @@ def test_select_is_answered_and_refused_as_query_answers_it(opened: Opened, sele
         }
         assert line["fix"] == refused.fix
         return
+    assert reason is None
     result = cast("dict[str, dict[str, object]]", line["result"])
     for writer in ("format_version", "producer", "revision"):
         del result[writer]

@@ -82,9 +82,9 @@ pub enum Unasked {
         /// The question, as the program wrote it.
         posed: Box<Posed>,
     },
-    /// The selector of a query names a set of units, where a query lists
-    /// files and external packages.
-    NamesUnits {
+    /// The selector of a query holds a unit, at any depth, which a
+    /// question does not know, since it reads no configuration.
+    HoldsUnits {
         /// The selector's canonical form.
         selector: String,
     },
@@ -112,9 +112,9 @@ impl fmt::Display for Unasked {
                 formatter,
                 "`{name}` names nothing of the graph. Name a file or a package of it."
             ),
-            Self::NamesUnits { selector } => write!(
+            Self::HoldsUnits { selector } => write!(
                 formatter,
-                "`{selector}` names a set of units. Ask for their files with `files(...)`."
+                "`{selector}` holds a unit, which a question does not know. Name the files by their paths."
             ),
             Self::HoldsMissing { selector } => write!(
                 formatter,

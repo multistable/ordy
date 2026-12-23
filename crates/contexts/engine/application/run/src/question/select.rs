@@ -14,13 +14,15 @@ use super::read::{Read, spelled};
 ///
 /// # Errors
 ///
-/// [`Unasked::NamesUnits`], where the selector names a set of units (1.1 of
-/// `docs/spec/selector.md`); [`Unasked::HoldsMissing`], where it holds
-/// missing names, which no question lists (section 5 there).
+/// [`Unasked::HoldsUnits`], where the selector holds a unit at any depth,
+/// which no graph that a question builds holds, since it reads no
+/// configuration (1.4 of `docs/spec/profile.md`);
+/// [`Unasked::HoldsMissing`], where it holds missing names, which no
+/// question lists (section 5 of `docs/spec/selector.md`).
 pub(crate) fn listable(read: &Read) -> Result<(), Unasked> {
     let selector = || read.asked.to_string();
-    if read.asked.names_units() {
-        return Err(Unasked::NamesUnits {
+    if read.asked.holds_units() {
+        return Err(Unasked::HoldsUnits {
             selector: selector(),
         });
     }

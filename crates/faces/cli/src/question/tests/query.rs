@@ -132,7 +132,7 @@ fn after_a_cut_list_a_query_is_asked_again_of_its_selector_and_each_kind() {
 /// Scenario: an engine refuses `query 'units(app.py)'` as a set of units, written `units(//app.py)`, and `query missing:` as one that holds missing names.
 ///
 /// Expected behavior:
-/// - the first is refused `names_units` and the second `holds_missing`, each exiting `6`, with `details.option` `<selector>` and `details.selector` the canonical form;
+/// - the first is refused `holds_units` and the second `holds_missing`, each exiting `6`, with `details.option` `<selector>` and `details.selector` the canonical form;
 /// - each offers `ordy describe query`, then `ordy describe`.
 #[test]
 fn a_query_s_own_refusals_say_the_selector_and_offer_the_descriptions() {
@@ -141,7 +141,7 @@ fn a_query_s_own_refusals_say_the_selector_and_offer_the_descriptions() {
             .with_query(
                 HERE,
                 of("units(app.py)"),
-                Err(Unasked::NamesUnits {
+                Err(Unasked::HoldsUnits {
                     selector: "units(//app.py)".to_owned(),
                 }),
             )
@@ -160,7 +160,7 @@ fn a_query_s_own_refusals_say_the_selector_and_offer_the_descriptions() {
     assert_eq!(
         told(&units),
         (
-            "names_units".to_owned(),
+            "holds_units".to_owned(),
             r#"{"option":"<selector>","selector":"units(//app.py)"}"#.to_owned(),
             6
         )

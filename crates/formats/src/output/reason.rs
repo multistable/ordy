@@ -50,8 +50,8 @@ pub enum Reason {
     InvalidSelector,
     /// A name in a set that a question is asked with names nothing of the graph.
     NamesNothing,
-    /// The selector that a query is given names a set of units, where a query lists files and external packages.
-    NamesUnits,
+    /// The selector that a query is given holds a unit, which no question knows, since none reads the configuration that declares units.
+    HoldsUnits,
     /// The selector that a query is given holds missing names, which no question lists.
     HoldsMissing,
     /// The repository's history, which is whole, holds no revision of the name asked.
@@ -92,9 +92,8 @@ pub enum Reason {
     NothingToFreeze,
 }
 
-/// The message of `names_units`: what a query lists in place of units.
-const A_SET_OF_UNITS: &str =
-    "The selector names a set of units, where a query lists files and external packages.";
+/// The message of `holds_units`: why no question knows a unit.
+const NO_UNIT_IS_KNOWN: &str = "The selector holds a unit, and a question knows none: it builds its graph as `ordy profile` does, without reading the configuration that declares the units.";
 
 /// The message of `holds_missing`: why a query lists no missing name.
 const MISSING_NAMES: &str =
@@ -103,9 +102,8 @@ const MISSING_NAMES: &str =
 /// The fix of `names_nothing`: a name of the codebase, one offered first.
 const A_NAME_OF_THE_CODEBASE: &str = "Name a file or a package of the codebase, such as one of the names nearest to it that this refusal offers, where it offers any.";
 
-/// The fix of `names_units`: the files of those units.
-const THE_FILES_OF_THE_UNITS: &str =
-    "Ask for the files of those units: write the selector inside `files(...)`.";
+/// The fix of `holds_units`: the files named by their paths.
+const NAME_THE_FILES: &str = "Name the files by their paths in place of each unit, as the configuration's `match` of the unit writes its folders: a folder's path names every file under it.";
 
 /// The fix of `holds_missing`: the rule that finds who writes a missing name.
 const LEAVE_MISSING_OUT: &str = "Leave `missing:` out of the selector; to find the files that write a missing name, forbid it as the second set of a rule with `direct = true`.";
@@ -159,7 +157,7 @@ impl Reason {
         Self::InvalidPoint,
         Self::InvalidSelector,
         Self::NamesNothing,
-        Self::NamesUnits,
+        Self::HoldsUnits,
         Self::HoldsMissing,
         Self::NoSuchRevision,
         Self::ShallowHistory,
@@ -202,7 +200,7 @@ impl Reason {
             Self::InvalidPoint => "invalid_point",
             Self::InvalidSelector => "invalid_selector",
             Self::NamesNothing => "names_nothing",
-            Self::NamesUnits => "names_units",
+            Self::HoldsUnits => "holds_units",
             Self::HoldsMissing => "holds_missing",
             Self::NoSuchRevision => "no_such_revision",
             Self::ShallowHistory => "shallow_history",
@@ -256,7 +254,7 @@ impl Reason {
             | Self::InvalidPoint
             | Self::InvalidSelector
             | Self::NamesNothing
-            | Self::NamesUnits
+            | Self::HoldsUnits
             | Self::HoldsMissing
             | Self::InvalidPath
             | Self::InvalidContractFile
@@ -307,7 +305,7 @@ impl Reason {
             Self::NamesNothing => {
                 "A name in a set that the question is asked with names nothing of the graph."
             }
-            Self::NamesUnits => A_SET_OF_UNITS,
+            Self::HoldsUnits => NO_UNIT_IS_KNOWN,
             Self::HoldsMissing => MISSING_NAMES,
             Self::NoContractFile => {
                 "No file of import-linter's contracts was found where the command looked."
@@ -407,7 +405,7 @@ impl Reason {
                 "Write the selector as the specification's written form says, mending it at the byte `at`; on a command line, quote it where it holds a space or a `*`."
             }
             Self::NamesNothing => A_NAME_OF_THE_CODEBASE,
-            Self::NamesUnits => THE_FILES_OF_THE_UNITS,
+            Self::HoldsUnits => NAME_THE_FILES,
             Self::HoldsMissing => LEAVE_MISSING_OUT,
             Self::NoSuchRevision => {
                 "Name a revision that the history holds, as git names it: a branch, a tag, an id or one of their ancestors; on a repository with no commit, commit first."

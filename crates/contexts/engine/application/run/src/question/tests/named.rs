@@ -17,7 +17,7 @@ fn set(unasked: &Unasked) -> Option<&str> {
         Unasked::Unanswered(_)
         | Unasked::NoPoint { .. }
         | Unasked::NoSelector { .. }
-        | Unasked::NamesUnits { .. }
+        | Unasked::HoldsUnits { .. }
         | Unasked::HoldsMissing { .. } => None,
     }
 }

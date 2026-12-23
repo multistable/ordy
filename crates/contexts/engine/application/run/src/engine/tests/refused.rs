@@ -317,7 +317,7 @@ fn a_query_s_set_is_judged_before_the_graph_is_built() {
 
     assert_eq!(
         asked("units(app.py)"),
-        Err(Unasked::NamesUnits {
+        Err(Unasked::HoldsUnits {
             selector: "units(//app.py)".to_owned()
         })
     );

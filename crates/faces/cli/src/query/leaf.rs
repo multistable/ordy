@@ -14,7 +14,7 @@ const REFUSING: [(Reason, &str); 9] = [
     (Reason::MissingOption, "ordy query"),
     (Reason::InvalidOptionUse, "ordy query app.py --at"),
     (Reason::InvalidSelector, "ordy query tag:core"),
-    (Reason::NamesUnits, "ordy query 'units(app.py)'"),
+    (Reason::HoldsUnits, "ordy query 'units(app.py)'"),
     (Reason::HoldsMissing, "ordy query missing:"),
     (Reason::NamesNothing, "ordy query nope.py"),
     (Reason::UnknownOption, "ordy query --nope"),
