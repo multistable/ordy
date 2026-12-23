@@ -82,12 +82,13 @@ files = [
     "python/src/ordy/grimp/exceptions.py",
 ]
 
-# What `ordy profile` returns, made stable at version 1: the counts of a
-# codebase's graph, as `docs/spec/profile.md` states them.
+# What `ordy profile` returns, at version 2, where a project's inferred
+# roots became its folder and then its `src`: the counts of a codebase's
+# graph, as `docs/spec/profile.md` states them.
 [[surface]]
-name = "profile.v1"
+name = "profile.v2"
 tier = "stable"
-files = ["crates/formats/schemas/profile.v1.json"]
+files = ["crates/formats/schemas/profile.v2.json"]
 
 # The command that profiles the graph of a folder's files, in preview: its
 # lines, as the goldens of its JSON output state them.

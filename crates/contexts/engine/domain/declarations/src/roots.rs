@@ -127,7 +127,12 @@ pub fn roots(document: &Table) -> Result<Option<Roots>, Unrooted> {
     let mut folders = Vec::new();
     for (line, item) in items {
         match item {
-            Value::Text(text) if text.is_empty() => faults.push(empty(*line)),
+            Value::Text(text) if text.is_empty() => faults.push(at(
+                *line,
+                Why::words(
+                    "`roots` holds an empty text, which names no folder. Write the folder's path from the codebase's top, `.` for the top itself.",
+                ),
+            )),
             Value::Text(text) => match folder(text) {
                 Ok(folder) => folders.push((*line, folder)),
                 Err(why) => faults.push(at(*line, why)),

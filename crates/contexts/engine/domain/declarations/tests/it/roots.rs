@@ -76,7 +76,7 @@ fn the_folders_of_roots_are_read_with_their_lines_and_every_other_key_is_passed_
 ///
 /// Expected behavior:
 /// - the first two are refused at line 1, the others at line 3, the last at line 2;
-/// - each names `roots`; the folders written otherwise name the folder as the profile writes it, `src`, and each other fault what to write.
+/// - each names `roots`; the empty text is said to name no folder, and not that the key holds nothing; the folders written otherwise name the folder as the profile writes it, `src`, and each other fault what to write.
 #[test]
 fn each_fault_of_roots_is_refused_at_its_line_with_what_to_write() {
     let at_three = |item: Value| top(1, list(&[(2, text("src")), (3, item)]), &[]);
@@ -105,6 +105,10 @@ fn each_fault_of_roots_is_refused_at_its_line_with_what_to_write() {
         "{refused:?}"
     );
     let words: Vec<&str> = refused.iter().map(|(_, why)| why.as_str()).collect();
+    assert!(
+        words[3].contains("an empty text, which names no folder") && !words[3].contains("nothing"),
+        "{words:?}"
+    );
     assert!(
         words[4].contains("a path from the system's top"),
         "{words:?}"

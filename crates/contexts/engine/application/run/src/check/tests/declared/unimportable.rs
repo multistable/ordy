@@ -52,7 +52,7 @@ fn a_forbid_into_files_with_no_module_name_is_a_finding_and_is_judged() {
             found(
                 "domain-loads-no-tools",
                 3,
-                Wrong::Unimportable(graph::Selector::written_path("my-tools/run.py"))
+                Wrong::Unimportable(graph::Selector::written_path("my-tools/run.py"), true)
             ),
             found(
                 "domain-loads-no-gone",

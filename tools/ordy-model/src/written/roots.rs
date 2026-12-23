@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! What finding a codebase's roots gives: the roots as given, or each project with how it is rooted, at the roots that it states, each judged by the path that its file gives for it, at the one inferred from its files, or passed over, with the stated roots dropped and why (1.15 to 1.20 and 1.32 of `docs/spec/graph.md`).
+//! What finding a codebase's roots gives: the roots as given, or each project with how it is rooted, at the roots that it states, each judged by the path that its file gives for it, at those inferred from its files, or passed over, with the stated roots dropped and why (1.15 to 1.20 and 1.32 of `docs/spec/graph.md`).
 
 use crate::graph::File;
 
@@ -116,7 +116,7 @@ pub struct Dropped {
 }
 
 /// Why a project is passed over: its file gives no roots to judge, and its
-/// root is inferred (1.19).
+/// roots are inferred (1.19).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Why {
     /// Its file is of a form that this version does not read (1.31).

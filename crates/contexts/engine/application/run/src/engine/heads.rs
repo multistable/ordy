@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! How the engine has the head of a range: its bases built first, the head's refusal before a base's; written from its base where the base's layer of names answers the change, unless the engine links every head whole; and how many heads it had each way.
+//! How the engine has the head of a range: its bases built first, each under the head's roots that hold its files and then its own, the head's refusal before a base's; written from its base where the base's layer of names answers the change, unless the engine links every head whole; and how many heads it had each way.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -8,8 +8,9 @@ use graph::Snapshot;
 use ports::{Caches, Changes, Entry, Parser, Projects, ReadThrough, Revisions, Tree, WorkingTrees};
 
 use super::asked::Asked;
-use super::building::Building;
+use super::building::{Building, through};
 use crate::build::{self, Linked, Readers, Said};
+use crate::check;
 use crate::impact::Unimpacted;
 use crate::question::Unanswered;
 use crate::resolve::{Side, Unresolved, refused, unbuilt};
@@ -162,13 +163,59 @@ where
     J: Projects,
     C: Caches,
 {
+    /// Returns the graph of `at_base`, a base's tree of the folder at
+    /// `folder`, listed as [`Building::built`] lists it, under the head's
+    /// `roots` that hold a file of the base's codebase, in their order, and
+    /// then the base's own, each folder once: those that its key `roots`
+    /// gives, or else those that it infers, so that a change which adds
+    /// the key reads its base's breaches as owed, and a root folder that it
+    /// renames keeps its debt; as its projects root it where neither gives
+    /// one (2.9 of `docs/spec/check.md`). Where the question `asked` its
+    /// roots, they are every revision's, and the base is read under those
+    /// that hold a file of it alone.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Building::built_through`] and of its listing.
+    pub(super) fn base_built<T: Tree + Sync>(
+        &self,
+        folder: &str,
+        at_base: &T,
+        (roots, asked): (&[String], &[String]),
+    ) -> Result<(Snapshot, Said, Linked), Unanswered> {
+        let entries = self.entries_of(folder, at_base)?;
+        let through = through(folder, &entries)?;
+        let held = check::holding(roots, &through);
+        let mut own = Vec::new();
+        if asked.is_empty() {
+            own = self.own_roots((at_base, &through), folder)?;
+        }
+        if own.is_empty() && asked.is_empty() && !held.is_empty() {
+            let (_, _, inferred) =
+                self.built_through(folder, at_base, (&entries, &through), &[])?;
+            own = inferred
+                .found
+                .roots()
+                .into_iter()
+                .map(|root| root.folder)
+                .collect();
+        }
+        let mut given: Vec<String> = Vec::new();
+        for root in held.into_iter().chain(own) {
+            if !given.contains(&root) {
+                given.push(root);
+            }
+        }
+        self.built_through(folder, at_base, (&entries, &through), &given)
+    }
+
     /// Returns each base of `commits`, its tree in `history` with its graph
-    /// built under the head's `roots` that hold a file of it, as
-    /// [`Building::base_built`] builds it; where one is refused, the head
-    /// `tree`, linked under `roots`, whose entries are
-    /// `entries` read through their links as `through`, is linked whole
-    /// first, and its refusal, where it has one, comes before the base's (1.4
-    /// of `docs/spec/impact.md`).
+    /// built under the head's `roots` that hold a file of it and then its
+    /// own, or the roots `asked` alone, as [`Building::base_built`] builds
+    /// it; where one is refused, the head `tree`, linked under `roots`, whose
+    /// entries are `entries` read through their links as `through`, is
+    /// linked whole first, and its refusal, where it has one, comes before
+    /// the base's (1.4 of `docs/spec/impact.md`).
     ///
     /// # Errors
     ///
@@ -178,14 +225,14 @@ where
         folder: &str,
         (tree, history): (&T, &W::History),
         (entries, through): (&[Entry], &ReadThrough<'_>),
-        (roots, commits): (&[String], &[String]),
+        (roots, asked, commits): (&[String], &[String], &[String]),
     ) -> Result<Vec<BaseBuilt<<W::History as Revisions>::Tree>>, Unimpacted> {
         let bases = commits
             .iter()
             .map(|commit| {
                 let at_base = history.tree(commit).map_err(refused(folder, Side::Base))?;
                 let built = self
-                    .base_built(folder, &at_base, roots)
+                    .base_built(folder, &at_base, (roots, asked))
                     .map_err(unbuilt(Side::Base))?;
                 Ok((at_base, built))
             })

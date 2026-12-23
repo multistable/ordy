@@ -93,7 +93,7 @@ impl StatedRoot {
 /// whoever read the file gives it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum States {
-    /// Nothing, or the project has no such file: its root is inferred.
+    /// Nothing, or the project has no such file: its roots are inferred.
     #[default]
     Nothing,
     /// These roots, each with the path judged for it, in the order
@@ -120,7 +120,7 @@ pub struct Dropped {
 }
 
 /// Why a project is passed over: its file gives no roots to judge, and
-/// its root is inferred (1.19).
+/// its roots are inferred (1.19).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Why {
     /// Its file is of a form that this version does not read.

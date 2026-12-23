@@ -17,7 +17,7 @@ use super::frozen::{again, frozen};
 use super::heads::Heads;
 use super::port::Engine;
 use crate::build::{self, Here, Linked, NotRead, Pool, Readers, Reads, Said, Threads};
-use crate::check::{self, Judged, Named, Unjudged};
+use crate::check::{Judged, Named, Unjudged};
 use crate::compatible::{Checked, Unchecked};
 use crate::drafted::Draft;
 use crate::flat::{Frozen, Unfrozen};
@@ -260,26 +260,6 @@ where
             .roots_of((tree, &through), folder, given)
             .map_err(|unjudged| unconfigured(folder, unjudged))?;
         self.built_through(folder, tree, (&entries, &through), &roots)
-    }
-
-    /// Returns the graph of `at_base`, a base's tree of the folder at
-    /// `folder`, listed as [`Building::built`] lists it, under each of the
-    /// head's `roots` that holds a file of the base's codebase, or as its
-    /// projects root it where none does (2.9 of `docs/spec/check.md`).
-    ///
-    /// # Errors
-    ///
-    /// Those of [`Building::built_through`] and of its listing.
-    pub(super) fn base_built<T: Tree + Sync>(
-        &self,
-        folder: &str,
-        at_base: &T,
-        roots: &[String],
-    ) -> Result<(Snapshot, Said, Linked), Unanswered> {
-        let entries = self.entries_of(folder, at_base)?;
-        let through = through(folder, &entries)?;
-        let held = check::holding(roots, &through);
-        self.built_through(folder, at_base, (&entries, &through), &held)
     }
 
     /// Returns the entries that `tree`, the tree at `folder`, lists, as

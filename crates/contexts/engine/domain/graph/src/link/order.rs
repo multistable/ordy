@@ -29,7 +29,9 @@ pub(super) struct Place {
 /// For each root, by its place among those given at all, each project that
 /// gives it, by its place among the projects, with the root's place among
 /// the roots of that project: a root that two projects give stands where
-/// the first of them on a run's path has it (2.36).
+/// the first of them on a run's path has it (2.36). The roots that a
+/// project's roots inferred hold share one place, since they stand in
+/// either order (1.18).
 pub(super) type Givers = Vec<Vec<(u32, u32)>>;
 
 /// One root standing before another on a run's path, each by its place
@@ -208,14 +210,19 @@ impl Orders {
     /// on every order that has the project `first` first (2.36): the one
     /// that the project gives at its earliest place, since each root that
     /// it does not give stands after all of its own; none where it gives
-    /// none of them, so that the order of the others decides.
+    /// none of them, so that the order of the others decides, or where it
+    /// gives two at that place, its inferred roots, which stand in either
+    /// order (1.18), so that each order decides.
     pub(super) fn forced(&self, first: u32, holders: &[u32]) -> Option<u32> {
         let own = holders.iter().filter_map(|root| {
             let mut givers = self.givers(*root).iter();
             let given = givers.find(|(project, _)| *project == first);
             given.map(|(_, place)| (*place, *root))
         });
-        own.min().map(|(_, root)| root)
+        let own: Vec<(u32, u32)> = own.collect();
+        let (earliest, root) = own.iter().min().copied()?;
+        let twice = own.iter().filter(|(place, _)| *place == earliest).nth(1);
+        twice.is_none().then_some(root)
     }
 
     /// Returns each choice that `assumed` holds, the last first.
@@ -392,15 +399,16 @@ pub(super) struct Searched {
     pub(super) orders: Orders,
 }
 
-/// Returns each root that `rooted` gives, in its order (1.17).
-fn given_by(rooted: &Rooted) -> Vec<&str> {
+/// Returns each root that `rooted` gives, in its order (1.17), and
+/// whether they are inferred, and so stand in either order (1.18).
+fn given_by(rooted: &Rooted) -> (Vec<&str>, bool) {
     match rooted {
-        Rooted::Stated { root, more, .. } => std::iter::once(root)
-            .chain(more)
-            .map(String::as_str)
-            .collect(),
+        Rooted::Stated { root, more, .. } => {
+            let given = std::iter::once(root).chain(more).map(String::as_str);
+            (given.collect(), false)
+        }
         Rooted::Inferred { roots, .. } | Rooted::PassedOver { roots, .. } => {
-            roots.iter().map(String::as_str).collect()
+            (roots.iter().map(String::as_str).collect(), true)
         }
     }
 }
@@ -420,14 +428,17 @@ fn own_project(path: &str, deepest: &BTreeMap<&str, u32>) -> Option<u32> {
 }
 
 /// Returns the place of each root among those that `given` holds, each
-/// list one project's roots in its order, and who gives each: a project
-/// that gives one root twice gives it at its first place.
-fn givers<'given>(given: &[Vec<&'given str>]) -> (BTreeMap<&'given str, u32>, Givers) {
+/// list one project's roots in its order, with whether they are inferred,
+/// and who gives each: a project that gives one root twice gives it at its
+/// first place, and a project whose roots are inferred gives each at one
+/// place, since they stand in either order (1.18).
+fn givers<'given>(given: &[(Vec<&'given str>, bool)]) -> (BTreeMap<&'given str, u32>, Givers) {
     let mut roots: BTreeMap<&str, u32> = BTreeMap::new();
     let mut givers: Givers = Vec::new();
     let number = |count: usize| u32::try_from(count).unwrap_or(u32::MAX);
-    for (project, own) in given.iter().enumerate() {
+    for (project, (own, inferred)) in given.iter().enumerate() {
         for (at, root) in own.iter().enumerate() {
+            let at = if *inferred { 0 } else { at };
             let fresh = number(givers.len());
             let place = *roots.entry(root).or_insert(fresh);
             if place == fresh {
@@ -453,8 +464,8 @@ fn givers<'given>(given: &[Vec<&'given str>]) -> (BTreeMap<&'given str, u32>, Gi
 /// standing first for it. `number` gives a root's folder, where a file
 /// stands under it.
 pub(super) fn searched(codebase: &Codebase<'_>, number: &dyn Fn(&str) -> Option<u32>) -> Searched {
-    let given: Vec<Vec<&str>> = match codebase.found {
-        Found::Given(folders) => vec![folders.iter().map(String::as_str).collect()],
+    let given: Vec<(Vec<&str>, bool)> = match codebase.found {
+        Found::Given(folders) => vec![(folders.iter().map(String::as_str).collect(), false)],
         Found::Projects(projects) => projects
             .iter()
             .map(|(_, rooted)| given_by(rooted))
@@ -463,7 +474,7 @@ pub(super) fn searched(codebase: &Codebase<'_>, number: &dyn Fn(&str) -> Option<
     let (roots, givers) = givers(&given);
     let mut seen = BTreeSet::new();
     let mut places = Vec::new();
-    let each = given.iter().flat_map(|roots| roots.iter());
+    let each = given.iter().flat_map(|(roots, _)| roots.iter());
     for root in each.filter(|root| seen.insert(**root)) {
         let place = number(root).zip(roots.get(root).copied());
         places.extend(place.map(|(folder, root)| Place { folder, root }));

@@ -107,7 +107,7 @@ where
         let roots = roots.map_err(Unimpacted::Configuration)?;
         let resolved = resolve::resolved(history, folder, asked.revision(), asking.base)?;
         let commits = &resolved.base.commits;
-        let under = (roots.as_slice(), commits.as_slice());
+        let under = (roots.as_slice(), asked.roots(), commits.as_slice());
         let bases = self.bases_of(folder, (tree, history), (&entries, &listed), under)?;
         let (snapshot, said, _) = self
             .head_of(folder, tree, (&entries, &listed), (asked, &roots), &bases)

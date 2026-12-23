@@ -81,13 +81,13 @@ fn passed(profile: &formats::Profile) -> Vec<(String, Why)> {
 
 /// The program reads each project's file for its roots: the folders that it states and that hold a file are roots, one that holds none is dropped, and a project passed over, for a form that is not read or an invalid file, is rooted where it infers and named with why.
 ///
-/// Scenario: three repositories that `git init` made. The first holds a project of hatchling whose `packages` names `src`, the package itself, whose `src/a.py` imports `src.b` and `src/b.py` imports `src.a`; and the project `tools`, whose backend is `maturin`. The second's project is of `uv_build` and names the `module-root` `lib`, which holds no file. The third holds `app.py` at its top, with no `pyproject.toml` there, and the project `lib`, whose `pyproject.toml` is no TOML, beside `lib/core.py`; a top's `pyproject.toml` that is no TOML is the configuration's file, and refuses the profile (`roots.rs`). The program is asked `profile` of each by its path.
+/// Scenario: three repositories that `git init` made. The first holds a project of hatchling whose `packages` names `src`, the package itself, whose `src/a.py` imports `src.b` and `src/b.py` imports `src.a`; and the project `tools`, whose backend is `maturin`. The second's project is of `uv_build` and names the `module-root` `lib`, which holds no file. The third's `pyproject.toml` is no TOML. The program is asked `profile` of each by its path.
 ///
 /// Expected behavior:
 /// - the three repositories are made, and each profile exits `0`;
 /// - the first's one cycle holds `src/a.py` and `src/b.py`, under the top, stated by `pyproject.toml`, and `tools`, inferred; its one project passed over is `tools/pyproject.toml`, for a form that is not read, its build backend `maturin` named;
 /// - the second drops `lib`, stated by `pyproject.toml`, which holds no file, is rooted at the top, inferred, and passes nothing over;
-/// - the third is rooted at the top and then `lib`, each inferred, and passes `lib/pyproject.toml` over for its invalid file, in the words of the reader of TOML.
+/// - the third is rooted at the top, inferred, and passes `pyproject.toml` over for its invalid file, in the words of the reader of TOML: a `pyproject.toml` that is no TOML holds no configuration for a profile, which reads it for `roots` alone.
 #[test]
 fn the_program_reads_each_project_s_file_for_its_roots() {
     let (room, home) = fresh("projects").unwrap();
@@ -102,11 +102,7 @@ fn the_program_reads_each_project_s_file_for_its_roots() {
         repository(
             &broken,
             &home,
-            &[
-                ("app.py", ""),
-                ("lib/core.py", ""),
-                ("lib/pyproject.toml", "[project\n"),
-            ],
+            &[("pyproject.toml", "[project\n"), ("app.py", "")],
         )
         .unwrap(),
     ];
@@ -140,14 +136,7 @@ fn the_program_reads_each_project_s_file_for_its_roots() {
         [("tools/pyproject.toml".to_owned(), unread)]
     );
     let top = [(".".to_owned(), RootSource::Inferred)];
-    let beside = [
-        (".".to_owned(), RootSource::Inferred),
-        ("lib".to_owned(), RootSource::Inferred),
-    ];
-    assert_eq!(
-        (used(&second), used(&third)),
-        (top.to_vec(), beside.to_vec())
-    );
+    assert_eq!((used(&second), used(&third)), (top.to_vec(), top.to_vec()));
     assert_eq!(passed(&second), []);
     assert_eq!(
         second.roots.dropped.items(),
@@ -159,7 +148,7 @@ fn the_program_reads_each_project_s_file_for_its_roots() {
     );
     let invalid = passed(&third);
     assert!(
-        matches!(&invalid[..], [(file, Why::Invalid { detail })] if file == "lib/pyproject.toml" && detail.starts_with("the file is no TOML: ")),
+        matches!(&invalid[..], [(file, Why::Invalid { detail })] if file == "pyproject.toml" && detail.starts_with("the file is no TOML: ")),
         "{invalid:?}"
     );
 }

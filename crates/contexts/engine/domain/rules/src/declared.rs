@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! What of a rule's declaration matches nothing on a head: a pattern that names no file, and a rule that can have no member (1.23 to 1.29 of `docs/spec/rules.md`); and a forbid whose second set names no module (1.39 there).
+//! What of a rule's declaration matches nothing on a head: a pattern that names no file, and a rule that can have no member (1.23 to 1.29 of `docs/spec/rules.md`); and a forbid that the head could never breach, whose second set names no module and no file that an edge comes into (1.39 there).
 
 use std::collections::BTreeSet;
 
@@ -105,11 +105,13 @@ pub fn declared<R: Role>(rule: &Rule, head: &Atoms<'_, R>) -> Result<Declared, U
 
 /// Returns the first file, in the order of paths, that the second set of
 /// `rule` names on the head whose atoms are `head`, where `rule` is a
-/// forbid whose second set names no module there (1.39): it holds paths,
-/// units and kinds alone, and names files of the rule's universe, none of
-/// which has a module name (1.10 of `docs/spec/graph.md`). None of any
-/// other rule. It reads the head's files, their kinds, its units and their
-/// module names, and no edge, as [`declared`] does.
+/// forbid that the head could never breach (1.39): its second set holds
+/// paths, units and kinds alone, and names files of the rule's universe,
+/// none of which has a module name (1.10 of `docs/spec/graph.md`) and
+/// into none of which an edge that the rule follows comes, on the
+/// possible graph. None of any other rule. Beside the head's files, their
+/// kinds, its units and their module names, it reads the edges into those
+/// files alone.
 #[must_use]
 pub fn unimportable<R: Role>(rule: &Rule, head: &Atoms<'_, R>) -> Option<FileId<R>> {
     let Form::Forbid { to, .. } = &rule.form else {
@@ -138,6 +140,13 @@ pub fn unimportable<R: Role>(rule: &Rule, head: &Atoms<'_, R>) -> Option<FileId<
         .filter(|file| judged.holds_file(graph, *file))
         .collect();
     if files.iter().any(|file| graph.module(*file).is_some()) {
+        return None;
+    }
+    let view = graph.view(Certainty::Possible, &rule.followed);
+    if files
+        .iter()
+        .any(|file| view.edges_to(*file).next().is_some())
+    {
         return None;
     }
     files.into_iter().min_by_key(|file| graph.path(*file))

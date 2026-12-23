@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The roots that the program reads a repository under: a project's folder and then its `src`, inferred, so that a package imported through `src`, a package beside `src` and a file beside it that imports a folder there each bear their names (1.18 of `docs/spec/graph.md`), and a forbid into files that bear none, a finding of the declarations (12.12 of `docs/spec/rules.md`); in `roots/given.rs`, the key `roots` of the configuration, which gives them, read by every command that builds a graph, and refused at its line where it is at fault (section 5 of `docs/spec/documents.md`).
+//! The roots that the program reads a repository under: a project's folder and then its `src`, inferred, so that a package imported through `src`, a package beside `src` and a file beside it that imports a folder there each bear their names (1.18 of `docs/spec/graph.md`), and a name that both hold is read on either order of the pair, and a forbid into files that bear none, which nothing that the rule follows comes into, a finding of the declarations (12.12 of `docs/spec/rules.md`); in `roots/given.rs`, the key `roots` of the configuration, which gives them, read by every command that builds a graph, and refused at its line where it is at fault (section 5 of `docs/spec/documents.md`); in `roots/based.rs`, the roots that a check reads its base under (2.9 of `docs/spec/check.md`).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use formats::{Outcome, RootSource};
 use serde_json::Value;
 
 use super::repository;
 use crate::checked::recorded;
-use crate::lines::committed;
+use crate::lines::{committed, git};
 use crate::profile::{fresh, placed, profiled, ran};
 
+mod based;
 mod given;
 
 /// Returns what the program answers to `words` in `folder`, as the user whose home is `home`: the result or the refusal of its one line, as JSON, or what it printed where it printed none; and its exit status.
@@ -71,13 +72,37 @@ fn refused(told: &Result<Value, String>) -> Refused {
 /// # Errors
 ///
 /// Where a file cannot be written or `git` cannot be started.
-fn room(
-    name: &str,
-    files: &[(&str, &str)],
-) -> std::io::Result<(std::path::PathBuf, std::path::PathBuf, bool)> {
+fn room(name: &str, files: &[(&str, &str)]) -> std::io::Result<(PathBuf, PathBuf, bool)> {
     let (folder, home) = fresh(name)?;
     let made = repository(&folder, &home, files)?;
     Ok((folder, home, made))
+}
+
+/// Makes, in a folder of its own named `name`, a repository whose first revision holds `base` and whose second writes each of `written` and removes each of `removed`; returns the repository, the home of the user who asks of it, and whether `git` made both revisions.
+///
+/// # Errors
+///
+/// Where a file cannot be written or removed, or `git` cannot be started.
+fn changed(
+    name: &str,
+    base: &[(&str, &str)],
+    (written, removed): (&[(&str, &str)], &[&str]),
+) -> std::io::Result<(PathBuf, PathBuf, bool)> {
+    let (folder, home) = fresh(name)?;
+    let first = committed(&folder, &home, base)?;
+    for (file, text) in written {
+        placed(&folder, file, text)?;
+    }
+    for file in removed {
+        std::fs::remove_file(folder.join(file))?;
+    }
+    let second = git(&folder, &home, &["add", "--all"])?
+        && git(
+            &folder,
+            &home,
+            &["commit", "--quiet", "--no-verify", "-m", "two"],
+        )?;
+    Ok((folder, home, first && second))
 }
 
 /// A package imported through `src`, as `src.app.core`, is a file of the codebase, with or without an `__init__.py` in `src`: the project's folder is a root, before `src`.
@@ -291,4 +316,127 @@ fn a_forbid_into_files_with_no_module_name_is_a_finding_of_the_declarations() {
         )
     );
     assert!(named.declarations.is_empty(), "{:?}", named.declarations);
+}
+
+/// A test that imports a package which stands both beside `src` and under it owes for a change to the file under `src`: the project's inferred roots are read on either of their orders, so the import may reach it.
+///
+/// Scenario: a repository's first revision holds a project whose `pyproject.toml` holds `[project]` with the name `s3`, `src/pkg/__init__.py`, `src/pkg/a.py` and `src/pkg/b.py`; a regular package beside `src`, `pkg/__init__.py` and `pkg/z.py`; and `tests/test_x.py`, which imports `pkg.a`, with no `tests/__init__.py`. Its second revision appends a line to `src/pkg/a.py`. The program is asked `impact --base HEAD~1 --at HEAD`.
+///
+/// Expected behavior:
+/// - the repository is made, with its two revisions;
+/// - the impact owes `tests/test_x.py` alone, and lists no file as untested.
+#[test]
+fn a_test_owes_for_a_package_that_stands_beside_src_and_under_it() {
+    let base = [
+        ("pyproject.toml", "[project]\nname = \"s3\"\n"),
+        ("src/pkg/__init__.py", ""),
+        ("src/pkg/a.py", "A = 1\n"),
+        ("src/pkg/b.py", "B = 1\n"),
+        ("pkg/__init__.py", "\"\"\"Beside src.\"\"\"\n"),
+        ("pkg/z.py", "Z = 1\n"),
+        ("tests/test_x.py", "import pkg.a\n"),
+    ];
+    let written = [("src/pkg/a.py", "A = 1\nC = 2\n")];
+    let (folder, home, made) = changed("roots-either", &base, (&written, &[])).unwrap();
+
+    let words = ["impact", "--base", "HEAD~1", "--at", "HEAD"];
+    let (impact, exit) = told(&words, &folder, &home).unwrap();
+
+    assert!(made);
+    assert_eq!(exit, Some(0), "{impact:?}");
+    let listed = |pointer: &str, field: &str| -> Vec<String> {
+        let items = impact
+            .as_ref()
+            .ok()
+            .and_then(|result| result.pointer(pointer)?.as_array().cloned());
+        items
+            .into_iter()
+            .flatten()
+            .filter_map(|item| item.get(field).or(Some(&item))?.as_str().map(str::to_owned))
+            .collect()
+    };
+    assert_eq!(
+        listed("/tests/tests", "path"),
+        ["tests/test_x.py"],
+        "{impact:?}"
+    );
+    assert_eq!(
+        listed("/untested/files", "path"),
+        Vec::<String>::new(),
+        "{impact:?}"
+    );
+}
+
+/// A forbid into a file that no import can name, which a child program runs, is judged and is no finding of the declarations; one into such a file that nothing comes into is `unimportable`, and its fix, since no root can name it, says to name in `to` files that the code can load.
+///
+/// Scenario: a repository's one revision holds `src/pkg/__init__.py`, `src/pkg/b.py`, `bin/check-env.py` and `bin/tidy-up.py`; its working tree makes `src/pkg/b.py` run `bin/check-env.py` through `subprocess.run([sys.executable, "-m", "pytest", "bin/check-env.py"])`, and its `ordy.toml` declares two forbids from `src/pkg/b.py`, which report, at line 1 to `bin/check-env.py` and at line 7 to `bin/tidy-up.py`. The program is asked `check --base HEAD`.
+///
+/// Expected behavior:
+/// - the repository is made;
+/// - the check exits `4`, with the first rule's breach, from `src/pkg/b.py` to `bin/check-env.py`, and one finding of the declarations, `unimportable`, of the second rule at line 7, refusing, whose message names `//bin/tidy-up.py` and whose fix says to name in `to` files that the code can load, and names no `roots`.
+#[test]
+fn a_forbid_into_a_script_that_a_child_program_runs_is_judged() {
+    let (folder, home) = fresh("roots-run").unwrap();
+    let files = [
+        ("src/pkg/__init__.py", ""),
+        ("src/pkg/b.py", "B = 1\n"),
+        ("bin/check-env.py", "\"\"\"Checks.\"\"\"\n"),
+        ("bin/tidy-up.py", "\"\"\"Tidies.\"\"\"\n"),
+    ];
+    let made = committed(&folder, &home, &files).unwrap();
+    let runs = "import subprocess\nimport sys\n\nsubprocess.run([sys.executable, \"-m\", \"pytest\", \"bin/check-env.py\"])\n";
+    placed(&folder, "src/pkg/b.py", runs).unwrap();
+    let rule = |id: &str, to: &str| {
+        format!(
+            "[[forbid]]\nid = \"{id}\"\nfrom = \"src/pkg/b.py\"\nto = \"{to}\"\nmode = \"report\"\n"
+        )
+    };
+    let rules = [
+        rule("b-runs-no-check", "bin/check-env.py"),
+        rule("b-runs-no-tidy", "bin/tidy-up.py"),
+    ]
+    .join("\n");
+    placed(&folder, "ordy.toml", &rules).unwrap();
+
+    let words = ["check", "--base", "HEAD"];
+    let printed = ran(
+        env!("CARGO_BIN_EXE_ordy"),
+        &words,
+        &folder,
+        &[("HOME", &home)],
+    )
+    .unwrap();
+    let record = recorded(&printed).unwrap();
+
+    assert!(made);
+    assert_eq!(printed.status.code(), Some(4), "{record:?}");
+    let found: Vec<(String, Vec<String>)> = record
+        .findings
+        .items()
+        .iter()
+        .map(|finding| (finding.code.clone(), finding.fingerprint.clone()))
+        .collect();
+    let fingerprint = vec!["src/pkg/b.py".to_owned(), "bin/check-env.py".to_owned()];
+    assert_eq!(found, [("b-runs-no-check".to_owned(), fingerprint)]);
+    let [declared] = &record.declarations[..] else {
+        panic!("one finding of the declarations: {:?}", record.declarations);
+    };
+    assert_eq!(
+        (
+            declared.code.as_str(),
+            declared.says.as_str(),
+            declared.declared.line,
+            declared.refuses
+        ),
+        ("b-runs-no-tidy", formats::UNIMPORTABLE, 7, true)
+    );
+    assert!(
+        declared.message.contains("`//bin/tidy-up.py`"),
+        "{declared:?}"
+    );
+    assert!(
+        declared.fix.contains("files that the code can load"),
+        "{declared:?}"
+    );
+    assert!(!declared.fix.contains("`roots`"), "{declared:?}");
 }

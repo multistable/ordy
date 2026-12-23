@@ -43,7 +43,7 @@ pub(crate) struct IgnoredAt {
     pub(crate) by: Ignoring,
 }
 
-/// Returns the roots found for a codebase of the files `files`, by their paths, whose projects' files state what `projects` hold: `given`, each the path of a folder from the top, where any is given; else each project with how it is rooted, at the roots that its file states, each judged by the path that the reading gives for it, or at the one inferred from its files where each root that it states is dropped or it is passed over.
+/// Returns the roots found for a codebase of the files `files`, by their paths, whose projects' files state what `projects` hold: `given`, each the path of a folder from the top, where any is given; else each project with how it is rooted, at the roots that its file states, each judged by the path that the reading gives for it, or at those inferred from its files, its folder and then its `src` where a file stands under it, where it states none, each root that it states is dropped, or it is passed over.
 ///
 /// # Errors
 ///

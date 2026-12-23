@@ -98,7 +98,7 @@ where
         for commit in &resolved.base.commits {
             let at_base = history.tree(commit).map_err(refused(folder, Side::Base))?;
             let (snapshot, said, _) = self
-                .base_built(folder, &at_base, &roots)
+                .base_built(folder, &at_base, (&roots, asked.roots()))
                 .map_err(unbuilt(Side::Base))?;
             moved.push(moves(tree, &at_base).map_err(refused(folder, Side::Head))?);
             bases.push((at_base, said));

@@ -112,7 +112,7 @@ fn worded(what: &Wrong, message: String, fix: &str) -> (String, String) {
             declared.clone().unwrap_or_else(|| exhaustive(child)),
         ),
         Wrong::Unmatched(_)
-        | Wrong::Unimportable(_)
+        | Wrong::Unimportable(..)
         | Wrong::NoUnit(..)
         | Wrong::SameName(_)
         | Wrong::UnitsNest(..)
@@ -184,17 +184,28 @@ fn matching_nothing(code: &str, unmatched: &Unmatched) -> Told {
     }
 }
 
-/// Returns the words of the declared rule `code`, a forbid whose second set
-/// names files of no module name alone, `first` the first of them, by its
-/// path from the top with `//` (12.12 of `docs/spec/rules.md`).
-fn unimportable(code: &str, first: &str) -> Told {
+/// The fix of an `unimportable` whose first file a root could give a
+/// name: to give the codebase's roots.
+const ROOTED: &str = "Give the codebase's roots in `roots` at the top of the configuration, the folder from which imports name these files among them, as `roots = [\".\", \"src\"]`.";
+
+/// The fix of an `unimportable` whose first file no root could give a
+/// name, since no import statement can write its own.
+const NAMELESS: &str = "No root can give the first of these files a name, since an import statement cannot write its own: name in `to` files that the code can load, or take the rule out.";
+
+/// Returns the words of the declared rule `code`, a forbid that the head
+/// could never breach, whose second set names files of no module name
+/// alone, into none of which an edge that the rule follows comes, `first`
+/// the first of them, by its path from the top with `//`, and `fix`: to
+/// give `roots`, where a root could give that file a name (12.12 of
+/// `docs/spec/rules.md`).
+fn unimportable(code: &str, first: &str, fix: &'static str) -> Told {
     (
         UNIMPORTABLE,
         None,
         format!(
-            "The files that `to` of the rule `{code}` names have no module name, `{first}` the first: no import statement can name them, so the rule finds no import of them."
+            "The files that `to` of the rule `{code}` names have no module name, `{first}` the first, and nothing that the rule follows comes into them: no import statement can name them, so the rule can find no breach."
         ),
-        "Give the codebase's roots in `roots` at the top of the configuration, the folder from which imports name these files among them, as `roots = [\".\", \"src\"]`.",
+        fix,
     )
 }
 
@@ -205,7 +216,8 @@ pub(super) fn declaration(found: &Misdeclared) -> DeclarationFinding {
     let code = &found.code;
     let (says, name, message, fix) = match &found.what {
         Wrong::Unmatched(unmatched) => matching_nothing(code, unmatched),
-        Wrong::Unimportable(first) => unimportable(code, first),
+        Wrong::Unimportable(first, true) => unimportable(code, first, ROOTED),
+        Wrong::Unimportable(first, false) => unimportable(code, first, NAMELESS),
         Wrong::NoUnit(of, alone, pattern) => naming_nothing(code, (*of, *alone), pattern),
         Wrong::NotExhaustive { child, .. } => (
             NOT_EXHAUSTIVE,

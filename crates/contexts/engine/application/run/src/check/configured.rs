@@ -346,19 +346,22 @@ fn under(folder: &str, path: &str) -> bool {
 /// `through` reads through its links, gives in its key `roots`, read by
 /// `projects` alone, every other key passed over: none where neither file
 /// holds a configuration, or where it gives none (1.16 of
-/// `docs/spec/graph.md`). Each is a folder of the tree under which a file
-/// of the codebase stands.
+/// `docs/spec/graph.md`). A `pyproject.toml` that does not read as TOML
+/// holds none here: its project is passed over, as the profile names it
+/// (1.19 there), and `check` refuses it beside (3.4 of
+/// `docs/spec/check.md`). Each root is a folder of the tree under which a
+/// file of the codebase stands.
 ///
 /// # Errors
 ///
 /// `refused` of the tree's refusal, where a file cannot be read;
 /// [`Unjudged::TwoConfigurations`], where both files hold one, `folder`
 /// naming the folder asked of; and [`Unjudged::InvalidConfiguration`],
-/// where a file is a link that the reading leaves out, does not read as
-/// TOML, or holds a value there that is no table, where `ordy.toml` is a
-/// folder, or where `roots` is at fault, at the line of its first fault:
-/// its value, then a folder that the tree does not hold, then one under
-/// which no file of the codebase stands.
+/// where a file is a link that the reading leaves out, where `ordy.toml`
+/// does not read as TOML, where a file holds a value there that is no
+/// table, where `ordy.toml` is a folder, or where `roots` is at fault, at
+/// the line of its first fault: its value, then a folder that the tree
+/// does not hold, then one under which no file of the codebase stands.
 pub(crate) fn rooted(
     (tree, through): (&impl Tree, &ReadThrough<'_>),
     projects: &impl Projects,
@@ -370,6 +373,7 @@ pub(crate) fn rooted(
         .map(|bytes| document(projects, (OWN, &bytes), &[]))
         .transpose()?;
     let table = project
+        .filter(|bytes| projects.table(bytes, &[]).is_ok())
         .map(|bytes| document(projects, (PROJECT, &bytes), &TABLE))
         .transpose()?
         .flatten();

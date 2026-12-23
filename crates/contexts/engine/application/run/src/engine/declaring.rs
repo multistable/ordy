@@ -72,6 +72,31 @@ impl<W, P, J: Projects, C, R> Building<W, P, J, C, R> {
         let refuse = |error| -> Unjudged { refused(folder, Side::Head)(error).into() };
         check::rooted(tree, &self.outside().projects, folder, refuse)
     }
+
+    /// Returns the roots that the key `roots` of the configuration at the
+    /// top of `tree`, a base's tree of the folder at `folder`, which it
+    /// reads through its links, gives, as [`check::rooted`] reads them;
+    /// none where it gives none, or where the base's configuration is
+    /// refused, since a base is history that a change may mend (2.9 of
+    /// `docs/spec/check.md`).
+    ///
+    /// # Errors
+    ///
+    /// The tree's refusal, where a file of the base cannot be read.
+    pub(super) fn own_roots(
+        &self,
+        tree: (&impl Tree, &ReadThrough<'_>),
+        folder: &str,
+    ) -> Result<Vec<String>, Unanswered> {
+        let refuse = |error| -> Unjudged { refused(folder, Side::Base)(error).into() };
+        match check::rooted(tree, &self.outside().projects, folder, refuse) {
+            Ok(roots) => Ok(roots),
+            Err(Unjudged::TwoConfigurations { .. } | Unjudged::InvalidConfiguration { .. }) => {
+                Ok(Vec::new())
+            }
+            Err(unjudged) => Err(unconfigured(folder, unjudged)),
+        }
+    }
 }
 
 /// Returns why a graph of the folder at `folder` is not built, where the

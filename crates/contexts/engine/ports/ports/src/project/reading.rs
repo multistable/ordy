@@ -75,7 +75,7 @@ impl StatedRoot {
 pub enum Reading {
     /// These roots, each with the path judged for it, in their order.
     Roots(Vec<StatedRoot>),
-    /// Nothing that is read: the project's root is inferred.
+    /// Nothing that is read: the project's roots are inferred.
     Nothing,
     /// A form that this version does not read, with which thing makes it
     /// one, in the words of what read it: the project is passed over, and

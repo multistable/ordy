@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The key `roots` of the configuration, which gives the codebase's roots: read from `ordy.toml` and from `[tool.ordy]`, refused at its line where it is at fault, read alone by a profile and a question, read at a revision, refused in a local file, and read by a check whose base lacks a folder of it (1.16 and 1.19 of `docs/spec/graph.md`, section 5 of `docs/spec/documents.md`).
 
-use std::path::Path;
-
 use formats::RootSource;
 
 use super::{Refused, paths_of, refused, room, told};
 use crate::lines::committed;
 use crate::profile::{fresh, placed, profiled, ran};
-use crate::projects::repository;
 
 /// What a repository's profile and its question answer: the folders of its roots, how many roots are dropped, how many projects passed over and how many listed, the files that a question lists, and whether `git` made it.
 type Rooted = (Vec<String>, usize, usize, usize, Vec<String>, bool);
@@ -93,11 +90,11 @@ fn the_key_roots_gives_the_codebase_s_roots_in_its_order() {
 
 /// Each fault of the key `roots` refuses the profile `invalid_configuration`, at its file and its line, before the codebase is read.
 ///
-/// Scenario: a repository holds `app.py`, `src/core.py` and `docs/guide.md`. Its `ordy.toml` holds, one at a time: `roots = "src"`; `roots = []`; `roots`, over three lines, whose second item is `3`; `roots = [""]`; `roots = ["/opt/src"]`; `roots = ["../up"]`; `roots = ["./src"]`; `roots = ["nope"]`, which the tree does not hold; `roots = ["docs"]`, under which no file of the codebase stands; and `format_version = 1` before `roots = ["src", "nope"]`. The program is asked `profile` under each.
+/// Scenario: a repository holds `app.py`, `src/core.py` and `docs/guide.md`. Its `ordy.toml` holds, one at a time: `roots = "src"`; `roots = []`; `roots`, over three lines, whose second item is `3`; `roots = [""]`; `roots = ["/opt/src"]`; `roots = ["../up"]`; `roots = ["./src"]`; `roots = ["nope"]`, which the tree does not hold; `roots = ["sr"]`, the start of `src`'s name, which the tree does not hold either; `roots = ["docs"]`, under which no file of the codebase stands; and `format_version = 1` before `roots = ["src", "nope"]`. The program is asked `profile` under each.
 ///
 /// Expected behavior:
 /// - the repository is made;
-/// - each profile exits `6`, refused `invalid_configuration` for `ordy.toml`, at the line of `roots` for a value of another shape or an empty one, at the item's own line for a folder that is no text, and at the line of `roots` for every other: lines 1, 1, 3, 1, 1, 1, 1, 1, 1 and 2.
+/// - each profile exits `6`, refused `invalid_configuration` for `ordy.toml`, at the line of `roots` for a value of another shape or an empty one, at the item's own line for a folder that is no text, and at the line of `roots` for every other: lines 1, 1, 3, 1, 1, 1, 1, 1, 1, 1 and 2.
 #[test]
 fn each_fault_of_the_key_roots_refuses_at_its_line() {
     let (folder, home, made) = room(
@@ -114,6 +111,7 @@ fn each_fault_of_the_key_roots_refuses_at_its_line() {
         "roots = [\"../up\"]\n",
         "roots = [\"./src\"]\n",
         "roots = [\"nope\"]\n",
+        "roots = [\"sr\"]\n",
         "roots = [\"docs\"]\n",
         "format_version = 1\nroots = [\"src\", \"nope\"]\n",
     ];
@@ -138,69 +136,72 @@ fn each_fault_of_the_key_roots_refuses_at_its_line() {
             Some(6),
         )
     };
-    assert_eq!(answered, [1, 1, 3, 1, 1, 1, 1, 1, 1, 2].map(at));
+    assert_eq!(answered, [1, 1, 3, 1, 1, 1, 1, 1, 1, 1, 2].map(at));
 }
 
-/// A question reads the key `roots` alone: it is refused where `roots` is at fault, or where the top's `pyproject.toml` is no TOML, and answers where a rule is at fault, which `check` refuses.
+/// A question reads the key `roots` alone: it is refused where `roots` is at fault, or where `ordy.toml` is no TOML, and answers where a rule is at fault, or where the top's `pyproject.toml` is no TOML, which `check` refuses.
 ///
-/// Scenario: three repositories hold `app.py`. The first's `ordy.toml` holds `roots = ["nope"]`; the second's declares a forbid with no `from`; the third's `pyproject.toml` is no TOML. The program is asked `reach app.py` in each, and `profile` and `check --base HEAD` in the second, whose files are recorded in one revision.
+/// Scenario: four repositories hold `app.py`, each recorded in one revision. The first's `ordy.toml` holds `roots = ["nope"]`; the second's declares a forbid with no `from`; the third's `pyproject.toml` is no TOML; the fourth's `ordy.toml` is no TOML. The program is asked `reach app.py` in each, and `profile` and `check --base HEAD` in the second and the third.
 ///
 /// Expected behavior:
-/// - the three repositories are made;
-/// - `reach` is refused `invalid_configuration` in the first, for `ordy.toml` at line 1, and in the third, for `pyproject.toml`, each exiting `6`;
-/// - in the second, `reach` and `profile` answer, and `check` is refused `invalid_configuration` for `ordy.toml`.
+/// - the four repositories are made;
+/// - `reach` is refused `invalid_configuration` in the first, for `ordy.toml` at line 1, and in the fourth, for `ordy.toml`, each exiting `6`;
+/// - in the second and the third, `reach` answers and exits `0`, and `profile` answers, the third's naming its `pyproject.toml` as passed over;
+/// - `check` is refused `invalid_configuration`, for `ordy.toml` in the second and for `pyproject.toml` in the third.
 #[test]
 fn a_question_reads_the_key_roots_alone() {
-    let (rooted, home) = fresh("roots-asked").unwrap();
-    let (ruled, _) = fresh("roots-asked-ruled").unwrap();
-    let (broken, _) = fresh("roots-asked-broken").unwrap();
     let forbid = "[[forbid]]\nid = \"lacking\"\nto = \"app.py\"\n";
-    let made = [
-        repository(
-            &rooted,
-            &home,
-            &[("app.py", ""), ("ordy.toml", "roots = [\"nope\"]\n")],
-        )
-        .unwrap(),
-        committed(&ruled, &home, &[("app.py", ""), ("ordy.toml", forbid)]).unwrap(),
-        repository(
-            &broken,
-            &home,
-            &[("app.py", ""), ("pyproject.toml", "[project\n")],
-        )
-        .unwrap(),
+    let configured = [
+        ("roots-asked", "ordy.toml", "roots = [\"nope\"]\n"),
+        ("roots-asked-ruled", "ordy.toml", forbid),
+        ("roots-asked-broken", "pyproject.toml", "[project\n"),
+        ("roots-asked-unread", "ordy.toml", "roots = [\n"),
     ];
+    let (_, home) = fresh("roots-asked-home").unwrap();
+    let repositories = configured.map(|(name, file, text)| {
+        let (folder, _) = fresh(name).unwrap();
+        let made = committed(&folder, &home, &[("app.py", ""), (file, text)]).unwrap();
+        (folder, made)
+    });
 
-    let reach = |folder: &Path| told(&["reach", "app.py"], folder, &home).unwrap();
-    let (first, second, third) = (reach(&rooted), reach(&ruled), reach(&broken));
-    let (profile, _) = told(&["profile"], &ruled, &home).unwrap();
-    let (check, _) = told(&["check", "--base", "HEAD"], &ruled, &home).unwrap();
+    let reach = repositories
+        .each_ref()
+        .map(|(folder, _)| told(&["reach", "app.py"], folder, &home).unwrap());
+    let asked = |words: &[&str], at: usize| told(words, &repositories[at].0, &home).unwrap().0;
+    let profiles = [asked(&["profile"], 1), asked(&["profile"], 2)];
+    let checks = [1, 2].map(|at| asked(&["check", "--base", "HEAD"], at));
 
-    assert_eq!(made, [true; 3]);
-    let invalid =
-        |file: &str, line: u64| Some(("invalid_configuration".to_owned(), file.to_owned(), line));
+    assert_eq!(repositories.each_ref().map(|(_, made)| *made), [true; 4]);
+    let invalid = |file: &str| Some(("invalid_configuration".to_owned(), file.to_owned()));
+    let reasons = reach
+        .each_ref()
+        .map(|(told, exit)| (refused(told).map(|(reason, file, _)| (reason, file)), *exit));
     assert_eq!(
-        (refused(&first.0), first.1),
-        (invalid("ordy.toml", 1), Some(6))
+        reasons,
+        [
+            (invalid("ordy.toml"), Some(6)),
+            (None, Some(0)),
+            (None, Some(0)),
+            (invalid("ordy.toml"), Some(6)),
+        ],
+        "{reach:?}"
     );
+    assert_eq!(refused(&reach[0].0).map(|(.., line)| line), Some(1));
     assert_eq!(
-        refused(&third.0).map(|(reason, file, _)| (reason, file)),
-        Some((
-            "invalid_configuration".to_owned(),
-            "pyproject.toml".to_owned()
-        ))
+        profiles.each_ref().map(refused),
+        [None, None],
+        "{profiles:?}"
     );
-    assert_eq!(third.1, Some(6));
-    assert_eq!(
-        (refused(&second.0), second.1),
-        (None, Some(0)),
-        "{second:?}"
-    );
-    assert_eq!(refused(&profile), None, "{profile:?}");
-    assert_eq!(
-        refused(&check).map(|(reason, file, _)| (reason, file)),
-        Some(("invalid_configuration".to_owned(), "ordy.toml".to_owned()))
-    );
+    let passed = profiles[1].as_ref().ok().and_then(|result| {
+        result
+            .pointer("/roots/passed_over/projects/0/file")?
+            .as_str()
+    });
+    assert_eq!(passed, Some("pyproject.toml"), "{profiles:?}");
+    let reasons = checks
+        .each_ref()
+        .map(|told| refused(told).map(|(reason, file, _)| (reason, file)));
+    assert_eq!(reasons, [invalid("ordy.toml"), invalid("pyproject.toml")]);
 }
 
 /// With `--at`, the key `roots` is read as the revision records it, whatever the working tree holds.
