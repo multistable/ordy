@@ -153,8 +153,10 @@ fn certain<'b>(breaches: impl Iterator<Item = &'b Breach>) -> usize {
 /// Holds, where no package of `base` or `head` is paired with two of the
 /// other's and `rule` is no bound, that the head's certain breaches and the
 /// certain ones paid in `answered` number the base's certain breaches and
-/// the certain new ones (7.7), and that each new breach with an empty cause
-/// is one whose member or what it reaches joined the rule's sets (7.9).
+/// the certain new ones whose identity the base does not hold, and not
+/// those that a straight hop makes new (7.7, 7.17), and that each new
+/// breach with an empty cause is one whose member or what it reaches joined
+/// the rule's sets (7.9).
 fn one_to_one(
     rule: &Rule,
     (base, head, moves): (&Graph, &Graph, &Moves),
@@ -167,12 +169,30 @@ fn one_to_one(
         return Ok(());
     }
     let on_base = Model.judge(base, rule).map_err(|_| refused(rule))?;
+    let readings = (
+        rules::read(rule, base, rules::strict()).map_err(|_| refused(rule))?,
+        rules::read(rule, base, rules::lenient()).map_err(|_| refused(rule))?,
+    );
+    let by_identity = |breach: &Breach| {
+        rules::named(&breach.identity, |file| files.base(file).map(str::to_owned)).map_or(
+            State::New,
+            |identity| {
+                let breach = Breach {
+                    identity,
+                    ..breach.clone()
+                };
+                rules::state(&breach, &readings.0, &readings.1, &packages)
+            },
+        )
+    };
     let on_head = certain(answered.head.iter().map(|stated| &stated.breach));
     let new = certain(
         answered
             .head
             .iter()
-            .filter(|stated| stated.state == State::New)
+            .filter(|stated| {
+                stated.state == State::New && by_identity(&stated.breach) == State::New
+            })
             .map(|stated| &stated.breach),
     );
     let paid = certain(answered.paid.iter());
@@ -239,13 +259,14 @@ fn with_itself(
 /// where a missing import's certainty turned, once in two a rule of
 /// `turned`, a forbid of the files that write it naming any missing name;
 /// and, once in two, the head's files moved by [`strategy::moved`], with the
-/// moves given. The comparison gives the model's states (7.1 to 7.4, an
-/// external package read through the pairing of 7.10 and a file through
-/// that of 7.11), the model's paid breaches (7.6), and for each breach of
-/// the head the model's cause (7.8). Where no package of either graph
-/// pairs with two of the other's and the rule is no bound, the head's
-/// certain breaches and the certain ones paid number the base's certain
-/// breaches and the certain new ones (7.7), and a new breach with an empty
+/// moves given. The comparison gives the model's states (7.1 to 7.4 and
+/// 7.17, an external package read through the pairing of 7.10 and a file
+/// through that of 7.11), the model's paid breaches (7.6), and for each
+/// breach of the head the model's cause (7.8, 7.17). Where no package of
+/// either graph pairs with two of the other's and the rule is no bound, the
+/// head's certain breaches and the certain ones paid number the base's
+/// certain breaches and the certain new ones whose identity the base does
+/// not hold (7.7), and a new breach with an empty
 /// cause, of a forbid or an acyclic rule, is one whose member or what it
 /// reaches joined the rule's sets (7.9). A head compared with itself pays
 /// nothing and owes every breach, with no cause, and none of its breaches

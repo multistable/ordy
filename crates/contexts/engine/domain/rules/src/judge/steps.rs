@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Which of the imports that an exception masks its rule could find: each that is a breach of the rule, or a step of one, on its view with no cut, read strictly, so that an exception that masks none of them changes nothing that the rule finds (16.7 of `docs/spec/rules.md`).
+//! Which of the imports that an exception masks its rule could find: each that is a breach of the rule, or a step of one, on its view with no cut, read strictly, so that an exception that masks none of them changes nothing that the rule finds (16.7 of `docs/spec/rules.md`); and, in `straight.rs`, the imports that are alone a route of a forbid's breach on a head (7.17 there).
 
 use std::collections::BTreeSet;
 
@@ -14,6 +14,7 @@ use super::reading::Reading;
 use crate::rule::{Forbids, Form, Grain, Rule};
 
 mod cycles;
+pub(super) mod straight;
 mod walks;
 
 /// Imports of a graph: each from a file to a file or an external package,
