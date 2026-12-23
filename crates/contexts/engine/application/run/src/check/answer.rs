@@ -330,10 +330,11 @@ pub struct Judged {
     /// The new breaches named, in the order of their codes and then their
     /// fingerprints.
     pub new: Vec<Finding>,
-    /// The owed breaches named, the first ones in the same order.
+    /// The owed breaches named, taken in turn over the rules as the new
+    /// ones are, and in the same order.
     pub owed: Vec<Finding>,
-    /// The base's breaches that the head pays and that are named, the first
-    /// ones in the same order.
+    /// The base's breaches that the head pays and that are named, taken in
+    /// turn over the rules as the new ones are, and in the same order.
     pub paid: Vec<Paid>,
     /// The head's profile.
     pub profile: Profile,

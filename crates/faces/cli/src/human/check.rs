@@ -216,7 +216,7 @@ fn through(finding: &Finding) -> String {
         })
 }
 
-/// Writes to `text` the first owed breaches of `rule`, as `record` names them, that no accept takes on, [`OWED`] at most, each its message and the package's `__init__` file between its ends that its chain goes through; then how many more there are, and how many of them the line lists. A rule whose owed breaches are each accepted, or that was not judged, gets no line.
+/// Writes to `text` the first owed breaches of `rule`, as `record` names them, that no accept takes on, [`OWED`] at most, each its message, said to be possible where it is, and the package's `__init__` file between its ends that its chain goes through; then how many more there are, and how many of them the line lists. A rule whose owed breaches are each accepted, or that was not judged, gets no line.
 fn owed(text: &mut String, record: &Record, rule: &RuleRecord) {
     let (Some(counts), None) = (&rule.counts, &rule.refused) else {
         return;
@@ -234,7 +234,11 @@ fn owed(text: &mut String, record: &Record, rule: &RuleRecord) {
     for finding in named.iter().take(OWED) {
         let message = plain(&finding.message);
         let message = message.strip_suffix('.').unwrap_or(&message);
-        let _ = writeln!(text, "    owed: {message}{}", through(finding));
+        let possible = match finding.verdict {
+            Verdict::PossiblyBroken => ", possible",
+            Verdict::Kept | Verdict::Broken | Verdict::NotJudged => "",
+        };
+        let _ = writeln!(text, "    owed{possible}: {message}{}", through(finding));
     }
     let shown = u64::try_from(named.len().min(OWED)).unwrap_or(u64::MAX);
     let more = unaccepted.saturating_sub(shown);

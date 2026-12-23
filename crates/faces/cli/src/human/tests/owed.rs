@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! A rule's owed breaches that no accept takes on, as a check's rendering lists them under the rule's counts: the first three that the record names, each its message and the first package's `__init__.py` that its chain goes through and that is no end of the breach, then how many more there are and how many of them the line lists.
+//! A rule's owed breaches that no accept takes on, as a check's rendering lists them under the rule's counts: the first three that the record names, each its message, said to be possible where it is, and the first package's `__init__.py` that its chain goes through and that is no end of the breach, then how many more there are and how many of them the line lists.
 
 use formats::{Outcome, Output};
 use serde_json::{Map, Value, json};
@@ -48,7 +48,7 @@ fn cycle(at: u64) -> Value {
     breach("ordy/no-cycle-at-import", [&from, &to], &message, &files)
 }
 
-/// Returns the page's example result, its cycle rule owing `cycles` certain breaches, `accepted` of them accepted, and the forbid [`FORBID`] owing `forbids`, none accepted, the record naming `named` of them, in the order of their codes and fingerprints, as it is rendered.
+/// Returns the page's example result, its cycle rule owing `cycles` certain breaches, `accepted` of them accepted, and the forbid [`FORBID`] owing `forbids`, none accepted, possible those of `named` that are, the record naming `named` of them, in the order of their codes and fingerprints, as it is rendered.
 fn owing(cycles: u64, accepted: u64, forbids: u64, named: &[Value]) -> String {
     let mut result = example();
     let rule = &mut result["rules"]["rules"][0];
@@ -56,9 +56,14 @@ fn owing(cycles: u64, accepted: u64, forbids: u64, named: &[Value]) -> String {
     if accepted > 0 {
         rule["accepted"] = json!({ "certain": accepted, "possible": 0 });
     }
+    let possible = named
+        .iter()
+        .filter(|found| found["verdict"] == "possibly_broken")
+        .count() as u64;
     if forbids > 0 {
         let none = json!({ "certain": 0, "possible": 0 });
-        let forbid = json!({ "id": FORBID, "mode": "hold", "verdict": "broken", "new": none, "owed": { "certain": forbids, "possible": 0 }, "paid": none });
+        let owed = json!({ "certain": forbids - possible, "possible": possible });
+        let forbid = json!({ "id": FORBID, "mode": "hold", "verdict": "broken", "new": none, "owed": owed, "paid": none });
         result["rules"]["rules"]
             .as_array_mut()
             .unwrap()
@@ -70,7 +75,7 @@ fn owing(cycles: u64, accepted: u64, forbids: u64, named: &[Value]) -> String {
     let count = named.len() as u64;
     result["owed"] =
         json!({ "count": count, "total": owed, "truncated": owed > count, "findings": named });
-    result["unaccepted"] = json!({ "certain": owed - accepted, "possible": 0 });
+    result["unaccepted"] = json!({ "certain": owed - accepted - possible, "possible": possible });
     let outcome = Outcome::Result {
         args: Map::new(),
         result,
@@ -183,4 +188,35 @@ fn a_line_names_no_end_of_its_breach_as_the_package_that_its_chain_goes_through(
     owed: shop/cart.py can load db/__init__.py
 ";
     assert!(rendered.contains(forbids), "{rendered}");
+}
+
+/// An owed breach that is only possible says so on its line, and a certain one does not.
+///
+/// Scenario: the page's example result and the forbid `shop/no-db` owing two: `shop/cart.py` to `db/__init__.py`, certain, and `shop/web.py` to `db/__init__.py`, possible.
+///
+/// Expected behavior:
+/// - the first reads `owed: shop/cart.py can load db/__init__.py`;
+/// - the second reads `owed, possible: shop/web.py can load db/__init__.py`.
+#[test]
+fn an_owed_breach_that_is_only_possible_says_so() {
+    let owed = |file: &str| {
+        let message = format!("{file} can load db/__init__.py.");
+        breach(
+            FORBID,
+            [file, "db/__init__.py"],
+            &message,
+            &[file, "db/__init__.py"],
+        )
+    };
+    let mut possible = owed("shop/web.py");
+    possible["verdict"] = json!("possibly_broken");
+    possible["chain"][0]["edge"] = json!("possible");
+
+    let rendered = owing(0, 0, 2, &[owed("shop/cart.py"), possible]);
+
+    let lines = "
+    owed: shop/cart.py can load db/__init__.py
+    owed, possible: shop/web.py can load db/__init__.py
+";
+    assert!(rendered.contains(lines), "{rendered}");
 }
