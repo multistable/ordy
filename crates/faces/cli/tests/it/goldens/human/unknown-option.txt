@@ -1,17 +1,5 @@
-format_version: 1
-ok: false
-command: ordy describe
-error:
-  code: usage
-  reason: unknown_option
-  message: The command takes no option of this name.
-  details:
-    option: --nope
-fix: Give only options that the command takes: its description lists its own, and the list of every leaf gives those that every command takes.
-next_actions:
-  -
-    command: ordy describe describe
-    description: Describe `describe`: its template, its parameters and its refusals.
-  -
-    command: ordy describe
-    description: List every leaf of the tree, and the options that every command takes.
+refused: The command takes no option of this name.
+  option: --nope
+  fix: Give only options that the command takes: its description lists its own, and the list of every leaf gives those that every command takes.
+try   ordy describe describe
+      ordy describe

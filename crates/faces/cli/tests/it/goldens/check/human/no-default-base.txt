@@ -1,22 +1,7 @@
-format_version: 1
-ok: false
-command: ordy check
-args: none
-error:
-  code: not_found
-  reason: no_default_base
-  message: No base was named, and the history records no default branch for its remote.
-  details:
-    folder: .
-    remote: origin
-fix: Name the base, as `--base origin/<default branch>` does, or one that a next action offers; in CI, fetch it first: `actions/checkout` with `fetch-depth: 0`, or `--base HEAD^1` on a pull request's test merge with `fetch-depth: 2`.
-next_actions:
-  -
-    command: ordy check --base origin/main
-    description: Check the change against the branch `main` of the remote `origin`.
-  -
-    command: ordy describe check
-    description: Describe `check`: its template, its parameters and its refusals.
-  -
-    command: ordy describe
-    description: List every leaf of the tree, and the options that every command takes.
+refused: No base was named, and the history records no default branch for its remote.
+  folder: .
+  remote: origin
+  fix: Name the base, as `--base origin/<default branch>` does, or one that a next action offers; in CI, fetch it first: `actions/checkout` with `fetch-depth: 0`, or `--base HEAD^1` on a pull request's test merge with `fetch-depth: 2`.
+try   ordy check --base origin/main
+      ordy describe check
+      ordy describe

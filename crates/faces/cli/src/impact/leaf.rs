@@ -100,7 +100,7 @@ pub fn command(engine: Arc<dyn Engine>) -> Command {
     });
     let leaf = Leaf {
         path: PATH.to_owned(),
-        description: "Decide which tests a change owes, each with the chain that says why, which files pull the most tests, and which changed files no test reaches: narrowed to those tests where a fresh recording of a run explains every path that the change touches, else every test, with each ground; and write the decision and the tests to run where `--out` asks.".to_owned(),
+        description: "Decide which tests a change owes, each with the chain that says why, which files pull the most tests, and which changed files no test reaches: narrowed to those tests where nothing changed, or where a fresh recording of a run explains every path that the change touches, else every test, with each ground; and write the decision and the tests to run where `--out` asks.".to_owned(),
         template: "ordy impact [<folder>] [--base <revision>] [--at <revision>] [--recording <file>] [--test <path>] [--out <folder>]".to_owned(),
         parameters: serde_json::from_value(parameters).unwrap_or_default(),
         result: serde_json::from_value(impact_schema()).unwrap_or_default(),

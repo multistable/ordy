@@ -313,7 +313,7 @@ fn answered(printed: &Output) -> (Result<Option<String>, String>, Option<i32>) {
 /// - `/tmp`, which the line for `no_repository` names, is in no repository on this machine: no `.git` stands at it or above it, and `git` finds none;
 /// - each example exits `0` with a result, and that of `init` writes `ordy.toml`;
 /// - each refusing line exits with its reason's class, and is refused with that reason;
-/// - the twelve lines set apart are `ordy profile torn`, `ordy impact torn`, `ordy check torn`, `ordy init torn`, `ordy rules migrate torn` and `ordy rules freeze torn --out flat.ini`, for `not_a_tree`, and the same six of `odd`, for `unbuilt_graph`.
+/// - the twelve lines set apart are `ordy check torn`, `ordy impact torn`, `ordy init torn`, `ordy profile torn`, `ordy rules migrate torn` and `ordy rules freeze torn --out flat.ini`, for `not_a_tree`, and the same six of `odd`, for `unbuilt_graph`.
 #[test]
 fn every_line_that_a_leaf_states_is_answered_as_stated_by_the_program_over_a_prepared_tree() {
     let left = Path::new(env!("CARGO_TARGET_TMPDIR")).join("lines");
@@ -366,14 +366,14 @@ fn every_line_that_a_leaf_states_is_answered_as_stated_by_the_program_over_a_pre
     assert_eq!(
         set_apart,
         [
-            "ordy profile torn",
-            "ordy profile odd",
-            "ordy impact torn",
-            "ordy impact odd",
             "ordy check torn",
             "ordy check odd",
+            "ordy impact torn",
+            "ordy impact odd",
             "ordy init torn",
             "ordy init odd",
+            "ordy profile torn",
+            "ordy profile odd",
             "ordy rules migrate torn",
             "ordy rules migrate odd",
             "ordy rules freeze torn --out flat.ini",

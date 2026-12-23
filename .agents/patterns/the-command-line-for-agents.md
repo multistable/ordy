@@ -14,7 +14,7 @@ The contract is the page [`docs/spec/output.md`](../../docs/spec/output.md): wha
 | to branch without parsing | the exit status is the class of the outcome | section 4 |
 | to know what to do about it | a refusal carries a `fix`, as an instruction | section 2 |
 | to know what to run next | every line carries `next_actions`: commands that run as they are written | section 2, 8.5 |
-| to learn the commands with no document | the tree describes itself: `describe`, and `--help`, which returns the same | section 6 |
+| to learn the commands with no document | the tree describes itself: `describe`, and `--help`, which returns the same with the result's schema by its name | section 6 |
 | to trust that description | a census holds every leaf to what its description declares | 6.4, 6.6 |
 | lines that cannot grow or steer at a caller's choice | a caller's text is carried cut, escaped and bounded | section 8 |
 | to go on working after an upgrade | the format has a version, a reader ignores a field it does not know, and the codes and the exit classes are closed | section 3 |
@@ -48,7 +48,7 @@ A next action is a command that the program takes, with a sentence that says wha
 
 ## The tree describes itself
 
-`ordy describe` returns every leaf with its path and its description, and the options that every command takes. `ordy describe <name>` returns one leaf as it declares itself: its template, the JSON Schema of its arguments and of its result, examples that run as written, its effect, and every refusal that a command line to it can meet. `<path> --help` returns the same, and so does the bare program for the tree.
+`ordy describe` returns every leaf with its path and its description, and the options that every command takes. `ordy describe <name>` returns one leaf as it declares itself: its template, the JSON Schema of its arguments and of its result, examples that run as written, its effect, and every refusal that a command line to it can meet. `<path> --help` returns the same but for the result's schema, which it gives by its name, so that a reader who asks how to call a command is not handed the whole of what it returns; the bare program returns the tree.
 
 A description is a promise, so it is held. The census, in [`crates/faces/cli/tests/it/census.rs`](../../crates/faces/cli/tests/it/census.rs), reads every leaf from the one list, `tree()`, and checks what each declares against what it does: its examples run and meet its schemas, each refusal it lists is provoked by a command line it states, and it lists each refusal that such a command line can meet. Each check must find a leaf made wrong on purpose, in [`crates/faces/cli/tests/it/planted.rs`](../../crates/faces/cli/tests/it/planted.rs).
 

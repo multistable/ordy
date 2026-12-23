@@ -405,7 +405,7 @@ fn every_answer_of_the_leaf_check_is_its_golden_and_exits_as_its_reading_says() 
         branches: vec!["origin/main".to_owned()],
     })));
     let overwrite = std::env::var("GOLDENS").is_ok_and(|value| value == "overwrite");
-    let cases: [(&str, &Tree, &[&str], u8, bool); 8] = [
+    let cases: [(&str, &Tree, &[&str], u8, bool); 9] = [
         ("new", &new, &["check"], 4, false),
         ("no-default-base", &no_base, &["check"], 3, true),
         ("native", &program, &["check", "--base", "HEAD~1"], 0, false),
@@ -432,6 +432,7 @@ fn every_answer_of_the_leaf_check_is_its_golden_and_exits_as_its_reading_says() 
             true,
         ),
         ("described", &program, &["describe", "check"], 0, false),
+        ("help", &program, &["check", "--help"], 0, false),
     ];
     let mut differ = Vec::new();
 

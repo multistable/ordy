@@ -9,9 +9,11 @@
 //! from the change that adds it.
 
 use std::ffi::OsStr;
+use std::path::Path;
 
 use formats::{DEPTH, Outcome};
 use ordy_cli::answer;
+use serde_json::{Value, json};
 
 use self::found::{AT, meets_the_output_schema, run};
 pub(crate) use self::found::{declarations, depths, met, next_actions, refusals, results};
@@ -24,7 +26,7 @@ mod found;
 ///
 /// Expected behavior:
 /// - nothing is found: each path is lower-case words one space apart, each description a sentence, each template and example begins with the program's name and the path, each leaf has an example and two JSON Schemas, and no two leaves share a path;
-/// - the tree's paths are `describe`, `profile`, `why`, `reach`, `dependents`, `query`, `impact`, `check`, `init`, `rules migrate` and `rules freeze`.
+/// - the tree's paths are `check`, `impact`, `init`, `why`, `reach`, `dependents`, `query`, `profile`, `rules migrate`, `rules freeze` and `describe`.
 #[test]
 fn every_leaf_declares_a_path_a_description_a_template_and_an_example() {
     let tree = crate::profile::program();
@@ -38,17 +40,17 @@ fn every_leaf_declares_a_path_a_description_a_template_and_an_example() {
     assert_eq!(
         paths,
         [
-            "describe",
-            "profile",
+            "check",
+            "impact",
+            "init",
             "why",
             "reach",
             "dependents",
             "query",
-            "impact",
-            "check",
-            "init",
+            "profile",
             "rules migrate",
-            "rules freeze"
+            "rules freeze",
+            "describe"
         ]
     );
 }
@@ -121,24 +123,53 @@ fn no_line_that_the_program_prints_nests_deeper_than_the_format_goes() {
     assert_eq!(described.output().depth(), 12);
 }
 
-/// `<path> --help` returns what `describe <path>` returns, for every leaf.
+/// `<path> --help` returns what `describe <path>` returns, with the schema of the leaf's result by its name, for every leaf.
 ///
 /// Scenario: for each leaf of the program's tree, its path with `--help` and `describe` with its path are answered.
 ///
 /// Expected behavior:
-/// - the two answers are the same, to the byte;
-/// - the result is the leaf's own description, under `leaf`, with the leaf's path.
+/// - the result of the second is the leaf's own description, under `leaf`, with the leaf's path;
+/// - the first's is the same, but for the leaf's `result`, which holds references alone: the `$id` of each schema that the second holds whole, in their order, each the name of a committed schema;
+/// - the first's next actions are the second line, and then the list of the tree.
 #[test]
-fn a_path_with_help_returns_what_describe_returns_for_every_leaf() {
+fn a_path_with_help_returns_the_leaf_with_its_result_by_name_for_every_leaf() {
     let tree = crate::profile::program();
+    let committed = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../formats/schemas");
 
     for command in tree.commands() {
         let path = command.leaf().path.as_str();
+        let line = format!("ordy describe {path}");
         let helped = run(&tree, &format!("ordy {path} --help")).unwrap();
-        let described = run(&tree, &format!("ordy describe {path}")).unwrap();
+        let described = run(&tree, &line).unwrap();
 
-        assert_eq!(helped.text(), described.text(), "{path}");
-        assert_eq!(described.output().value()["result"]["leaf"]["path"], path);
+        let mut whole = described.output().value()["result"].clone();
+        assert_eq!(whole["leaf"]["path"], path);
+        let mut named = helped.output().value()["result"].clone();
+        let references = named["leaf"]["result"].take();
+        let schemas = whole["leaf"]["result"].take();
+        assert_eq!(named, whole, "{path}");
+        let each = |of: &Value| {
+            of.get("anyOf").map_or_else(
+                || vec![of.clone()],
+                |several| several.as_array().unwrap().clone(),
+            )
+        };
+        let ids: Vec<Value> = each(&schemas)
+            .iter()
+            .map(|schema| json!({ "$ref": schema["$id"] }))
+            .collect();
+        assert_eq!(each(&references), ids, "{path}");
+        for id in ids {
+            let file = format!("{}.json", id["$ref"].as_str().unwrap());
+            assert!(committed.join(&file).is_file(), "{path}: {file}");
+        }
+        let next: Vec<&str> = helped
+            .output()
+            .next_actions()
+            .iter()
+            .map(|next| next.command.as_str())
+            .collect();
+        assert_eq!(next, [line.as_str(), "ordy describe"]);
     }
 }
 

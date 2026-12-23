@@ -255,7 +255,7 @@ fn golden(case: &str, form: Form) -> PathBuf {
 ///
 /// Expected behavior:
 /// - no check finds anything: the leaf's declarations are in the page's form, its two examples are answered with results that meet its schemas, each refusal that it lists is provoked by the command line that it states, it lists each reason that a command line to it can meet, each next action runs as it is written, and no line nests deeper than the format goes;
-/// - the tree's paths are `describe`, `profile`, `why`, `reach`, `dependents`, `query`, `impact`, `check`, `init`, `rules migrate` and `rules freeze`.
+/// - the tree's paths are `check`, `impact`, `init`, `why`, `reach`, `dependents`, `query`, `profile`, `rules migrate`, `rules freeze` and `describe`.
 #[test]
 fn the_leaf_profile_planted_on_the_program_s_tree_passes_every_check_of_the_census() {
     let tree = program();
@@ -279,17 +279,17 @@ fn the_leaf_profile_planted_on_the_program_s_tree_passes_every_check_of_the_cens
     assert_eq!(
         listed,
         [
-            "describe",
-            "profile",
+            "check",
+            "impact",
+            "init",
             "why",
             "reach",
             "dependents",
             "query",
-            "impact",
-            "check",
-            "init",
+            "profile",
             "rules migrate",
-            "rules freeze"
+            "rules freeze",
+            "describe"
         ]
     );
 }

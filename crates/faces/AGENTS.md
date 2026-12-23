@@ -7,13 +7,13 @@ The row `faces`. A face depends on `formats`, on a context's `application` and o
 - **A face reads nothing of the process:** the command line and each variable arrive as values from the host, so that a test gives its own.
 - **Every refusal is made by its reason's constructor in `formats`,** so that its message and its fix are the registry's text. A reason that a leaf needs and the registry lacks is added to `formats` first, never made here.
 - **A leaf that asks the engine is built over an `Engine` of `run` that its caller gives, calls the one function of its question, and returns what comes back as it is, the application's refusal too,** so that a face decides nothing and a test states what the engine answers. In `cli`, `profile(engine)` gives the one such leaf, made by `Command::asking`, which hands a leaf the program's version and its own words whole, since an argument carries a path cut. `tree(engine)` lists it over the engine that the host composes; the tests give `InMemory`, and `cli/tests/it/profile.rs` runs every check of the census on the program's tree over a stand-in.
-- **A leaf's own rendering is a file of `cli/src/human/`, made from the output alone,** so that `render` needs no tree: `cli/src/human/profile.rs` renders a result that reads as a profile, and every other output is rendered field by field. Held by `cli/src/human/tests.rs`.
+- **A leaf's own rendering is a file of `cli/src/human/`, made from the output alone,** so that `render` needs no tree: `cli/src/human/profile.rs` renders a result that reads as a profile, and an output that no file there takes is rendered field by field. Held by `cli/src/human/tests.rs`.
 - **The output of a command line that the reader refuses carries no `args`; every other output carries them as the leaf read them,** so that a reader sees what was asked.
 - **A next action is a command that the program takes, made from the tree and never from the caller's text:** it begins `ordy `, holds no placeholder and sets no variable, and run back it is answered with a result. Held by the census of the leaves.
 - **A text that the caller gave is carried no longer than `ECHO`, 128 characters, cut with `…`,** so that no line is long at the caller's choice; a refusal's line holds at most 4,096 bytes. Held by the census of the leaves.
-- **`<path> --help` returns what `describe <path>` returns, and the bare program what `describe` returns,** so that help and description never differ.
+- **`<path> --help` returns what `describe <path>` returns, the result's schema by its name, and the bare program what `describe` returns,** so that help and description never differ, and help is short. Held by the census of the leaves.
 - **`--version` returns the version that the host gives, and runs no leaf,** so that a face states no version of its own.
-- **A person asks for the rendering with `--human`, or `ORDY_OUTPUT=human`; the option wins, and a value not understood is refused `invalid_setting`.** The rendering is made from the output alone and is no promise.
+- **A person asks for the rendering with `--human`, or `ORDY_OUTPUT=human`; the option wins, and a value not understood is refused `invalid_setting`.** The rendering is made from the output alone, but for the sentence that opens the tree's page, and is no promise.
 
 ## Map
 

@@ -27,7 +27,7 @@ pub fn command(engine: Arc<dyn Engine>) -> Command {
     question::command(
         Declared {
             of: Of::Dependents,
-            description: "List every file that can load a set of files or external packages, each certain where the lenient reading of the answer's selector names it too and possible otherwise, so that nothing that could load it is missed.",
+            description: "List what can load a set of files or external packages, each file certain where the lenient reading of the answer's selector names it too and possible otherwise, so that nothing that could load it is missed.",
             template: "ordy dependents <to> [--when <point>] [--avoiding <selector>] [--only <selector>] [--exclude <selector>] [--at <revision>]",
             examples: &[
                 "ordy dependents app.py",

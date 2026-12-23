@@ -58,7 +58,7 @@ pub struct Tree {
     pub options: Vec<TreeOption>,
 }
 
-/// What a leaf of the command tree declares: what `describe <path>` and `<path> --help` return, and what the census checks.
+/// What a leaf of the command tree declares: what `describe <path>` returns, what `<path> --help` returns with the schema of its result by name, and what the census checks.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Leaf {
     /// The leaf's path in the tree: lower-case words of letters, digits and hyphens, one space apart.
@@ -77,6 +77,52 @@ pub struct Leaf {
     pub effect: Effect,
     /// The refusals that a command line to this leaf can meet.
     pub errors: Vec<Reason>,
+}
+
+/// Returns `schema` by its name: a reference to the `$id` that it states, each of `anyOf` so where it is one of several, and as it is where it states no name.
+fn named(schema: &Map<String, Value>) -> Map<String, Value> {
+    let by = |key: &str, value: Value| Map::from_iter([(key.to_owned(), value)]);
+    match (schema.get("$id"), schema.get("anyOf")) {
+        (Some(id), _) => by("$ref", id.clone()),
+        (None, Some(Value::Array(several))) => {
+            let several = several.iter().map(|each| {
+                let schema = each.as_object();
+                schema.map_or_else(|| each.clone(), |schema| Value::Object(named(schema)))
+            });
+            by("anyOf", several.collect())
+        }
+        (None, _) => schema.clone(),
+    }
+}
+
+impl Leaf {
+    /// Returns the leaf with the schema of its `result` by its name, `{"$ref": "profile.v2"}` for one, so that a reader who asks what the leaf takes is not handed the whole of what it returns (6.2 of `docs/spec/output.md`).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use ordy_formats::{Effect, Leaf};
+    /// use serde_json::{Map, json};
+    ///
+    /// let result = json!({ "anyOf": [{ "$id": "record.v1", "type": "object" }, { "$id": "compatible.v0" }] });
+    /// let leaf = Leaf {
+    ///     path: "check".to_owned(),
+    ///     description: "Check a change.".to_owned(),
+    ///     template: "ordy check".to_owned(),
+    ///     parameters: Map::new(),
+    ///     result: result.as_object().unwrap().clone(),
+    ///     examples: Vec::new(),
+    ///     effect: Effect::Read,
+    ///     errors: Vec::new(),
+    /// };
+    /// let named = json!({ "anyOf": [{ "$ref": "record.v1" }, { "$ref": "compatible.v0" }] });
+    /// assert_eq!(Some(&leaf.by_name().result), named.as_object());
+    /// ```
+    #[must_use]
+    pub fn by_name(mut self) -> Self {
+        self.result = named(&self.result);
+        self
+    }
 }
 
 /// What `describe` returns: one object whose one key names what it describes.

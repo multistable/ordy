@@ -6,7 +6,7 @@ args:
 result:
   leaf:
     path: impact
-    description: Decide which tests a change owes, each with the chain that says why, which files pull the most tests, and which changed files no test reaches: narrowed to those tests where a fresh recording of a run explains every path that the change touches, else every test, with each ground; and write the decision and the tests to run where `--out` asks.
+    description: Decide which tests a change owes, each with the chain that says why, which files pull the most tests, and which changed files no test reaches: narrowed to those tests where nothing changed, or where a fresh recording of a run explains every path that the change touches, else every test, with each ground; and write the decision and the tests to run where `--out` asks.
     template: ordy impact [<folder>] [--base <revision>] [--at <revision>] [--recording <file>] [--test <path>] [--out <folder>]
     parameters:
       type: object
