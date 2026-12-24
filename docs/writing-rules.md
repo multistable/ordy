@@ -1,6 +1,6 @@
 # Writing rules
 
-How to say in `ordy.toml` what may import what. Sections 1 and 2 are enough for a first rule that holds. Open the others when you need them: each shows one kind of rule in its smallest form, with an import that it refuses and what `ordy check --human` then prints of that rule, `…` standing for lines left out between. Section 14 lists every key. ordy's own tests run every example. Any alpha may change the words of the output.
+How to say in `ordy.toml` what may import what. Sections 1 and 2 are enough for a first rule that holds. Open the others when you need them: each shows one kind of rule in its smallest form, with an import that it refuses and what `ordy check --human` then prints of that rule, `…` standing for lines left out between. Section 14 lists every key. ordy's own tests run every example. Any release may change the words of the output, which are for a person, as [Versioning](versioning.md#the-surfaces-and-their-tiers) says.
 
 | You want to say | Write | Section |
 |---|---|---|
@@ -408,7 +408,7 @@ Both rules look at import statements alone, as `direct = true` does. A package f
 
 A folder with no table of its own, as `domain` here, has neither rule. A folder's table may stand beside one for the folder above it, and then the rules of both hold.
 
-[`ordy init`](spec/init.md) writes these tables for a repository that has none, with what each imports today.
+[`ordy init`](spec/init.md) writes these tables for a repository that declares nothing, with what each imports today.
 
 `ordy init` and `ordy rules migrate` write some names in a longer form, which you may use too. The first unit that `init` writes for this page's project has `match = "//shop/domain"`: `//` is the top of the repository. `unit:domain`, in `reads`, is the unit of that name. `match` takes a module too, without its `.py`, as `//shop/domain/prices`, or a list of folders and modules. In `universe = '"//shop"'` the inner quotes change nothing: they are for a path that holds a space.
 

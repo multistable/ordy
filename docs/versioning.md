@@ -35,7 +35,8 @@ A minor may also hold:
 - behaviour in preview made stable;
 - the removal of a deprecated thing, once it has kept working through one release at least after the release that first warned;
 - a format's next version as the default;
-- the end of support for a version of Python that has reached its end of life.
+- the end of support for a version of Python that has reached its end of life;
+- a system dropped, or its oldest version raised.
 
 So a fix that makes ordy stricter is never a patch: an adopter who admits patches alone never sees CI turn red, or a test go unrun, because of a fix.
 
@@ -155,7 +156,13 @@ Only the latest release receives fixes. `SECURITY.md`, at the repository's root,
 
 ordy supports every version of CPython that has not reached its end of life. Building it from source needs the Rust compiler that `rust-version` names in the root `Cargo.toml`, or a later one.
 
-Each release is built for these systems, none older than its floor: Linux on x86-64 and arm64, with glibc 2.17 or later (`manylinux_2_17`) or musl 1.2 or later (`musllinux_1_2`); macOS 11.0 or later on arm64, and 10.12 or later on x86-64; Windows 10 or later, on x64 and arm64. The program's archives for Linux are linked statically against musl, and run on either. No floor has moved: a floor that rises is a minor, as the end of support for a version of Python is, and whether these systems are a surface of the table above is settled before the first release that is no alpha.
+Each release is built for these systems:
+
+- Linux, on x86-64 and arm64: glibc 2.17 (`manylinux_2_17`) or musl 1.2 (`musllinux_1_2`), or later;
+- macOS: 11.0 or later on arm64, 10.12 or later on x86-64;
+- Windows, on x64 and arm64: 10 or later.
+
+The program's archives for Linux are linked statically against musl, and run on either. A system is dropped, or its oldest version raised, only in a minor release. Each build but the musl wheels is tried on a newer version of its system, not on the oldest one listed.
 
 ## A bad release
 
@@ -244,7 +251,7 @@ The command then gathers the waiting files into the version's release entry, `re
 | that the hosts alone take the workspace's version, that every other crate states one `0.0.N`, and that the Python package states the program's version, in Python's spelling | `tools/xtask/tests/verify/changelog/release/numbers.rs`, over the manifests of the members that the root's manifest lists; `python/tests/test_version.py`, which reads the version from the workspace's manifest |
 | that a release leaves a tree on which the whole `cargo xtask verify` passes | no stage: on a copy of the tree, a first release, a patch and a minor, or an alpha, a second alpha and the release they lead to, are each committed and followed by `cargo xtask verify --base` on the commit before, when the command or a test of the version changes |
 | that `ordy --version` gives the version that the program's manifest states | `crates/hosts/ordy/tests/it/process.rs`, which reads the manifest as cargo gives it to the build: a version written out in the host that equals today's passes it until a release raises the manifest's |
-| the floor of each system | no test: each dry run of `.github/workflows/release.yml` holds every wheel to exactly the platform tags of its floor, and runs each wheel and archive on a runner of its system |
+| the floor of each system | no test: each dry run of `.github/workflows/release.yml` holds every wheel to exactly the platform tags of its floor, and runs each wheel but the musl wheels, and each archive, on a runner of its system |
 | how a release is published: by hand, from `main`, by one job in the environment `release`, one run at a time, which alone is granted an identity token and names the run's own token, with no stored secret read, each of its steps on its own condition and in its order, no status function but on the step that says how to finish, a release or an alpha alone, an alpha's GitHub release a pre-release and a release's not, from the commit that added its entry, with that entry as the command's line, what the release attaches kept before the upload, and `ordy-api` uploaded after `ordy` | `tools/xtask/tests/verify/ci/release/`: the workflow whole, and its allow-lists, against which each way to publish otherwise is planted; `attached.rs` runs the Python of the step that writes the entry's line, and the step that puts the schemas and the registry beside it, and holds that each is summed and attested, `added.rs` runs the step that refuses another commit, at an alpha and at a release, and `versions.rs` the steps that gather and that make the GitHub release, the latter also with a `gh` that fails at each of its two calls, and the one that says how to finish, with a stand-in `git` and `gh`, at a release, at an alpha and at four versions that are neither; that the environment waits for the owner's approval and admits `main` alone, no test: it is the repository's setting |
 | what a reader of the output owes | section 10 of [`spec/output.md`](spec/output.md) |
 | the example of a change's file | `tools/xtask/tests/verify/changelog/table.rs`, which holds it to the form |

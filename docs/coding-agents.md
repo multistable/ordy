@@ -6,7 +6,7 @@ For a team whose coding agents change a repository that ordy checks. There are f
 - keep CI as the backstop;
 - with Claude Code, run the check when an agent stops.
 
-Each script and setting below works with the version of ordy that [section 2](#2-a-commit-hook) names; any alpha may change it.
+Each script and setting below works with the version of ordy that [section 2](#2-a-commit-hook) names. Any release may change the words that ordy prints, which are for a person, as [Versioning](versioning.md#the-surfaces-and-their-tiers) says.
 
 ## 1. Tell the agent
 
@@ -44,7 +44,7 @@ repos:
         name: ordy check
         entry: ordy check --human
         language: python
-        additional_dependencies: ["ordy==0.1.0a12"]
+        additional_dependencies: ["ordy==0.1.0"]
         pass_filenames: false
         always_run: true
 ```
@@ -57,7 +57,7 @@ Both judge the change against the remote's default branch, which `git clone` rec
 
 ## 3. CI, the backstop
 
-Run the job of [section 5 of From import-linter](from-import-linter.md#5-in-ci) on every pull request. An agent can skip its instructions, and `git commit --no-verify` skips the hook. The job judges the pull request whatever ran before. A change of your rules can let through what the same change breaks, so have a code owner look at each change of an `ordy.toml` or a `pyproject.toml`.
+Run the job of [section 5 of From import-linter](from-import-linter.md#5-in-ci) on every pull request. An agent can skip its instructions, and `git commit --no-verify` skips the hook. The job judges the pull request whatever ran before. A change of your rules can let through what the same change breaks, so have a code owner look at each change of an `ordy.toml` or a `pyproject.toml`. Where you write `--compat` in [section 1](#1-tell-the-agent), add `- run: ordy check --compat --human` to the job too, as the end of its section says, and have a code owner look at your contracts' file.
 
 ## 4. Claude Code, optionally
 

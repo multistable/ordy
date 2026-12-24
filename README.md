@@ -54,15 +54,15 @@ If you use [import-linter](https://github.com/import-linter/import-linter), you 
 In a clone of a Python repository, using [uv](https://docs.astral.sh/uv/):
 
 ```sh
-uvx --prerelease allow ordy profile --human
-uvx --prerelease allow ordy check --human
+uvx ordy profile --human
+uvx ordy check --human
 ```
 
 `profile` shows the shape of your codebase: its size and its import cycles. `check` judges your change against the default branch. With no rules of your own, it still refuses new import cycles in your source files, and catches many imports of your own modules that don't exist. To get first rules, run `ordy init`: it writes an `ordy.toml` that allows what each part of your code imports from the others today, and refuses the next import beyond that. Each part is a `[[units]]` in that file, and [Writing rules](https://github.com/multistable/ordy/blob/main/docs/writing-rules.md#8-a-folder-that-says-what-it-imports-and-what-it-offers) shows how to add your own.
 
-It exits with 4 when it refuses a change, so it works as a CI step. On a pull request, check out two commits (`fetch-depth: 2`) and add `--base HEAD^1`, as in [this job](https://github.com/multistable/ordy/blob/main/docs/from-import-linter.md#5-in-ci). In a repository with no remote, add `--base main`.
+`check` exits with 4 when it refuses a change, so it works as a CI step. On a pull request, check out two commits (`fetch-depth: 2`) and add `--base HEAD^1`, as in [this job](https://github.com/multistable/ordy/blob/main/docs/from-import-linter.md#5-in-ci). In a repository with no remote, add `--base main`.
 
-To install it, run `uv tool install --prerelease allow ordy` or `pip install --pre ordy`. It needs Python 3.11 or later.
+To install it, run `uv tool install ordy` or `pip install ordy`. It needs Python 3.11 or later.
 
 ordy keeps a cache so that the next run is quick: in `~/Library/Caches/ordy` on macOS, `~/.cache/ordy` on Linux and `%LOCALAPPDATA%\ordy\cache` on Windows, or in the folder that `ORDY_CACHE_DIR` names by its full path. It takes about 10 MB for Django and 40 MB for Airflow, and what no run has used for 7 days is removed.
 
@@ -83,7 +83,7 @@ Every command prints one line of JSON for agents and scripts, or text with `--hu
 
 ## Status
 
-ordy is an alpha, and any release may change its commands and output. Treat the list from `ordy impact` as the tests to run first. To skip the others safely, ordy needs [a recording of a full test run](https://github.com/multistable/ordy/blob/main/docs/spec/impact.md), which [the recorder](https://github.com/multistable/ordy/blob/main/docs/spec/recorder.md) of the Python package makes: `pip install --pre ordy-api` installs it beside ordy, `pytest -p ordy.recorder --ordy-recording=recording.jsonl` records the run, and `ordy impact --recording recording.jsonl` reads it. A recording is worth making when the list is much shorter than your test suite. In a library whose `__init__.py` imports everything, like httpx, every test loads the file you changed, so the list is every test, and rightly.
+A patch release never breaks your `ordy.toml`, and a minor release may. Most commands, the Python package and some output formats are in preview, and any release may change them: [Versioning](https://github.com/multistable/ordy/blob/main/docs/versioning.md#the-surfaces-and-their-tiers) lists which. Treat the list from `ordy impact` as the tests to run first. To skip the others safely, ordy needs [a recording of a full test run](https://github.com/multistable/ordy/blob/main/docs/spec/impact.md), which [the recorder](https://github.com/multistable/ordy/blob/main/docs/spec/recorder.md) of the Python package makes: `pip install ordy-api` installs it beside ordy, `pytest -p ordy.recorder --ordy-recording=recording.jsonl` records the run, and `ordy impact --recording recording.jsonl` reads it. A recording is worth making when the list is much shorter than your test suite. In a library whose `__init__.py` imports everything, like httpx, every test loads the file you changed, so the list is every test, and rightly.
 
 To build ordy or send a change, start with [CONTRIBUTING.md](https://github.com/multistable/ordy/blob/main/CONTRIBUTING.md).
 
