@@ -135,7 +135,7 @@ refused: a held rule has a new certain breach, or was not judged
 
 ## 4. No contracts yet
 
-`ordy init` drafts the rules of a repository that declares nothing, in `ordy.toml`: a unit for each package or module of the first level that holds two or more, granted what its imports need today and no more. [Writing rules](writing-rules.md) shows each kind of rule that you can write yourself.
+`ordy init` drafts the rules of a repository that declares nothing, in `ordy.toml`: a `[[units]]` for each part that it finds, granted what its imports need today and no more. [Writing rules](writing-rules.md) shows each kind of rule that you can write yourself.
 
 ```text
 $ ordy init
