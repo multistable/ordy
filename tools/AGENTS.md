@@ -12,3 +12,4 @@ Members outside the rows: a tool is no part of the product, and each stands in `
 - [`replay/`](replay/AGENTS.md): the comparers that hold the engine's answers against recorded ones, and the runner of the specification's cases.
 - [`xtask/`](xtask/AGENTS.md): judges a change to the repository, writes the generated files, checks the pinned tools, and answers the hooks, the workflows and a maintainer.
 <!-- end generated map -->
+- `compare/`: a script, its table of cases and a lock for each tool, and no crate: `compare.py` times ordy beside import-linter, grimp and Tach on public projects, and the workflow `bench.yml` runs it.

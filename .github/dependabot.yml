@@ -8,10 +8,11 @@
 # their first days, and a week costs nothing that a pin does not already
 # cost. The wait does not hold a security update back.
 #
-# Two things of the tree are not Dependabot's to move. The compiler's pin,
+# Three things of the tree are not Dependabot's to move. The compiler's pin,
 # `rust-toolchain.toml`: a person moves the toolchain, in a change made for
-# it. And the lock of perch under `tools/xtask/perch/`: its pin is four
-# things that move together, and Dependabot would move one of them.
+# it. The lock of perch under `tools/xtask/perch/`: its pin is four things
+# that move together, and Dependabot would move one of them. And the locks
+# under `tools/compare/`: published figures are of the versions they hold.
 #
 # Its pull requests run `ci-ok` with a token that only reads, and no secret:
 # `.github/workflows/ci.yml` asks for neither.
