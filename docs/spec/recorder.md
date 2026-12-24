@@ -2,9 +2,12 @@
 
 The plugin of pytest that records a run of a suite: which test used which path, written in the format `recording.v1` of section 6 of [`impact.md`](impact.md), so that `ordy impact --recording` can narrow a change to the tests that it owes. This page states what the plugin hears, whom it credits, and which tests its recording speaks for. Where it cannot hear a use, or cannot tell who may depend on it, the recording is written so that `ordy impact` owes more tests, and not fewer; section 5 names the uses for which it cannot. The plugin is in preview: a release may change anything that this page states.
 
+A recording is worth making where the list from `ordy impact` is much shorter than the suite. In a library whose `__init__.py` imports everything, like httpx, every test loads the file that changed, so the list is every test, and rightly.
+
 ## 1. The run
 
 ```sh
+pip install ordy-api
 pytest -p ordy.recorder --ordy-recording=recording.jsonl
 ordy impact --recording recording.jsonl
 ```

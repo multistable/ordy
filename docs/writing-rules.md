@@ -248,7 +248,7 @@ The rule then refuses every name that the store takes from the package itself, a
 
 ## 4. One part starts without another
 
-With `when = "at-import"` the rule counts only what loads as the module itself is imported. Use it to keep a program quick to start, or a small module light.
+With `when = "at-import"` the rule counts only what loads as the module itself is imported. Use it to keep a program quick to start, or a small module light. In Django, importing one template helper into `dateparse.py`, which only parses dates, makes it load the database layer, six imports away.
 
 ```toml
 # ordy.toml
