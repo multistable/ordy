@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["ordy rules migrate", "ordy check"]
+text = "`ordy rules migrate` writes, as the `why` of the exception of an ignored import in a file of the TOML form, `pyproject.toml` or `importlinter.toml`, that the file's comments are not read, and to write its reason there, where it said that the file ignored the import with no reason, which a comment above it may give. With `--human`, `ordy check` ends a check that a finding of the declarations alone refuses with `refused: a declaration has a fault, shown above`, where it said that a declared rule names what is not in the codebase, which a folder on no layer, `not_exhaustive`, says the reverse of."
