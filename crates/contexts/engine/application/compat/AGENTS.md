@@ -30,7 +30,6 @@ Owns:
 - **side**: how the modules at one end of a rule's breaches are named, `Side`: by the module of the file itself, or among modules, `Among`, one list that every rule naming it shares.
 - **migration**: the contracts written as native declarations, `Migration`: the documents to write, what each contract became, `Migrated`, and what was left, `Left`, by its `Cause`.
 - **label**: the word before `:` that opens the comment above an ignored import, with a note in parentheses, `# debt (owner: billing): …`; `debt` writes it as accepts, any other, or none, as an exception.
-- **standing**: of a migration, what the tree itself holds of an external package's name, outside the root packages, a folder or a module's file, `Standing`, which a rule names by its path (2.8 of `docs/spec/migrate.md`).
 - **expanded**: written module by module or unit by unit, `Cause::Expanded`, so that it does not grow as compat's pattern does: a pattern, or an ignored import that one names, that no glob and no match of units names alike on the head.
 - **match**: the units of one `[[units]]` whose `match` holds a `*`, `Match`, that the contracts whose containers, independent modules or ancestors it names share.
 - **left out**: of the migration, a path beneath the roots that compat's walk does not read, and that a rule's universe leaves out by name, since judging it finds a breach that the contract does not have, `Cause::LeftOut`; of a freezing, a rule that the flat file does not write, `Listing::LeftOut`.

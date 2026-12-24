@@ -150,3 +150,63 @@ fn a_rule_that_starts_from_a_module_of_one_file_costs_the_file_no_other() {
     assert_eq!(out.listing.word(), "left_out");
     assert!(out.why.contains("`run`"), "{}", out.why);
 }
+
+/// A contract whose rule judges the root package alone is listed widened where another's folder is a root package of the file, since import-linter follows a route through it.
+///
+/// Scenario: `pkg.a` imports `tests.helpers`, which imports `httpx`; one contract forbids `tests` to `pkg.b`, one `httpx` to `pkg`, and one the same with indirect imports allowed; the three migrated and frozen back.
+///
+/// Expected behavior:
+/// - each is kept, since import-linter follows no route through an external package;
+/// - frozen, the second is broken, and is listed widened, naming `tests`; the others are kept, and nothing else is listed.
+#[test]
+fn a_contract_that_reaches_through_another_s_folder_is_listed_widened() {
+    let mut files = vec![
+        ("pkg/__init__.py", "pkg"),
+        ("pkg/a.py", "pkg.a"),
+        ("pkg/b.py", "pkg.b"),
+    ];
+    files.extend(HELD[0].1);
+    let imports = [
+        ("pkg/a.py", "tests/helpers.py"),
+        ("tests/helpers.py", "ext:httpx"),
+    ];
+    let snapshot = tree(&files, &imports);
+    let graph = Graph::<Head>::of(&snapshot);
+    let contract = |id: &str, from: &str, to: &str, more: &str| {
+        format!(
+            "\n[importlinter:contract:{id}]\nname = {id}\ntype = forbidden\nsource_modules = {from}\nforbidden_modules = {to}\n{more}"
+        )
+    };
+    let given = [
+        "[importlinter]\nroot_package = pkg\ninclude_external_packages = True\n".to_owned(),
+        contract("folder", "pkg.b", "tests", ""),
+        contract("beyond", "pkg", "httpx", ""),
+        contract("direct", "pkg", "httpx", "allow_indirect_imports = True\n"),
+    ]
+    .concat();
+    let migration = migrate(&graph, &[TOP.to_owned()], &Given::Ini(given.clone())).unwrap();
+
+    let frozen = freeze(&graph, &super::declared(&migration));
+
+    let each = |text: &str, id: &str| {
+        let mut read = read_from_the_top(&graph, text).into_iter();
+        read.find_map(|(held, verdict)| (held == id).then_some(verdict))
+    };
+    let ids = ["folder", "beyond", "direct"];
+    let kept = Some("kept".to_owned());
+    assert_eq!(
+        ids.map(|id| each(&given, id)),
+        [kept.clone(), kept.clone(), kept.clone()]
+    );
+    let broken = Some("broken".to_owned());
+    assert_eq!(
+        ids.map(|id| each(&frozen.text, id)),
+        [kept.clone(), broken, kept]
+    );
+    assert_eq!(listed(&frozen), [("pkg/beyond".to_owned(), "widened")]);
+    let why = frozen
+        .listed
+        .first()
+        .map(|listed| listed.why.contains("`tests`"));
+    assert_eq!(why, Some(true));
+}
