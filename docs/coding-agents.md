@@ -57,7 +57,7 @@ Both judge the change against the remote's default branch, which `git clone` rec
 
 ## 3. CI, the backstop
 
-Run the job of [section 5 of From import-linter](from-import-linter.md#5-in-ci) on every pull request. An agent can skip its instructions, and `git commit --no-verify` skips the hook. The job judges the pull request whatever ran before.
+Run the job of [section 5 of From import-linter](from-import-linter.md#5-in-ci) on every pull request. An agent can skip its instructions, and `git commit --no-verify` skips the hook. The job judges the pull request whatever ran before. It passes one that removes a rule, or writes an `[[exceptions]]` for what it breaks, and only prints that it did, so have a code owner of each `ordy.toml` look at its changes.
 
 ## 4. Claude Code, optionally
 

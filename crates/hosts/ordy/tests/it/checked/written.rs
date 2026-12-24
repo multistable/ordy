@@ -17,15 +17,15 @@ const LEFT_OUT: &str = "…";
 /// Files of a project, each text by its path from the top.
 type Files = BTreeMap<String, String>;
 
-/// One example of the page: the section that it stands in, the rule files, what the change adds to which file, where there is one, and the lines of the output that the page shows.
+/// One example of the page: the section that it stands in, the rule files, what the change adds to each file that it touches, and the lines of the output that the page shows.
 #[derive(Default)]
 struct Example {
     /// The heading of its section.
     section: String,
     /// The rule files, each as the page writes it.
     rules: Files,
-    /// The file that the change touches, and the lines that it adds there.
-    change: Option<(String, String)>,
+    /// The files that the change touches, each with the lines that it adds there.
+    change: Files,
     /// What the page shows of the output.
     shown: String,
 }
@@ -94,9 +94,9 @@ fn project() -> Files {
     files
 }
 
-/// Returns each example of the page. A rule file stands until its section ends or the section writes it again, and a change until the rules after it.
+/// Returns each example of the page. A rule file stands until its section ends or the section writes it again, and so does a change, whose files are written one after the other with no output between.
 fn examples() -> Vec<Example> {
-    let (mut examples, mut at) = (Vec::new(), Example::default());
+    let (mut examples, mut at, mut shown) = (Vec::new(), Example::default(), false);
     for (section, word, text) in blocks().into_iter().skip(1) {
         if at.section != section {
             at = Example {
@@ -107,15 +107,22 @@ fn examples() -> Vec<Example> {
         match (word, named(&text)) {
             ("toml", Some((file, _))) => {
                 at.rules.insert(file, text);
-                at.change = None;
             }
-            ("python", change) => at.change = change,
-            (_, _) => examples.push(Example {
-                section: at.section.clone(),
-                rules: at.rules.clone(),
-                change: at.change.clone(),
-                shown: text,
-            }),
+            ("python", change) => {
+                if std::mem::take(&mut shown) {
+                    at.change.clear();
+                }
+                at.change.extend(change);
+            }
+            (_, _) => {
+                shown = true;
+                examples.push(Example {
+                    section: at.section.clone(),
+                    rules: at.rules.clone(),
+                    change: at.change.clone(),
+                    shown: text,
+                });
+            }
         }
     }
     examples
@@ -133,7 +140,7 @@ pub(super) fn rule_files() -> Vec<(String, String, String)> {
     found
 }
 
-/// Runs the check in `folder`, which holds `project`, with the rules of `example` and with `change`, where there is one; returns the exit and what is printed.
+/// Runs the check in `folder`, which holds `project`, with the rules of `example` and with `change`; returns the exit and what is printed.
 ///
 /// # Errors
 ///
@@ -142,17 +149,17 @@ fn checked(
     (folder, home): (&Path, &Path),
     project: &Files,
     example: &Example,
-    change: Option<&(String, String)>,
+    change: &Files,
 ) -> std::io::Result<(Option<i32>, String)> {
     for (file, text) in &example.rules {
         placed(folder, file, text)?;
     }
     let before = |file: &str| project.get(file).map_or("", String::as_str);
-    if let Some((file, added)) = change {
+    for (file, added) in change {
         placed(folder, file, &format!("{}{added}", before(file)))?;
     }
     let printed = asked(folder, home, &["check", "--base", "HEAD", "--human"])?;
-    if let Some((file, _)) = change {
+    for file in change.keys() {
         placed(folder, file, before(file))?;
     }
     for file in example.rules.keys() {
@@ -186,7 +193,8 @@ fn room(name: &str) -> std::io::Result<(std::path::PathBuf, std::path::PathBuf)>
 /// Scenario: the page's project is one revision of a repository; for each example, its rule files and what its change adds stand in the working tree, and the program is asked `check --base HEAD --human`.
 ///
 /// Expected behavior:
-/// - the page holds twenty-three examples, in thirteen sections;
+/// - the page holds twenty-five examples, in thirteen sections;
+/// - the change of two of them touches two files, a package's `__init__.py` and the module that imports from it;
 /// - each output holds the lines that the page shows, those with no `…` between them together, and in the page's order;
 /// - the check exits `4` where these say `BROKEN`, and `0` elsewhere.
 #[test]
@@ -197,7 +205,7 @@ fn each_example_of_the_page_on_writing_rules_prints_what_the_page_shows() {
     let mut wrong = Vec::new();
     for example in &examples {
         let (exit, printed) =
-            checked((&folder, &home), &project, example, example.change.as_ref()).unwrap();
+            checked((&folder, &home), &project, example, &example.change).unwrap();
         let expected = if example.shown.contains("BROKEN") {
             4
         } else {
@@ -217,7 +225,9 @@ fn each_example_of_the_page_on_writing_rules_prints_what_the_page_shows() {
         .map(|example| example.section.as_str())
         .collect();
     sections.dedup();
-    assert_eq!((examples.len(), sections.len()), (23, 13));
+    assert_eq!((examples.len(), sections.len()), (25, 13));
+    let of_two = examples.iter().filter(|example| example.change.len() == 2);
+    assert_eq!(of_two.count(), 2);
 }
 
 /// The page's project passes the check under the rules of every example before the change, so that what the page shows is of the change alone; and rules that set an import aside are refused until the change brings it.
@@ -236,7 +246,7 @@ fn the_project_of_the_page_on_writing_rules_passes_under_each_rule_before_the_ch
 
     let (mut wrong, mut aside) = (Vec::new(), 0);
     for example in &examples {
-        let (exit, printed) = checked((&folder, &home), &project, example, None).unwrap();
+        let (exit, printed) = checked((&folder, &home), &project, example, &Files::new()).unwrap();
         aside += usize::from(example.sets_aside());
         let nothing = printed.contains("_matches_nothing at ordy.toml:");
         let expected = if example.sets_aside() { 4 } else { 0 };

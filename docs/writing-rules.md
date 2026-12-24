@@ -201,6 +201,51 @@ passed
 
 It counts an import under `if TYPE_CHECKING:` too, since the file then knows the name. The rule of section 1 does not, since nothing is loaded.
 
+With `direct = true`, a rule against one module does not see a name of that module that is taken through its package:
+
+```toml
+# ordy.toml
+[[forbid]]
+id = "store-names-no-prices"
+from = "shop/store"
+to = "shop/domain/prices.py"
+direct = true
+```
+
+```python
+# shop/domain/__init__.py
+from shop.domain.prices import TAX
+```
+
+```python
+# shop/store/api.py
+from shop.domain import TAX
+```
+
+```text
+  store-names-no-prices: 0 new, 0 owed, 0 paid
+passed
+```
+
+The store's import names `shop/domain/__init__.py`, and not `shop/domain/prices.py`. Name the package's `__init__.py` in `to` as well, and the same change is refused:
+
+```toml
+# ordy.toml
+[[forbid]]
+id = "store-names-no-prices"
+from = "shop/store"
+to = ["shop/domain/prices.py", "shop/domain/__init__.py"]
+direct = true
+```
+
+```text
+BROKEN store-names-no-prices: shop/store/api.py now names shop/domain/__init__.py.
+  shop/store/api.py:2 imports shop/domain/__init__.py (at import, import statement)  (added by the change)
+  declared: ordy.toml:2
+```
+
+The rule then refuses every name that the store takes from the package itself, and still passes `from shop.domain import orders`, which names another module. It does not see a name that a third module happens to hold, as in `from shop.domain.orders import prices`.
+
 ## 4. One part starts without another
 
 With `when = "at-import"` the rule counts only what loads as the module itself is imported. Use it to keep a program quick to start, or a small module light.
@@ -614,7 +659,7 @@ The ways of loading that `mechanisms` takes:
 | `declared` | A comment beside a call, `# ordy: loads(shop.store)`, that says what it loads. |
 | `conftest`, `basedir` | What pytest loads for a test, and where it looks. |
 
-A `[[units]]`. All but `match` can be left out. `mechanisms`, `when`, `why` and `fix` are tables here, with a value for each kind of rule, as in `why = { reads = "…", layers = "…" }`: `when` takes `layers` and `levels` alone, `mechanisms` takes `reads` and `publishes` too, and `why` and `fix` take those four and `exhaustive`.
+A `[[units]]`. All but `match` can be left out. `mechanisms`, `when`, `why` and `fix` are tables here, with a value by kind of rule, as in `why = { reads = "…", layers = "…" }`: `when` takes `layers` and `levels` alone, `mechanisms` takes `reads` and `publishes` too, and `why` and `fix` take those four and `exhaustive`.
 
 | Key | What it says | If you leave it out |
 |---|---|---|
@@ -627,8 +672,8 @@ A `[[units]]`. All but `match` can be left out. `mechanisms`, `when`, `why` and 
 | `levels` | The units of the match in their order, top first. An entry may be a table, `{ open = ["domain", "store"] }`, for units side by side that may load each other. | no order |
 | `exhaustive` | `true`: every part of the unit must stand on a layer. `{ except = ["…"] }`: every part but these. | `false` |
 | `template` | The template that the units take their other keys from. | none |
-| `when`, `mechanisms`, `mode`, `possible`, `why`, `fix` | As in a `[[forbid]]`. | As in a `[[forbid]]`; `reads` and `publishes` look at the import statements alone |
+| `when`, `mechanisms`, `mode`, `possible`, `why`, `fix` | As in a `[[forbid]]`; `reads` and `publishes` look at the import statements alone, whatever `mechanisms` says. | As in a `[[forbid]]` |
 
-A `[templates.<name>]` takes the keys of a `[[units]]` but `match`, `name`, `template` and `levels`, with `forbid` and `acyclic` for rules of its own (section 10). Its `exceptions = { reads = 1 }` is the most exceptions that each unit's rule of that kind may have, and `exceptions = 1` in one of its own rules that of the rule: none if you leave it out. An `[[exceptions]]` needs `rule`, `from`, `to` and `why`, and an `[[accept]]` those and `owner` (section 13).
+A `[templates.<name>]` takes the keys of a `[[units]]` but `match`, `name`, `template` and `levels`, with `forbid` and `acyclic` for rules of its own (section 10). Its `when`, `mechanisms`, `why` and `fix` take no `levels` either. Its `exceptions = { reads = 1 }` is the most exceptions that each unit's rule of that kind may have, and `exceptions = 1` in one of its own rules that of the rule: none if you leave it out. An `[[exceptions]]` needs `rule`, `from`, `to` and `why`, and an `[[accept]]` those and `owner` (section 13).
 
 An editor that reads JSON Schema checks the file as you type, with [its schema](../crates/formats/schemas/configuration.v1.json). For the exact meaning of a key, down to the last case, there is [the configuration's page](spec/documents.md#3-the-keys), and for everything that a `from` or a `to` can say [the selector's](spec/selector.md#8-the-written-form).
