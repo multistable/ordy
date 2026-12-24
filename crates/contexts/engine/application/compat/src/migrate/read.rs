@@ -36,6 +36,8 @@ pub(super) struct Notes {
     pub(super) lines: Vec<(String, String, usize)>,
     /// Each of its ignored imports as written, with its line and its label.
     pub(super) ignores: Vec<(Import, Option<usize>, Labelled)>,
+    /// Whether the file's comments go unread, as those of the TOML form do.
+    pub(super) unread: bool,
 }
 
 impl Notes {
@@ -111,6 +113,7 @@ fn noted(ini: &Ini, name: &str) -> Notes {
         line,
         lines,
         ignores,
+        unread: false,
     }
 }
 
@@ -141,6 +144,7 @@ pub(super) fn read(given: &Given) -> Result<Read, String> {
             (Some(_) | None, _) => Notes::default(),
         };
         notes.fix = declared.options.get(GUIDANCE).and_then(words);
+        notes.unread = ini.is_none();
         if matches!(contract.form, Form::NotJudged(_)) {
             notes.ignores.clear();
         }

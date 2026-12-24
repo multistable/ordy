@@ -12,6 +12,10 @@ use super::drafts::{Aside, Drafted, Drafting, Target};
 use super::read::{Aside as Kind, Notes};
 use super::sets::{Side, Written, globbed, written};
 
+/// The `why` of an exception of an ignored import with no reason, in a file
+/// of the TOML form: a reason may stand in a comment there, which is not read.
+const UNREAD: &str = "Ignored in the contract file, a TOML file, whose comments are not read: write its reason here.";
+
 /// Returns the ends that `expression` names on `side`, as compat matches
 /// an ignored import's end: the own file of each module that it names,
 /// and, on the imported side where the session reads external packages,
@@ -91,11 +95,12 @@ pub(super) fn drafted<R: Role>(
             .reason
             .clone()
             .filter(|reason| !reason.is_empty())
-            .unwrap_or_else(|| match line {
-                Some(line) => {
+            .unwrap_or_else(|| match (notes.unread, line) {
+                (true, _) => UNREAD.to_owned(),
+                (false, Some(line)) => {
                     format!("Ignored in the contract file at line {line}, with no reason.")
                 }
-                None => "Ignored in the contract file, with no reason.".to_owned(),
+                (false, None) => "Ignored in the contract file, with no reason.".to_owned(),
             });
         for target in &targets {
             drafted.asides.push(Aside {
