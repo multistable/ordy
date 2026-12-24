@@ -1,5 +1,0 @@
-# SPDX-License-Identifier: MIT OR Apache-2.0
-kind = "added"
-breaks = false
-surfaces = ["ordy check", "record.v1"]
-text = "`ordy check` lists in `record.v1`'s `rule_changes`, and with `--human`, each place of the base's configuration and local files that the change removed, changed, declined or added to, compared place by place as they mean, a key left out as the key at its default, an addition only where it loosens what the base declares, a unit that the change moves or names anew standing where its files did, with several merge bases where any of them gives it, and says `unread` where a rule file of the base does not read; it refuses nothing."

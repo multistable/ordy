@@ -2,7 +2,7 @@
 [package]
 name = "ordy-encoded"
 description = "Numbers and runs of bytes written one after another, and read back with no read past their end."
-version = "0.0.12"
+version = "0.0.13"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

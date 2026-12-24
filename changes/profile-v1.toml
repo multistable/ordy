@@ -1,5 +1,0 @@
-# SPDX-License-Identifier: MIT OR Apache-2.0
-kind = "removed"
-breaks = true
-surfaces = ["profile.v1"]
-text = "`profile.v1` is removed: `ordy profile` writes `profile.v2`, which holds version 1's fields under the version `2`; a reader of version 1 refuses it, since a project of version 2 may list two inferred roots, its folder and then its `src`, where version 1 lists one."

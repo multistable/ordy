@@ -1,5 +1,0 @@
-# SPDX-License-Identifier: MIT OR Apache-2.0
-kind = "added"
-breaks = false
-surfaces = ["set.v2", "ordy reach", "ordy dependents", "ordy query"]
-text = "`ordy reach`, `ordy dependents` and `ordy query` write `set.v2`, in place of `set.v1`, at version 2: its fields are version 1's, and a member is `certain` where the lenient reading of the answer's `selector` names it too, which is version 1's meaning wherever the question's sets hold no call; and from 0.1.0 on, what `docs/versioning.md` promises of a stable surface holds for it."
