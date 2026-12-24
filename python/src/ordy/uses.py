@@ -28,7 +28,7 @@ from contextlib import contextmanager, suppress
 from json import JSONDecoder, JSONEncoder
 from stat import S_ISDIR, S_ISREG
 from threading import get_ident
-from types import CodeType, FrameType, ModuleType
+from types import CodeType, FrameType, FunctionType, ModuleType
 from typing import Final, Literal, NamedTuple, cast, get_args
 from urllib.parse import unquote, urlsplit
 
@@ -437,15 +437,17 @@ class Uses:
 
         def wrap(original: Function) -> Function:
             def learned(*args: object, **kwargs: object) -> object:
-                if not self._hearing:
-                    return original(*args, **kwargs)
+                hearing = self._hearing
                 births = self._births
                 actors: set[Actor] = set()
                 asked: Program | None = None
-                with self._kept():
-                    actors = self._actors(_caller())
-                    asked = None if program is None else program(args, kwargs)
+                if hearing:
+                    with self._kept():
+                        actors = self._actors(_caller())
+                        asked = None if program is None else program(args, kwargs)
                 try:
+                    if not hearing:
+                        return original(*args, **kwargs)
                     with self._starting():
                         made = original(*args, **kwargs)
                 except BaseException as error:
@@ -608,10 +610,7 @@ class Uses:
                     self._name(name, _caller())
             return module
 
-        # Python's warnings pass over the frames of the import system, by the
-        # name of their file, to say which line imported a module.
-        imported.__code__ = imported.__code__.replace(co_filename="<frozen importlib._bootstrap>")
-        return imported
+        return _as_the_import_system(imported)
 
     def _imported_by_name(self, original: Function) -> Function:
         def imported_by_name(name: str, package: str | None = None) -> object:
@@ -625,7 +624,7 @@ class Uses:
                     self._name(getattr(module, "__name__", name), _caller())
             return module
 
-        return imported_by_name
+        return _as_the_import_system(imported_by_name)
 
     def _name(self, name: str, frame: FrameType | None) -> None:
         """Credits the load of a module that a name gave, and of each package above it.
@@ -659,6 +658,17 @@ def _unseen(error: BaseException) -> None:
     held = error.__traceback__
     if held is not None:
         error.__traceback__ = held.tb_next
+
+
+def _as_the_import_system(function: FunctionType) -> FunctionType:
+    """Returns `function`, its code named as a file of the import system's.
+
+    Python's warnings pass over the frames of the import system, by the name
+    of their file, to say which line imported a module: so a module that
+    warns of who imported it names the line that it names unheard.
+    """
+    function.__code__ = function.__code__.replace(co_filename="<frozen importlib._bootstrap>")
+    return function
 
 
 def _caller() -> FrameType | None:
