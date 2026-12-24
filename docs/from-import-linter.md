@@ -1,6 +1,6 @@
 # From import-linter
 
-For a team whose import-linter contracts stand in `.importlinter`, in `[tool.importlinter]` of `pyproject.toml` or in `importlinter.toml`: install ordy, judge your contracts as they are, move them into ordy's own rules, and check every pull request. Each output below is that of the version that the job of [section 5](#5-in-ci) installs, shortened only where `…` stands. Any release may change their words, which are for a person, as [Versioning](versioning.md#the-surfaces-and-their-tiers) says.
+For a team whose import-linter contracts stand in `.importlinter`, in `[tool.importlinter]` of `pyproject.toml` or in `importlinter.toml`: install ordy, judge your contracts as they are, move them into ordy's own rules, and check every pull request. Each output below is that of the version that the job of [section 5](#5-in-ci) installs, shortened only where `…` stands. Any release may change its words, which are for a person, as [Versioning](versioning.md#the-surfaces-and-their-tiers) says.
 
 The example is a small project whose `.importlinter` holds two contracts. `shop/web.py` imports `shop.orders` and `shop.prices`, and `shop/orders.py` imports `shop.database`.
 
