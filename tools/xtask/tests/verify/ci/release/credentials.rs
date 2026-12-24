@@ -73,7 +73,7 @@ const CONDITIONS: [&str; 1] = ["${{ always() }}"];
 
 /// The one input that a start by hand takes, as JSON: whether to publish,
 /// a boolean that is false unless it is given.
-const INPUTS: &str = "{\"publish\":{\"description\":\"Publish the alpha that the commit states, after the approval of the environment release: ordy and then ordy-api to Python's package index, then the GitHub release and its tag. A run on main alone may; unticked, the run is a dry run.\",\"type\":\"boolean\",\"default\":false}}";
+const INPUTS: &str = "{\"publish\":{\"description\":\"Publish the release or the alpha that the commit states, after the approval of the environment release: ordy and then ordy-api to Python's package index, then the GitHub release and its tag. A run on main alone may; unticked, the run is a dry run.\",\"type\":\"boolean\",\"default\":false}}";
 
 /// The one job that publishes: in the environment `release`, on a run that
 /// asks for it from `main`, in a concurrency group of its own that keeps a
@@ -131,7 +131,7 @@ const ORDER: [&str; 10] = [
     "Upload the distribution ordy to Python's package index, by trusted publishing",
     "Upload the distribution ordy-api to Python's package index, by trusted publishing",
     "Say how to finish an upload that stopped",
-    "Make the GitHub release, a pre-release, and its tag last",
+    "Make the GitHub release and its tag last",
 ];
 
 /// The release's allow-lists, as the holder takes them.

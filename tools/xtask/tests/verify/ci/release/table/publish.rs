@@ -4,9 +4,8 @@
 //! states beside its name and its script; and its script.
 
 use crate::ci::release::scripts::publish::{
-    GATHER_WHAT_IS_PUBLISHED_AND_REFUSE_A_VERSION_THAT_IS_NO_ALPHA_OR_WHOSE_TAG_STANDS,
-    MAKE_THE_GITHUB_RELEASE_A_PRE_RELEASE_AND_ITS_TAG_LAST,
-    PUT_THE_ATTESTATION_BESIDE_WHAT_THE_RELEASE_ATTACHES,
+    GATHER_WHAT_IS_PUBLISHED_AND_REFUSE_A_VERSION_THAT_IS_NEITHER_A_RELEASE_NOR_AN_ALPHA_OR_WHOSE_TAG_STANDS,
+    MAKE_THE_GITHUB_RELEASE_AND_ITS_TAG_LAST, PUT_THE_ATTESTATION_BESIDE_WHAT_THE_RELEASE_ATTACHES,
     PUT_THE_SCHEMAS_AND_THE_REGISTRY_BESIDE_WHAT_THE_RELEASE_ATTACHES,
     REFUSE_A_COMMIT_THAT_DID_NOT_ADD_THE_RELEASE_ENTRY_OF_ITS_VERSION,
     SAY_HOW_TO_FINISH_AN_UPLOAD_THAT_STOPPED,
@@ -121,10 +120,10 @@ pub(super) const STEPS: [Step; 18] = [
     },
     Step {
         job: "publish",
-        name: "Gather what is published, and refuse a version that is no alpha or whose tag stands",
+        name: "Gather what is published, and refuse a version that is neither a release nor an alpha, or whose tag stands",
         keys: &[],
         run: Some(
-            GATHER_WHAT_IS_PUBLISHED_AND_REFUSE_A_VERSION_THAT_IS_NO_ALPHA_OR_WHOSE_TAG_STANDS,
+            GATHER_WHAT_IS_PUBLISHED_AND_REFUSE_A_VERSION_THAT_IS_NEITHER_A_RELEASE_NOR_AN_ALPHA_OR_WHOSE_TAG_STANDS,
         ),
     },
     Step {
@@ -225,8 +224,8 @@ pub(super) const STEPS: [Step; 18] = [
     },
     Step {
         job: "publish",
-        name: "Make the GitHub release, a pre-release, and its tag last",
+        name: "Make the GitHub release and its tag last",
         keys: &[("env.GH_TOKEN", "${{ github.token }}")],
-        run: Some(MAKE_THE_GITHUB_RELEASE_A_PRE_RELEASE_AND_ITS_TAG_LAST),
+        run: Some(MAKE_THE_GITHUB_RELEASE_AND_ITS_TAG_LAST),
     },
 ];
