@@ -133,7 +133,7 @@ fn built(root: &Path, version: &str) -> Run {
     let mut sums = String::new();
     for (system, archive) in ARCHIVES {
         assert!(written(&format!("{system}/{archive}"), ""));
-        sums.push_str(&format!("{EMPTY} *{archive}\n"));
+        sums.push_str(&[EMPTY, " *", archive, "\n"].concat());
     }
     assert!(written("installers/sha256.sum", &sums));
     run
@@ -246,10 +246,10 @@ fn asked(version: &str) -> String {
 /// Returns the words that `gh` is given where the GitHub release of
 /// `version` is made with `mark` and `notes`, and then published.
 fn made(version: &str, mark: &str, notes: &str) -> String {
-    let archives: String = ARCHIVES
+    let archives = ARCHIVES
         .iter()
-        .map(|(_, archive)| format!("release-github/{archive}\n"))
-        .collect();
+        .map(|(_, archive)| ["release-github/", archive, "\n"].concat())
+        .collect::<String>();
     format!(
         "gh\nrelease\ncreate\nv{version}\n{archives}--repo\n{REPOSITORY}\n--target\n{COMMIT}\n--draft\n{mark}\n--title\nordy {version}\n--notes\n{notes}\n\ngh\nrelease\nedit\nv{version}\n--repo\n{REPOSITORY}\n--draft=false\n\n"
     )

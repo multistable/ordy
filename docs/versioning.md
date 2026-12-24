@@ -143,7 +143,7 @@ A pre-release is `-alpha.N`, `-beta.N` or `-rc.N`, and nothing else. Python's in
 
 **An alpha promises nothing beyond what its reference pages state, and every surface is in preview in it, whatever its tier in the table.** Its reference pages are the pages of [`spec/`](spec/) at its commit, and what they state binds from the first release, an alpha among them: a format's version, for one, rises from then on for any change that a reader of the older version would misread, as section 3 of [`spec/output.md`](spec/output.md) states. An alpha leads to the release that it names: `0.1.0-alpha.1` is the first alpha of 0.1.0, and comes before it.
 
-An alpha is published as a release is: the distribution `ordy`, and then the Python package's, `ordy-api`, on Python's package index, and the program's archives with their checksums on a GitHub release marked as a pre-release. `ordy-api` requires `ordy` at its own version, so that `pip install --pre ordy-api` installs both.
+An alpha is published as a release is: the distribution `ordy`, and then the Python package's, `ordy-api`, on Python's package index, and the program's archives with their checksums on a GitHub release, marked as a pre-release where a release's is the repository's latest. `ordy-api` requires `ordy` at its own version, so that `pip install --pre ordy-api` installs both.
 
 ## Pinning
 
