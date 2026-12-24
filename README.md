@@ -71,7 +71,7 @@ Layers, public interfaces and cycles work the same way. [Writing rules](https://
 How long each takes on public projects, as the median of eleven rounds on one of GitHub's Linux machines, with ordy 0.1.0, import-linter 2.18 and grimp 3.21:
 
 - **[opensre](https://github.com/Tracer-Cloud/opensre)'s own four contracts:** with an empty cache ordy is slower, 0.39 s against import-linter's 0.30 s. With nothing changed it is faster, 0.06 s against 0.23 s.
-- **[home-assistant](https://github.com/home-assistant/core), seven contracts that we drew:** with an empty cache ordy is faster, 7.6 s against import-linter's 19.8 s, and with nothing changed, 6.4 s against 19.6 s, but it takes 1,488 MiB of memory at its peak against 151 MiB.
+- **[home-assistant](https://github.com/home-assistant/core), seven contracts that we drew, one of them very broad:** with an empty cache ordy is faster, 7.6 s against import-linter's 19.8 s, and with nothing changed, 6.4 s against 19.6 s, but it takes 1,488 MiB of memory at its peak against 151 MiB.
 - **home-assistant's import graph, from Python:** with an empty cache ordy is slower, 3.1 s against grimp's 1.1 s. With nothing changed it is faster, 0.53 s against 0.82 s.
 
 [The full comparison](https://github.com/multistable/ordy/blob/main/docs/comparison.md) has all ten cases on two machines, every one where ordy is behind, the source of each cell above, and the command that runs it all again.
