@@ -65,6 +65,8 @@ and 1 more new breach, not shown here: 1 of web-loads-no-store
 refused: a held rule has a new certain breach, or was not judged
 ```
 
+One added import gives `3 new` here, since a breach, which `ordy check` also calls a finding, is one pair of files: the page can now load three files of the store.
+
 `why` and `fix` are yours to write, and optional: they are what a person or an agent reads at the moment that the rule stops them.
 
 `from` and `to` take a file, a folder, a glob such as `shop/*/api.py`, or a list of them. Paths start at the top of the repository.
@@ -361,6 +363,8 @@ Both rules look at import statements alone, as `direct = true` does. A package f
 
 [`ordy init`](spec/init.md) writes these tables for a repository that has none, with what each folder imports today.
 
+`ordy init` and `ordy rules migrate` write some names in a longer form, which you may use too. The first unit that `init` writes for this page's project has `match = "//shop/domain"`: `//` is the top of the repository, where a plain path in the top's `ordy.toml` starts as well. `unit:domain`, in `reads`, is the unit of that name. `match` takes a module too, without its `.py`, as `//shop/domain/prices`, or a list of folders and modules. In `universe = '"//shop"'` the inner quotes change nothing: they are for a path that holds a space.
+
 ## 9. An order from top to bottom
 
 `layers` puts the parts inside one folder in an order, top first. A part may load those beneath it, and none above.
@@ -578,6 +582,8 @@ Neither can wait unused: one that matches nothing refuses the check, so each goe
 
 ## 14. Every key
 
+At the top of the file, `format_version` is the version of the file's form, `1` where you leave it out ([the configuration's page](spec/documents.md#3-the-keys)), and the table `[impact]` holds what you tell `ordy impact` about your tests, such as which of them use a data file ([its page](spec/impact.md#7-the-policy)). `decline` turns default rules off (section 12), and `roots` lists the folders that Python imports from, where ordy does not find them by itself.
+
 A `[[forbid]]` and an `[[acyclic]]`. The first four have no default: a forbid needs `id`, `from` and `to`, and an acyclic `id` and `members`.
 
 | Key | What it says | If you leave it out |
@@ -612,10 +618,10 @@ A `[[units]]`. All but `match` can be left out. `mechanisms`, `when`, `why` and 
 
 | Key | What it says | If you leave it out |
 |---|---|---|
-| `match` | The folder, or the folders by a glob, that the table is about. | |
+| `match` | The folders and modules that the table is about: a path, a glob or a list of them, a module without its `.py`. | |
 | `name` | The name of each unit, with a `*` for each `*` of `match`. | the folder's own name, or what the `*`s stand for |
 | `reads` | What the unit may import from outside itself. | nothing of the repository |
-| `publishes` | What others may import of the unit. | nothing |
+| `publishes` | What others may import of the unit. `{ path = "…", to = "…" }`: what the folders of `to` alone may. | nothing |
 | `open` | `true`: `reads` and `publishes` are not judged. | `false` |
 | `layers` | The parts inside the unit in their order, top first. | no order |
 | `levels` | The units of the match in their order, top first. | no order |
@@ -623,6 +629,6 @@ A `[[units]]`. All but `match` can be left out. `mechanisms`, `when`, `why` and 
 | `template` | The template that the units take their other keys from. | none |
 | `when`, `mechanisms`, `mode`, `possible`, `why`, `fix` | As in a `[[forbid]]`. | As in a `[[forbid]]`; `reads` and `publishes` look at the import statements alone |
 
-At the top of the file, `decline` turns default rules off (section 12), and `roots` lists the folders that Python imports from, where ordy does not find them by itself. An `[[exceptions]]` needs `rule`, `from`, `to` and `why`, and an `[[accept]]` those and `owner` (section 13).
+A `[templates.<name>]` takes the keys of a `[[units]]` but `match`, `name`, `template` and `levels`, with `forbid` and `acyclic` for rules of its own (section 10). Its `exceptions = { reads = 1 }` is the most exceptions that each unit's rule of that kind may have, and `exceptions = 1` in one of its own rules that of the rule: none if you leave it out. An `[[exceptions]]` needs `rule`, `from`, `to` and `why`, and an `[[accept]]` those and `owner` (section 13).
 
 An editor that reads JSON Schema checks the file as you type, with [its schema](../crates/formats/schemas/configuration.v1.json). For the exact meaning of a key, down to the last case, there is [the configuration's page](spec/documents.md#3-the-keys), and for everything that a `from` or a `to` can say [the selector's](spec/selector.md#8-the-written-form).

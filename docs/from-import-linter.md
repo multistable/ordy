@@ -100,7 +100,7 @@ layers = ["import statement"]
 layers = "mentioned"
 ```
 
-Each layer but the top has a rule of its own, as `kedro/layers/runner`. The contract's name goes in a table beside the last two, `[units.why]`, as `layers = "…"`. The `why` of an exception is yours to write as well, where no comment in the contracts' file gave the reason. [Writing rules](writing-rules.md) says what each key does.
+Each layer but the top has a rule of its own, as `kedro/layers/runner`. Write the contract's name yourself, in a table beside the last two: `[units.why]`, with `layers = "…"`. The migration writes that table only from a comment above the contract, as it does a rule's `why`, and never from the name. The `why` of an exception is yours to write as well, where no comment in the contracts' file gave the reason. [Writing rules](writing-rules.md) says what each key does.
 
 Your contracts' file is never written, so `ordy check --compat` reads it as before. `left` lists what was not written, or does not judge as the contract does, each with its cause: a contract of a type you wrote yourself is left `not_migrated`. [The migration's page](spec/migrate.md#6-what-it-answers) has a table of the causes. The command exits `0` whatever it left.
 

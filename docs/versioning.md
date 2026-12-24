@@ -147,7 +147,7 @@ An alpha is published as a release is: the distribution `ordy`, and then the Pyt
 
 ## Pinning
 
-An adopter pins ordy with the key `required-version` of its configuration: ordy refuses to run at a version outside what the key admits. So findings and selections change only when the adopter chooses to upgrade.
+An adopter pins ordy by the version that it installs, as `pip install ordy==<version>` does in the job of [`from-import-linter.md`](from-import-linter.md#5-in-ci). So findings and selections change only when the adopter chooses to upgrade. A key of the configuration, `required-version`, by which ordy refuses to run at a version that the key does not admit, is not built yet.
 
 ## Support
 
@@ -260,7 +260,7 @@ Parts of this page describe what the tools do not do yet:
 - the Python package holds its version, the graph that it opens read-only and the questions that it answers, of [`spec/python.md`](spec/python.md), under the surface `import ordy`, and two plugins of pytest, the recorder of [`spec/recorder.md`](spec/recorder.md), the surface `ordy.recorder`, and the selection of [`spec/selection.md`](spec/selection.md), the surface `ordy.selection`, and grimp's graph of modules, the surface `ordy.grimp`; the package has no hook: what this page says of its hooks binds from the release that brings them;
 - the program takes no `--preview`: no behaviour is in preview, and each of the nineteen surfaces that are, `import ordy`, `ordy.recorder`, `ordy.selection`, `ordy.grimp`, `ordy profile`, `ordy why`, `ordy reach`, `ordy dependents`, `ordy query`, `ordy impact`, `recording.v0`, `compatible.v0`, `ordy check`, `migration.v0`, `ordy rules migrate`, `frozen.v0`, `ordy rules freeze`, `draft.v0` and `ordy init`, is so as a whole;
 - `recording.v0` alone is deprecated, by its change of the kind `deprecated`, and `ordy impact` alone writes a warning of removal: where it reads a recording of version 0, whatever its outcome, one note on standard error, which names 0.2.0, the release that removes the version; the published reader of `crates/formats` writes none, and gives the version that a recording states to its caller;
-- ordy knows the keys of a configuration's top that section 3 of [`spec/documents.md`](spec/documents.md) lists, `format_version`, `decline`, `forbid`, `acyclic`, `units`, `templates`, `impact`, `exceptions` and `accept`, and so no `required-version`;
+- ordy knows the keys of a configuration's top that section 3 of [`spec/documents.md`](spec/documents.md) lists, `format_version`, `decline`, `forbid`, `acyclic`, `units`, `templates`, `impact`, `exceptions`, `accept` and `roots`, and so no `required-version`;
 - each format that ordy writes has one version, and no option offers another; the reader of a recording reads two, version 1 and version 0, and that of `ordy.toml` the same two, as one;
 - only the outputs that the command line's tests hold as goldens are held to read under the newest release's schemas: an output that no golden holds is judged against none, and this page promises nothing of it;
 - the Python package's tests run on one version of CPython, not on each that is supported;
