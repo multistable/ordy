@@ -53,7 +53,7 @@ fn judged(
 ///
 /// Expected behavior:
 /// - each contract is broken where an import joins the rule's two sets, and kept where one joins files that the rule leaves out, as `legacy` to `tools.c` or `core.c` to `app`;
-/// - none is listed but the two whose second set holds `app/data`, of which import-linter reads no file: narrowed.
+/// - none is listed but each one of whose sets holds `app/data`, of which import-linter reads no file: narrowed.
 #[test]
 fn a_forbid_whose_sets_overlap_is_judged_on_each_pair_that_it_judges() {
     let core = ("//app/core", "//app except //app/core");
@@ -98,7 +98,9 @@ fn a_forbid_whose_sets_overlap_is_judged_on_each_pair_that_it_judges() {
     for (sets, imports, verdict) in reaching {
         let (frozen, found) = judged(&imports, sets, None);
         assert_eq!(found, verdict, "{sets:?} {imports:?}: {}", frozen.text);
-        let unread = sets.1.starts_with("//app except");
+        let unread = [sets.0, sets.1]
+            .iter()
+            .any(|set| set.starts_with("//app except"));
         let wanted = unread.then(|| ("it".to_owned(), "narrowed"));
         assert!(listed(&frozen).into_iter().eq(wanted), "{sets:?}");
     }
@@ -121,7 +123,8 @@ fn a_forbid_whose_sets_overlap_is_judged_on_each_pair_that_it_judges() {
     ] {
         let (frozen, found) = judged(&[imports], sets, Some(Value::Boolean(true)));
         assert_eq!(found, verdict, "{sets:?} {imports:?}: {}", frozen.text);
-        assert_eq!(listed(&frozen), [], "{sets:?} {imports:?}");
+        let unread = [("it".to_owned(), "narrowed")];
+        assert_eq!(listed(&frozen), unread, "{sets:?} {imports:?}");
     }
 }
 
@@ -154,7 +157,7 @@ fn a_set_written_module_by_module_names_those_that_import_linter_reads() {
 /// Scenario: from `//app/*`, which names every file of `app`, to `legacy`, where `web.b` imports `legacy.x`, and where one file of `legacy` imports another, each reaching and direct; from `m` to itself and an external package; from `m` to `m`; from `data`, of no `__init__.py`, to itself and an external package; and from `web` less `app`, which is no file, to `core`.
 ///
 /// Expected behavior:
-/// - the first four are broken, and listed narrowed where they are not direct;
+/// - the first four are broken, each listed narrowed for `app/data`, of which import-linter reads no file, and once more where they are not direct;
 /// - the one from `m` to itself and an external package that it imports is broken, by that import;
 /// - the last three are left out, and no contract is written.
 #[test]
@@ -166,10 +169,11 @@ fn a_forbid_whose_sets_share_a_file_is_listed_and_one_of_a_file_and_itself_is_le
     ] {
         let (reaching, found) = judged(&[import], every, None);
         assert_eq!(found, "broken", "{}", reaching.text);
-        assert_eq!(listed(&reaching), [("it".to_owned(), "narrowed")]);
+        let narrowed = ("it".to_owned(), "narrowed");
+        assert_eq!(listed(&reaching), [narrowed.clone(), narrowed.clone()]);
         let (direct, found) = judged(&[import], every, Some(Value::Boolean(true)));
         assert_eq!(found, "broken", "{}", direct.text);
-        assert_eq!(listed(&direct), []);
+        assert_eq!(listed(&direct), [narrowed]);
     }
 
     let outward = [("app/m.py", "ext:requests")];

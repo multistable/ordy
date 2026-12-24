@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The freezing's one entry, `freeze`: each declaration placed and read for its flat form, drafted, and written as one file, with what is listed.
 
+use std::collections::BTreeSet;
+
 use declarations::{Declarations, Placed, Resolved, resolve};
 use graph::{Graph, Point, Role};
 use rules::{Declaration, Form, Place};
@@ -26,6 +28,8 @@ struct Drafts {
     generations: Vec<Generation>,
     /// What is listed, in no order.
     listed: Vec<Listed>,
+    /// Whether a rule asks that the file include external packages.
+    outward: bool,
 }
 
 /// Returns where `declaration` stands; the top's first line where no file
@@ -67,6 +71,7 @@ impl Drafts {
             Ok(settings) => settings,
             Err(why) => return self.list(Listing::LeftOut, declaration, why),
         };
+        self.outward |= settings.outward;
         let read = match &declaration.rule.form {
             Form::Forbid { .. } => {
                 let reading = forbids::Reading {
@@ -285,9 +290,13 @@ pub fn freeze<R: Role>(graph: &Graph<'_, R>, declarations: &Declarations) -> Fro
     let contracts = groups::protected(contracts);
     let (point, mut kept, left) = written::parted(contracts);
     drafts.listed.extend(minority(point, &left));
-    let imports = Imports::of((graph, &names), point, |_| true);
+    let none = BTreeSet::new();
+    let imports = Imports::of((graph, &names), point, (|_: &str| true, &none));
     let roots = roots::roots(&names, &imports, &kept);
-    let read = Imports::of((graph, &names), point, |module| names.reads(module, &roots));
+    let outward = drafts.outward || kept.iter().any(|contract| !contract.external.is_empty());
+    let whole = if outward { &roots } else { &none };
+    let within = |module: &str| names.reads(module, &roots);
+    let read = Imports::of((graph, &names), point, (within, whole));
     let reading = (&names, &read, &resolved.units[..]);
     let ignored = ignores::ignored(reading, &resolved.asides, &mut kept);
     drafts.listed.extend(aside_listed(ignored));
@@ -297,7 +306,7 @@ pub fn freeze<R: Role>(graph: &Graph<'_, R>, declarations: &Declarations) -> Fro
     for (listing, found) in [(Listing::Narrowed, narrowed), (Listing::Widened, widened)] {
         drafts.listed.extend(told(&kept, listing, found));
     }
-    let (text, contracts) = written::file((point, &roots), kept);
+    let (text, contracts) = written::file((point, &roots, outward), kept);
     drafts.listed.sort();
     drafts.listed.dedup();
     Frozen {

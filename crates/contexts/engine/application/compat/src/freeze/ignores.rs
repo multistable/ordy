@@ -11,6 +11,8 @@ use super::frozen::{Contract, Kind, Listing};
 use super::imports::Imports;
 use super::names::{Names, expressed, names_alone};
 use super::sets::{Modules, keeps_glob, read};
+use crate::contract::UNMATCHED;
+use crate::ini::Text;
 
 /// An ignored import as it is written: its importer and what it imports.
 type Import = (String, String);
@@ -128,6 +130,10 @@ struct Written {
     /// Those that it would write and that grimp does not take, for the name
     /// of one of their modules.
     untaken: BTreeSet<Import>,
+    /// Whether some may match no import: into a folder with no `__init__.py`
+    /// and an installed package of its name, of which what is installed where
+    /// import-linter runs decides by which name it reads an import.
+    unsure: bool,
 }
 
 /// Returns the ignored imports that `placed`, an aside of a rule whose
@@ -149,9 +155,10 @@ fn written(
         return Err("Its ends take modules out, or name an external package as the importer, which an ignored import cannot.".to_owned());
     }
     let taken = |(importer, imported): &Import| expressed(importer) && expressed(imported);
+    let unsure = !to.installed.is_empty();
     let matched = pairs(placed, (&from, &to), kind)
         .into_iter()
-        .filter(|(importer, imported)| imports.matched((importer, imported)));
+        .filter(|(importer, imported)| unsure || imports.matched((importer, imported)));
     let (mut written, untaken): (Vec<Import>, Vec<Import>) = matched.partition(taken);
     let mut untaken: BTreeSet<Import> = untaken.into_iter().collect();
     if matches!(placed.aside.taken, Taken::Accept { .. }) && kind != Kind::Siblings {
@@ -184,6 +191,7 @@ fn written(
         imports: written,
         external,
         untaken,
+        unsure,
     })
 }
 
@@ -217,6 +225,14 @@ pub(super) fn ignored(
             Ok(written) => {
                 let above = comment(placed);
                 contract.external.extend(written.external);
+                let quiet = (UNMATCHED.0, Text::One("none".to_owned()));
+                if written.unsure {
+                    let why = "What is installed where import-linter runs decides by which name it finds this import, so its contract refuses no ignored import that matches nothing: one that is no longer needed goes unsaid.";
+                    listed.push((Listing::Narrowed, placed.clone(), why.to_owned()));
+                    if !contract.options.contains(&quiet) {
+                        contract.options.push(quiet);
+                    }
+                }
                 for (importer, imported) in &written.untaken {
                     let why = format!(
                         "It masks `{importer} -> {imported}`, and import-linter refuses the whole file for an ignored import of a module whose name holds more than letters, digits and `_`."

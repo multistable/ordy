@@ -89,9 +89,11 @@ fn section(contract: &Contract, id: &str) -> Section {
 }
 
 /// Returns `contracts`, which follow the imports up to `point`, written as
-/// one file whose root packages are `roots`, with each contract written.
+/// one file whose root packages are `roots`, and which includes external
+/// packages where `outward` says so or a contract names one, with each
+/// contract written.
 pub(super) fn file(
-    (point, roots): (Point, &BTreeSet<String>),
+    (point, roots, outward): (Point, &BTreeSet<String>, bool),
     mut contracts: Vec<Contract>,
 ) -> (String, Vec<Flat>) {
     contracts.sort_by(|one, other| one.place.cmp(&other.place));
@@ -99,10 +101,8 @@ pub(super) fn file(
         "root_packages".to_owned(),
         super::frozen::lines(roots.iter().cloned()),
     )];
-    if contracts
-        .iter()
-        .any(|contract| !contract.external.is_empty())
-    {
+    let mut named = contracts.iter().map(|contract| &contract.external);
+    if outward || named.any(|external| !external.is_empty()) {
         session.push((
             "include_external_packages".to_owned(),
             Text::One("True".to_owned()),

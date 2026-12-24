@@ -215,6 +215,7 @@ fn exhausted(
         point: Point::Mentioned,
         roots: None,
         listed: Vec::new(),
+        outward: false,
     };
     Ok((contract, settings))
 }

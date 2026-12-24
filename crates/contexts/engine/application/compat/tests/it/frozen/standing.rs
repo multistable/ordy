@@ -5,7 +5,7 @@ use graph::{Graph, Head, TOP};
 use ordy_compat::{Frozen, Given, Listing, freeze, migrate};
 
 use super::declared::{document, forbid_of, listed, table, text, tree};
-use super::judged::{frozen, held, read_from_the_top};
+use super::judged::{aside, frozen, held, read_from_the_top};
 
 /// Each way in which a tree holds `tests`: the file that is imported, and
 /// the files that it holds, each with its module, none of one that no import
@@ -114,7 +114,7 @@ fn a_contract_on_a_package_of_the_tree_has_its_verdict_frozen_or_is_left_out() {
 ///
 /// Expected behavior:
 /// - each contract is broken;
-/// - its rules, frozen, are each listed narrowed and nothing else, with a why that names `tests/unit`;
+/// - its rules, frozen, are each listed narrowed and nothing else, with a why that names `tests/unit`; and the file does not include external packages, which would turn its other contracts;
 /// - a rule from `pkg.a` to `tests` whose universe leaves `tests/unit` out is not listed.
 #[test]
 fn a_contract_on_a_folder_that_is_read_in_part_is_listed_narrowed() {
@@ -145,6 +145,10 @@ fn a_contract_on_a_folder_that_is_read_in_part_is_listed_narrowed() {
             assert_eq!(one.listing, Listing::Narrowed, "{contract}: {}", one.why);
             assert!(one.why.contains("`tests/unit`"), "{contract}: {}", one.why);
         }
+        assert!(
+            !frozen.text.contains("include_external_packages"),
+            "{contract}"
+        );
     }
     let mut less = held();
     less.retain(|(key, _)| *key != "universe");
@@ -155,6 +159,176 @@ fn a_contract_on_a_folder_that_is_read_in_part_is_listed_narrowed() {
     let less = forbid_of("it", 1, ("//pkg/a.py", "//tests"), &less);
     let less = frozen(&graph, &document(&[less], &[]));
     assert_eq!((less.contracts.len(), listed(&less)), (1, vec![]));
+}
+
+/// Returns what the rules of `contract`, migrated on `graph`, are frozen to there, once its file and the frozen one are held to have one contract each, whose verdict is `verdict`.
+fn kept_alike(graph: &Graph<'_, Head>, contract: &str, verdict: &str) -> Frozen {
+    let (given, frozen) = refrozen(graph, contract);
+    for text in [&given, &frozen.text] {
+        let read = read_from_the_top(graph, text);
+        let verdicts: Vec<&str> = read.iter().map(|(_, verdict)| verdict.as_str()).collect();
+        assert_eq!(verdicts, [verdict], "{text}");
+    }
+    frozen
+}
+
+/// A contract on a folder with no `__init__.py` has, frozen back, the verdict that it had on an import of the folder's own file and on one of what an installed package of its name holds, whatever its type, and so has one that ignores the import: the file includes external packages, and import-linter reads a name that it finds in neither as the root package's own module.
+///
+/// Scenario: `tests`, a folder with no `__init__.py`, of which `pkg.a` and `pkg.b` import its own file, one that import-linter does not read in a package of the folder, or what an installed package alone holds, `tests.installed`. A contract of each form keeps `pkg.a` from `tests`, each migrated and frozen back; so does each with the import ignored, with no label and as a `debt`; two accepts by hand of a rule that `pkg.a` breaks through `pkg.b` alone, from each of the two; and each of the two forms that import-linter takes on a package that nothing imports, on the same tree where nothing imports `tests`.
+///
+/// Expected behavior:
+/// - each contract is broken, before and after, and nothing is listed;
+/// - each that ignores the import is kept, before and after, and ignores the package and what is below it, since what is installed decides which of the two import-linter finds; so its contract does not refuse the file for an ignored import that matches nothing, which is listed narrowed;
+/// - the first accept is written with the import by which the route leaves `pkg.a`, and the contract is kept, with one option for both;
+/// - each of those two, on the tree with no import, has a file that includes external packages all the same, and nothing is listed.
+#[test]
+fn a_contract_on_a_folder_finds_what_no_module_of_the_root_packages_is() {
+    let files = [
+        ("pkg/__init__.py", "pkg"),
+        ("pkg/a.py", "pkg.a"),
+        ("pkg/b.py", "pkg.b"),
+        ("pkg/c.py", "pkg.c"),
+        ("tests/helpers.py", "tests.helpers"),
+        ("tests/unit/__init__.py", "tests.unit"),
+        ("tests/unit/gen/deep.py", "tests.unit.gen.deep"),
+    ];
+    for imported in [
+        "tests/helpers.py",
+        "tests/unit/gen/deep.py",
+        "ext:tests.installed",
+    ] {
+        let snapshot = tree(&files, &[("pkg/a.py", imported), ("pkg/b.py", imported)]);
+        let graph = Graph::<Head>::of(&snapshot);
+        let routed = tree(&files, &[("pkg/a.py", "pkg/b.py"), ("pkg/b.py", imported)]);
+        let routed = Graph::<Head>::of(&routed);
+        let ends = ("//pkg/a.py", "//tests union ext:tests");
+        let mut settings = held();
+        settings.retain(|(key, _)| *key != "universe");
+        settings.push(("universe", text("//pkg union //tests")));
+        let owed = [("why", text("Old.")), ("owner", text("us"))];
+        let tables = [
+            forbid_of("it", 1, ends, &settings),
+            aside(("accept", 2), "it", ends, &owed),
+            aside(("accept", 3), "it", ("//pkg/b.py", ends.1), &owed),
+        ];
+        let accepted = frozen(&routed, &document(&tables, &[])).text;
+        for line in [
+            "    pkg.a -> pkg.b\n",
+            "\nunmatched_ignore_imports_alerting",
+        ] {
+            assert_eq!(accepted.matches(line).count(), 1, "{accepted}");
+        }
+        let verdicts = read_from_the_top(&routed, &accepted);
+        assert!(
+            verdicts.iter().all(|(_, verdict)| verdict == "kept"),
+            "{accepted}"
+        );
+        let untouched = tree(&files, &[]);
+        let untouched = Graph::<Head>::of(&untouched);
+        for (at, contract) in CONTRACTS.into_iter().enumerate() {
+            assert_eq!(kept_alike(&graph, contract, "broken").listed, []);
+            for label in ["", "    # debt: Old.\n"] {
+                let ignoring = format!("{contract}ignore_imports =\n{label}    pkg.a -> tests\n");
+                let frozen = kept_alike(&graph, &ignoring, "kept");
+                assert!(!frozen.listed.is_empty(), "{ignoring}");
+                for one in &frozen.listed {
+                    let quiet = one.why.contains("goes unsaid");
+                    let accept = !label.is_empty() && one.listing == Listing::Widened;
+                    assert!(quiet || accept, "{ignoring}: {}", one.why);
+                    assert_eq!(quiet, one.listing == Listing::Narrowed, "{}", one.why);
+                }
+                for line in [
+                    "    pkg.a -> tests\n",
+                    "    pkg.a -> tests.**\n",
+                    "\nunmatched_ignore_imports_alerting = none\n",
+                ] {
+                    assert_eq!(frozen.text.matches(line).count(), 1, "{}", frozen.text);
+                }
+            }
+            if at > 1 {
+                continue;
+            }
+            let (_, frozen) = refrozen(&untouched, contract);
+            assert_eq!(frozen.listed, [], "{contract}");
+            assert!(
+                frozen.text.contains("\ninclude_external_packages = True\n"),
+                "{}",
+                frozen.text
+            );
+        }
+    }
+}
+
+/// A rule either of whose sets holds files that import-linter does not read in their package is listed narrowed, with the set and the folder that has no `__init__.py`, whatever its universe; and one that leaves them out is not.
+///
+/// Scenario: `app`, a package of source files whose folder `gen` has no `__init__.py`, with the package `gen/deep` below it, and whose file `plugins/plug.py` an import names `plug`; nothing imports anything. Rules by hand, each on the universe `//app` and on none: from `app/a.py` to `lib`, to the files `x.py` two folders down, to `app/gen`'s package below it beside `lib` and `app/data`, and to `app/plugins/plug.py` beside those two; from `app` and from `app` without its two folders to `lib`.
+///
+/// Expected behavior:
+/// - each that holds a file of `gen` or `plugins` is listed narrowed once, naming the set, and `app/gen` or `app/plugins/plug.py`, and no folder below;
+/// - the others are not listed narrowed.
+#[test]
+fn a_rule_that_holds_files_that_no_contract_reads_is_listed_narrowed() {
+    let files = [
+        ("app/__init__.py", "app"),
+        ("app/a.py", "app.a"),
+        ("app/data/__init__.py", "app.data"),
+        ("app/data/deep/__init__.py", "app.data.deep"),
+        ("app/data/deep/x.py", "app.data.deep.x"),
+        ("app/gen/deep/__init__.py", "app.gen.deep"),
+        ("app/gen/deep/x.py", "app.gen.deep.x"),
+        ("app/plugins/plug.py", "plug"),
+        ("lib/__init__.py", "lib"),
+    ];
+    let snapshot = tree(&files, &[]);
+    let graph = Graph::<Head>::of(&snapshot);
+    let gen_second = Some(["second", "`app/gen`"]);
+    for (from, to, wanted) in [
+        ("//app/a.py", "//lib", None),
+        ("//app/a.py", "//app/*/deep/x.py", gen_second),
+        (
+            "//app/a.py",
+            "//lib union (//app/data union //app/gen/deep)",
+            gen_second,
+        ),
+        (
+            "//app/a.py",
+            "//lib union //app/plugins/plug.py union //app/data",
+            Some(["second", "`app/plugins/plug.py`"]),
+        ),
+        ("//app", "//lib", Some(["first", "`app/gen`"])),
+        (
+            "//app except //app/gen",
+            "//lib",
+            Some(["first", "`app/plugins/plug.py`"]),
+        ),
+        (
+            "//app except (//app/gen union //app/plugins)",
+            "//lib",
+            None,
+        ),
+    ] {
+        for universe in [Some("//app union //lib"), None] {
+            let mut settings = held();
+            settings.retain(|(key, _)| *key != "universe");
+            settings.extend(universe.map(|universe| ("universe", text(universe))));
+            let rule = forbid_of("it", 1, (from, to), &settings);
+
+            let frozen = frozen(&graph, &document(&[rule], &[]));
+
+            let narrowed = frozen.listed.iter().filter(|one| {
+                one.listing == Listing::Narrowed && one.why.contains("does not read in its package")
+            });
+            let narrowed: Vec<&str> = narrowed.map(|one| one.why.as_str()).collect();
+            let named = |why: &&str| {
+                wanted.is_some_and(|words| words.iter().all(|word| why.contains(word)))
+            };
+            assert_eq!(
+                (narrowed.len(), narrowed.iter().all(named)),
+                (usize::from(wanted.is_some()), true),
+                "{from} {to} {universe:?}: {narrowed:?}"
+            );
+        }
+    }
 }
 
 /// A rule that starts from a module of one file is left out, and costs the file no other rule: import-linter refuses the whole file for a root package that is no package.

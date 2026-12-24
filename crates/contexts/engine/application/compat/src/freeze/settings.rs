@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use graph::{Graph, IMPORT_STATEMENT, Point, Role};
+use graph::{Graph, IMPORT_STATEMENT, Kind, Point, Role, Selector};
 use rules::{Declaration, Form, Mode, Rule, Universe};
 
 use super::frozen::Listing;
@@ -22,6 +22,12 @@ pub(super) struct Settings {
     pub(super) roots: Option<BTreeSet<String>>,
     /// What the flat file writes otherwise than it says, each with why.
     pub(super) listed: Vec<(Listing, String)>,
+    /// Whether its second set names a folder with no `__init__.py` and an
+    /// installed package of its name, so that the file must include external
+    /// packages: import-linter then reads an import of what its walk finds
+    /// in neither as one of the root package's own module (3.6 of
+    /// `docs/spec/compat.md`).
+    pub(super) outward: bool,
 }
 
 /// Returns what a rule that judges the source files alone, as one that names
@@ -136,21 +142,70 @@ fn universal(
     }
 }
 
-/// Returns the first folder of a file of the forbid `rule`'s second set and
-/// universe, one that the rule names, that import-linter does not read in
-/// the package that holds it, as of a folder with no `__init__.py`: an
-/// import of that file breaches the rule, and no contract finds it.
-fn unread<R: Role>(graph: &Graph<'_, R>, names: &Names, rule: &Rule) -> Option<String> {
-    let (Form::Forbid { to, .. }, Universe::Named(universe)) = (&rule.form, &rule.universe) else {
-        return None;
+/// Returns the path of each file of `held` that the forbid `rule` judges and
+/// that import-linter does not read, though an import can name it, as one of
+/// a folder with no `__init__.py` in a package.
+fn unread<'b, R: Role>(
+    (graph, names): (&Graph<'b, R>, &Names),
+    rule: &Rule,
+    held: &Selector,
+) -> Vec<&'b str> {
+    let universe = match &rule.universe {
+        Universe::Named(universe) => set(graph, universe.selector()),
+        Universe::Sources | Universe::WithTests => None,
     };
-    let (to, universe) = (set(graph, to)?, set(graph, universe.selector())?);
-    let files = to
-        .files(graph)
-        .filter(|file| universe.holds_file(graph, *file));
-    let mut paths = files.filter_map(|file| graph.path(file));
-    let path = paths.find(|path| names.module(path).is_some() && names.unread(path))?;
-    path.rsplit_once('/').map(|(folder, _)| folder.to_owned())
+    let judged = |file| match &universe {
+        Some(universe) => universe.holds_file(graph, file),
+        None => rule.universe != Universe::Sources || graph.kind(file) == Some(Kind::Source),
+    };
+    let files = set(graph, held).into_iter().flat_map(|held| {
+        let files: Vec<_> = held.files(graph).filter(|file| judged(*file)).collect();
+        files
+    });
+    files
+        .filter_map(|file| graph.path(file))
+        .filter(|path| names.unread(path) && names.module(path).is_some())
+        .collect()
+}
+
+/// Reads into `settings` what the sets of `declaration`, a forbid, hold that
+/// no module of the file's root packages is, by what they name and not by
+/// what is imported today: what an installed package holds below the name of
+/// a folder of the tree, for which the file includes external packages; and
+/// each file that is [`unread`], for which the rule is listed narrowed, but
+/// one of such a folder in its second set.
+fn unheld<R: Role>(
+    (graph, names): (&Graph<'_, R>, &Names),
+    declaration: &Declaration,
+    settings: &mut Settings,
+) {
+    let Form::Forbid { subject, to, .. } = &declaration.rule.form else {
+        return;
+    };
+    let told = read(names, to).unwrap_or_default();
+    let found = |path: &&str| {
+        let mut parts = names.module(path).unwrap_or(path).split('.');
+        parts.next().is_some_and(|top| told.installed.contains(top))
+    };
+    let rule = &declaration.rule;
+    let from = unread((graph, names), rule, &subject.set);
+    let mut into = unread((graph, names), rule, to);
+    into.retain(|path| !found(path));
+    settings.outward = !told.installed.is_empty();
+    for (which, paths, misses) in [
+        ("first", from, "misses an import that one of them makes"),
+        ("second", into, "may miss an import of one of them"),
+    ] {
+        if let Some(path) = paths.first() {
+            settings.listed.push((
+                Listing::Narrowed,
+                format!(
+                    "Its {which} set holds `{}`, which import-linter does not read in its package, as a folder with no `__init__.py`, so that its contract {misses}.",
+                    names.skipped(path)
+                ),
+            ));
+        }
+    }
 }
 
 /// Returns the settings of a rule whose mode is `mode`, which follows the
@@ -176,6 +231,7 @@ pub(super) fn held<'l>(
         point,
         roots: None,
         listed,
+        outward: false,
     })
 }
 
@@ -204,13 +260,6 @@ pub(super) fn settings<R: Role>(
             "Its contract asks for the root package `{module}`, which is a module of one file, and import-linter refuses the whole file for a root package that is no package."
         ));
     }
-    if let Some(folder) = unread(graph, names, &declaration.rule) {
-        settings.listed.push((
-            Listing::Narrowed,
-            format!(
-                "Its second set holds files of `{folder}`, a folder that import-linter does not read in its package, as one with no `__init__.py`, so that no contract finds an import of them."
-            ),
-        ));
-    }
+    unheld((graph, names), declaration, &mut settings);
     Ok(settings)
 }

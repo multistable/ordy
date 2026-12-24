@@ -16,6 +16,11 @@ pub(super) struct Modules {
     pub(super) names: BTreeSet<String>,
     /// The external packages, by their dotted names.
     pub(super) external: BTreeSet<String>,
+    /// Those that a path names too, each a root package of the file and no
+    /// external one: a folder with no `__init__.py`, and what an installed
+    /// package of its name holds beside it. Those of a whole set, as [`read`]
+    /// returns it.
+    pub(super) installed: BTreeSet<String>,
     /// Whether one of its paths is a package's own file alone, which a
     /// contract writes as the module without its descendants.
     pub(super) own: bool,
@@ -71,9 +76,8 @@ enum Globs {
 /// that names nothing that a contract can write.
 pub(super) fn read(names: &Names, selector: &Selector) -> Result<Modules, String> {
     let mut modules = reading(names, selector, Globs::AtHead)?;
-    // A folder with no `__init__.py` that is named by its path and by its
-    // name is a root package of the file, and no external package beside it.
     let held = &modules.names;
+    modules.installed = modules.external.intersection(held).cloned().collect();
     modules.external.retain(|package| !held.contains(package));
     if modules.names.is_empty() && modules.external.is_empty() {
         return Err(unnamed(&selector.to_string()));
@@ -285,6 +289,7 @@ fn globbed(names: &Names, kept: &Selector, taken: Option<&Selector>) -> Option<M
         external: external.into_iter().collect(),
         own: globbed.own,
         taken: globbed.taken,
+        ..Modules::default()
     })
 }
 
