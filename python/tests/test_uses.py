@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 """The tests of `ordy.uses`: each makes its uses in this process, beneath a folder of its own."""
 
+import builtins
 import gc
 import importlib.util
 import inspect
@@ -12,6 +13,7 @@ import sqlite3
 import subprocess
 import sys
 import time
+import traceback
 import warnings
 import weakref
 from collections.abc import Callable, Generator
@@ -1254,3 +1256,123 @@ def test_a_warning_names_the_line_that_it_named_before(tmp_path: Path) -> None:
         del sys.modules["old_"]
 
     assert [(Path(w.filename).name, w.lineno) for w in caught] == [("new_.py", 2)]
+
+
+MISSING: Final = "no_such_module_of_the_test"
+"""A module that no folder holds."""
+
+ABSENT: Final = "/no/such/path/of/the/test"
+"""A path that names nothing."""
+
+
+def called(holder: object, name: str, *args: object) -> object:
+    """Calls what `holder` holds under `name` as the call is made, with `args`."""
+    return getattr(holder, name)(*args)
+
+
+def closed() -> multiprocessing.process.BaseProcess:
+    """Returns a process of `multiprocessing` that was closed before it started."""
+    process = multiprocessing.get_context("spawn").Process()
+    process.close()
+    return process
+
+
+def raised_by(call: Callable[[], object]) -> tuple[str, list[tuple[str, str, int | None]]]:
+    """Returns what `call` raises, its kind and words, and each frame of its traceback."""
+    try:
+        call()
+    # Whatever it raises is what is compared.
+    except Exception as error:  # noqa: BLE001
+        frames = traceback.extract_tb(error.__traceback__)
+        return f"{type(error).__name__}: {error}", [(f.filename, f.name, f.lineno) for f in frames]
+    pytest.fail("the call raised nothing")
+
+
+@pytest.mark.parametrize(
+    ("call", "kind"),
+    [
+        (lambda: called(builtins, "__import__", MISSING), "ModuleNotFoundError"),
+        (lambda: called(importlib, "import_module", MISSING), "ModuleNotFoundError"),
+        (lambda: called(os, "stat", ABSENT), "FileNotFoundError"),
+        (lambda: called(os, "lstat", ABSENT), "FileNotFoundError"),
+        (lambda: called(os, "access", ABSENT, "read"), "TypeError"),
+        (lambda: called(subprocess, "Popen", [ABSENT]), "FileNotFoundError"),
+        (lambda: called(os, "posix_spawn", ABSENT, ["x"], {}), "FileNotFoundError"),
+        (lambda: called(os, "posix_spawnp", "no-such-program", ["x"], {}), "FileNotFoundError"),
+        (lambda: called(os, "fork", 1), "TypeError"),
+        (lambda: called(os, "forkpty", 1), "TypeError"),
+        (lambda: called(importlib.import_module("_posixsubprocess"), "fork_exec"), "TypeError"),
+        (lambda: called(closed(), "start"), "ValueError"),
+    ],
+    ids=[
+        "__import__",
+        "import_module",
+        "os.stat",
+        "os.lstat",
+        "os.access",
+        "subprocess",
+        "os.posix_spawn",
+        "os.posix_spawnp",
+        "os.fork",
+        "os.forkpty",
+        "fork_exec",
+        "multiprocessing",
+    ],
+)
+def test_a_wrapped_function_raises_with_the_traceback_that_it_gives_unheard(
+    tmp_path: Path, call: Callable[[], object], kind: str
+) -> None:
+    """A function that the recorder wraps raises what it raises unheard, with the same traceback.
+
+    Scenario: each function that is wrapped is made to raise, unheard and
+    then under a test: an import of a module that is not there by name and by
+    `import_module`; a look-up of a path that is not there; an access asked
+    in a mode that is no number; and a program or a process that cannot start.
+
+    Expected behavior:
+    - each raises its kind, with the same words and the same frames, at the
+      same lines, in both: no frame of the recorder's.
+    """
+    unheard = raised_by(call)
+    with heard(tmp_path):
+        recorded = raised_by(call)
+
+    assert recorded == unheard
+    assert recorded[0].startswith(f"{kind}: ")
+
+
+def test_an_error_raised_again_through_an_import_keeps_the_traceback_that_it_held(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An error raised again as a module is imported keeps its traceback, with no frame of ours.
+
+    Scenario: an error is raised and caught, and a module raises that same
+    error as `__import__` imports it, unheard and then under a test, each
+    time with an error of its own.
+
+    Expected behavior:
+    - both give the same frames, at the same lines: the module's, and then the
+      one that raised the error first.
+    """
+
+    def caught() -> ValueError:
+        try:
+            raise ValueError(MISSING)
+        except ValueError as error:
+            return error
+
+    (tmp_path / "again_.py").write_text("from keeper_ import saved\nraise saved\n", encoding="utf-8")
+    monkeypatch.setattr(sys, "path", [str(tmp_path), *sys.path])
+
+    def again() -> tuple[str, list[tuple[str, str, int | None]]]:
+        keeper = ModuleType("keeper_")
+        keeper.__dict__["saved"] = caught()
+        monkeypatch.setitem(sys.modules, "keeper_", keeper)
+        return raised_by(lambda: called(builtins, "__import__", "again_"))
+
+    unheard = again()
+    with heard(tmp_path):
+        recorded = again()
+
+    assert recorded == unheard
+    assert [name for _, name, _ in recorded[1][-2:]] == ["<module>", "caught"]

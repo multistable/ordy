@@ -448,9 +448,10 @@ class Uses:
                 try:
                     with self._starting():
                         made = original(*args, **kwargs)
-                except BaseException:
+                except BaseException as error:
                     # A start that failed on its way may have run something all the same.
                     self.starters |= actors
+                    _unseen(error)
                     raise
                 with self._kept():
                     self._learn(pid(made, args), actors, asked, births)
@@ -569,6 +570,9 @@ class Uses:
         def looked_up(path: object, *args: object, **kwargs: object) -> object:
             try:
                 return original(path, *args, **kwargs)
+            except BaseException as error:
+                _unseen(error)
+                raise
             finally:
                 if self._hearing and kwargs.get("dir_fd") is None:
                     with self._kept():
@@ -582,13 +586,21 @@ class Uses:
             if self._hearing and kwargs.get("dir_fd") is None:
                 with self._kept():
                     self._look(path, _caller(), held=False)
-            return original(path, *args, **kwargs)
+            try:
+                return original(path, *args, **kwargs)
+            except BaseException as error:
+                _unseen(error)
+                raise
 
         return accessed
 
     def _imported(self, original: Function) -> Function:
         def imported(name: str, *args: object, **kwargs: object) -> object:
-            module = original(name, *args, **kwargs)
+            try:
+                module = original(name, *args, **kwargs)
+            except BaseException as error:
+                _unseen(error)
+                raise
             # The four after the name: `globals`, `locals`, `fromlist` and `level`.
             level = args[3] if len(args) > 3 else kwargs.get("level", 0)  # noqa: PLR2004
             if self._hearing and level == 0:
@@ -603,7 +615,11 @@ class Uses:
 
     def _imported_by_name(self, original: Function) -> Function:
         def imported_by_name(name: str, package: str | None = None) -> object:
-            module = original(name, package)
+            try:
+                module = original(name, package)
+            except BaseException as error:
+                _unseen(error)
+                raise
             if self._hearing:
                 with self._kept():
                     self._name(getattr(module, "__name__", name), _caller())
@@ -628,6 +644,21 @@ class Uses:
             if path is not None:
                 self._load(path, frame)
             name = name.rpartition(".")[0]
+
+
+def _unseen(error: BaseException) -> None:
+    """Takes the frame of the wrapper that `error` is leaving from its traceback.
+
+    Python puts a frame at the head of an error's traceback as the error
+    enters it, after whatever the error held, as one that is raised again
+    holds where it was raised before; so in the handler of a wrapper, around
+    its call of what it wraps, the head is the wrapper's own. A bare `raise`
+    adds no frame as it leaves, and the caller then puts its own before what
+    the wrapped function gave, as it does where nothing wraps it.
+    """
+    held = error.__traceback__
+    if held is not None:
+        error.__traceback__ = held.tb_next
 
 
 def _caller() -> FrameType | None:
