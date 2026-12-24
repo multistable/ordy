@@ -4,10 +4,17 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use graph::{Graph, Role, Selector};
+use rules::Forbidden;
 
 use super::{folder_of, under};
 use crate::migrate::homes::within;
 use crate::migrate::sets::union;
+
+/// Returns whether the dotted name `held` is `name` or one below it.
+fn below(held: &str, name: &str) -> bool {
+    held.strip_prefix(name)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+}
 
 /// A folder or a module's file of the tree that a name outside the root
 /// packages names.
@@ -18,9 +25,33 @@ pub(in crate::migrate) struct Standing {
     /// The highest paths below it whose files each go by another name, as
     /// those of a folder below it that is on Python's path itself.
     less: Vec<String>,
+    /// The name, where an import of it may go outside the tree too.
+    outside: Option<String>,
 }
 
 impl Standing {
+    /// Returns the selectors' texts that name all that an import of its name
+    /// reaches.
+    pub(in crate::migrate) fn texts(&self) -> Vec<String> {
+        let outside = self.outside.iter().map(|name| format!("ext:{name}"));
+        std::iter::once(self.text()).chain(outside).collect()
+    }
+
+    /// Returns whether `reached`, the far end of a breach, is among what
+    /// [`Self::texts`] name.
+    pub(in crate::migrate) fn holds(&self, reached: &Forbidden) -> bool {
+        match reached {
+            Forbidden::File(path) => {
+                within(path, &self.path) && !self.less.iter().any(|less| within(path, less))
+            }
+            Forbidden::Package(name) => self
+                .outside
+                .as_ref()
+                .is_some_and(|outside| below(name, outside)),
+            Forbidden::Missing(_) => false,
+        }
+    }
+
     /// Returns it as a selector's text.
     pub(in crate::migrate) fn text(&self) -> String {
         let path = Selector::written_path(&self.path);
@@ -92,6 +123,7 @@ impl Named {
         };
         let standing = paths.into_iter().map(|path| Standing {
             less: self.less(&path, name),
+            outside: (!self.closed(name)).then(|| name.to_owned()),
             path,
         });
         standing.collect()
@@ -101,13 +133,9 @@ impl Named {
     /// of another name than `name` and those below it, and none of theirs.
     fn less(&self, folder: &str, name: &str) -> Vec<String> {
         let prefix = format!("{folder}/");
-        let below = self.by_path.range(prefix.clone()..);
-        let below = below.take_while(|(path, _)| path.starts_with(&prefix));
-        let own = |held: &str| {
-            held.strip_prefix(name)
-                .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
-        };
-        let (own, others): (Vec<_>, Vec<_>) = below.partition(|(_, held)| own(held));
+        let files = self.by_path.range(prefix.clone()..);
+        let files = files.take_while(|(path, _)| path.starts_with(&prefix));
+        let (own, others): (Vec<_>, Vec<_>) = files.partition(|(_, held)| below(held, name));
         let holds = |at: &str| own.iter().any(|(path, _)| under(path, at));
         let mut less: Vec<String> = Vec::new();
         for (path, _) in others {

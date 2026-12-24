@@ -286,6 +286,82 @@ fn an_ignored_import_of_a_folder_of_the_tree_is_set_aside() {
     }
 }
 
+/// A debt's accept names the folder of the tree that its ignored import names, one for all that it hides there, but where another breach of the same file into the folder stands, which that accept would hide too.
+///
+/// Scenario: `tests` forbidden to `pkg.a`, and `pkg.a -> tests` ignored as a debt, where `tests` has an `__init__.py` and where it has none; `pkg.a` imports two files of it, and, where it has none, a name that an installed package gives; and then imports one of them alone, and `pkg.b`, which imports the other.
+///
+/// Expected behavior:
+/// - of the first, one accept, to the folder, with `ext:tests` beside it where it has no `__init__.py`, and both the contract and the rule are kept;
+/// - of the second, one accept, to the file that `pkg.a` imports, and both are broken.
+#[test]
+fn a_debt_s_accept_names_the_folder_where_it_hides_every_import_of_it() {
+    let given = format!(
+        "{}ignore_imports =\n    # debt: later\n    pkg.a -> tests\n",
+        forbids("pkg.a", &["tests"])
+    );
+    let imports: [Import; 3] = [
+        ("pkg/a.py", "tests/helpers.py", AtImport),
+        ("pkg/a.py", "tests/other.py", AtImport),
+        ("pkg/a.py", "tests.installed", AtImport),
+    ];
+    let around: [Import; 3] = [
+        imports[0],
+        ("pkg/a.py", "pkg/b.py", AtImport),
+        ("pkg/b.py", "tests/other.py", AtImport),
+    ];
+    let folder = [
+        "Text(\"//tests\")",
+        "List([(0, Text(\"//tests\")), (0, Text(\"ext:tests\"))])",
+    ];
+    for (((_, more), folder), named) in HELD.into_iter().zip(folder).zip([2, 3]) {
+        let mut more = more.to_vec();
+        more.push(("tests/other.py", Some("tests.other")));
+        for (imports, broken, to) in [
+            (&imports[..named], false, folder),
+            (&around[..], true, "Text(\"//tests/helpers.py\")"),
+        ] {
+            let (compat, native, migration) = judged(&beside(&more, imports), &["."], &given);
+
+            assert_eq!((compat, native), (vec![Some(broken)], vec![Some(broken)]));
+            assert_eq!(migration.ignores.accepts, 1, "{to}");
+            let local = written(&migration, "pkg/ordy.toml") + &written(&migration, "ordy.toml");
+            let accept = local.split("key: \"accept\"").nth(1).unwrap_or_default();
+            assert!(accept.contains(&format!("value: {to}")), "{to}: {local}");
+        }
+    }
+}
+
+/// A debt's accept of a folder names nothing of a subfolder whose files go by another name, which another accept names.
+///
+/// Scenario: `tests`, whose subfolder `unit` is on Python's path itself, so that `tests/unit/checks.py` is `unit.checks`; both names forbidden to `pkg.a`, which imports a file of each, and both imports ignored as debts.
+///
+/// Expected behavior:
+/// - the contract and the rule are kept, by two accepts, of which one is to `//tests/unit`.
+#[test]
+fn a_debt_s_accept_names_no_subfolder_that_goes_by_another_name() {
+    let more: [File; 2] = [
+        ("tests/helpers.py", Some("tests.helpers")),
+        ("tests/unit/checks.py", Some("unit.checks")),
+    ];
+    let imports: [Import; 2] = [
+        ("pkg/a.py", "tests/helpers.py", AtImport),
+        ("pkg/a.py", "tests/unit/checks.py", AtImport),
+    ];
+    let given = format!(
+        "{}ignore_imports =\n    # debt: later\n    pkg.a -> tests\n    # debt: later\n    pkg.a -> unit\n",
+        forbids("pkg.a", &["tests", "unit"])
+    );
+
+    let (compat, native, migration) = judged(&beside(&more, &imports), &["."], &given);
+
+    assert_eq!((compat, native), (vec![Some(false)], vec![Some(false)]));
+    assert_eq!(migration.ignores.accepts, 2);
+    let local = written(&migration, "pkg/ordy.toml") + &written(&migration, "ordy.toml");
+    let accepts = local.split("key: \"accept\"").nth(1).unwrap_or_default();
+    let to = "(0, Text(\"//tests/unit\")), (0, Text(\"ext:unit\"))";
+    assert!(accepts.contains(to), "{local}");
+}
+
 /// A file that import-linter's walk does not read and that imports a forbidden folder of the tree is left out of the rule, as one that imports an external package is.
 ///
 /// Scenario: `pkg/scripts`, a folder with no `__init__.py`, holds a file that imports `tests.helpers`; `tests` is forbidden to `pkg`; then `pkg.a` imports it too.

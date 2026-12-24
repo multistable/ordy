@@ -8,6 +8,7 @@ use rules::{Forbidden, Identity, Imports, Member, Rule, judge_all_without};
 
 use super::drafts::{Aside, Drafted, Target, Unit};
 use super::judged::{Judged, back, forest, judged, paths_of};
+use super::places::Standing;
 use super::read::Aside as Kind;
 use super::written::{Ruled, Settings, writ};
 
@@ -19,10 +20,42 @@ fn member(member: &Member) -> (String, Option<String>) {
     }
 }
 
+/// Returns the member and the far end of a forbid's breach `identity`; none
+/// of an acyclic rule's.
+const fn ends(identity: &Identity) -> Option<(&Member, &Forbidden)> {
+    match identity {
+        Identity::Forbid {
+            member, reached, ..
+        } => Some((member, reached)),
+        Identity::Acyclic { .. } => None,
+    }
+}
+
+/// Returns what of `joined`, the folders and the modules' files that a rule
+/// joins to the root packages, holds the far end of the breach `identity`,
+/// where an accept may name the whole of it, as the ignored import does:
+/// where no breach of `left`, those that no ignored import hides, is of the
+/// same member into it, since the accept would take that one on too.
+fn whole<'j>(
+    identity: &Identity,
+    joined: &'j [Standing],
+    left: &[&Identity],
+) -> Option<&'j Standing> {
+    let (member, reached) = ends(identity)?;
+    let one = joined.iter().find(|one| one.holds(reached))?;
+    let taken = |(of, far)| of == member && one.holds(far);
+    let mut left = left.iter().filter_map(|left| ends(left));
+    (!left.any(taken)).then_some(one)
+}
+
 /// Returns the accept of the breach `identity` of the rule `target`, with
 /// the words of `debts`, the accepts drafted from the ignored imports that
-/// hide it.
-fn accept(identity: &Identity, target: &Target, debts: &[&Aside]) -> Option<Aside> {
+/// hide it, its far end `whole`, where one holds it.
+fn accept(
+    (identity, whole): (&Identity, Option<&Standing>),
+    target: &Target,
+    debts: &[&Aside],
+) -> Option<Aside> {
     let (from, to) = match identity {
         Identity::Forbid {
             member: of,
@@ -38,6 +71,7 @@ fn accept(identity: &Identity, target: &Target, debts: &[&Aside]) -> Option<Asid
         }
         Identity::Acyclic { first, second, .. } => (member(first), member(second)),
     };
+    let to = whole.map_or_else(|| (vec![to.0], to.1), |whole| (whole.texts(), None));
     let first = debts.first()?;
     let mut reasons: Vec<&str> = Vec::new();
     for debt in debts {
@@ -49,7 +83,7 @@ fn accept(identity: &Identity, target: &Target, debts: &[&Aside]) -> Option<Asid
         target: target.clone(),
         kind: Kind::Accept,
         from: vec![from.0],
-        to: vec![to.0],
+        to: to.0,
         paths: (from.1.into_iter().collect(), to.1.into_iter().collect()),
         why: reasons.join(" "),
         owner: debts.iter().find_map(|debt| debt.owner.clone()),
@@ -204,8 +238,21 @@ pub(super) fn kept<R: Role>(
             .iter()
             .filter_map(|(of, at)| contracts.get(*of)?.asides.get(*at))
             .collect();
+        let joined = match (target, contracts.get(*of)) {
+            (Target::Declared(at), Some(drafted)) => drafted.rules.get(*at),
+            (Target::Layer(..), _) | (_, None) => None,
+        };
+        let joined = joined.map_or(&[][..], |rule| &rule.joined);
+        let open = judged.judgments.get(at).into_iter().flatten();
+        let open = open.flat_map(|judgment| judgment.breaches.iter());
+        let left: Vec<&Identity> = open
+            .map(|breach| &breach.identity)
+            .filter(|identity| !hidden.contains(identity))
+            .collect();
         for identity in hidden {
-            accepts.extend(accept(identity, target, &drafted).map(|aside| (*of, aside)));
+            let whole = whole(identity, joined, &left);
+            let aside = accept((identity, whole), target, &drafted).map(|aside| (*of, aside));
+            accepts.extend(aside.filter(|aside| !accepts.contains(aside)));
         }
         kept.extend(holding);
     }
