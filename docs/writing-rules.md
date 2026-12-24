@@ -592,7 +592,7 @@ A `[[forbid]]` and an `[[acyclic]]`. The first four have no default: a forbid ne
 | `from` | The files that must not load the others. | |
 | `to` | What they must not load: files, or packages by `ext:`. | |
 | `members` | Of an `[[acyclic]]`: the files that must not load each other. | |
-| `direct` | `true`: only an import that a file of `from` writes itself counts. | `false`: a route through any number of files counts |
+| `direct` | Of a `[[forbid]]`: `true`: only an import that a file of `from` writes itself counts. | `false`: a route through any number of files counts |
 | `when` | `"at-import"`: what loads as the module is imported. `"loaded"`: that, and what a function loads when it runs. `"mentioned"`: both, and what is imported under `if TYPE_CHECKING:`. | `"loaded"`, or `"mentioned"` with `direct = true` |
 | `mechanisms` | The ways of loading that count, from the list below. | every one |
 | `avoiding` | The way that is allowed: a route through it does not count. | every route counts |
@@ -614,7 +614,7 @@ The ways of loading that `mechanisms` takes:
 | `declared` | A comment beside a call, `# ordy: loads(shop.store)`, that says what it loads. |
 | `conftest`, `basedir` | What pytest loads for a test, and where it looks. |
 
-A `[[units]]`. All but `match` can be left out. `mechanisms`, `when`, `why` and `fix` are tables here, with a value for each kind of rule, as in `why = { reads = "…", layers = "…" }`.
+A `[[units]]`. All but `match` can be left out. `mechanisms`, `when`, `why` and `fix` are tables here, with a value for each kind of rule, as in `why = { reads = "…", layers = "…" }`: `when` takes `layers` and `levels` alone, `mechanisms` takes `reads` and `publishes` too, and `why` and `fix` take those four and `exhaustive`.
 
 | Key | What it says | If you leave it out |
 |---|---|---|
