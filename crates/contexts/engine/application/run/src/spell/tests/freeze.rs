@@ -3,6 +3,7 @@
 
 use compat::{Listed, Listing};
 use rules::Place;
+use serde_json::{Value, json};
 
 use super::AT;
 use crate::Because;
@@ -121,4 +122,64 @@ fn a_freezing_refused_is_spelled_by_its_reason() {
     );
     assert_eq!(spelled[0].1, [r#"".""#]);
     assert_eq!(spelled[1].1, [r#""setup.cfg""#]);
+}
+
+/// A freezing that would hold no contract is refused with what was left out and why, in the shape of `frozen.v0`'s `left_out`, the first ten at most.
+///
+/// Scenario: an engine that refuses the freezing since every rule is left out: one, listed widened too; thirty; one whose id and file are each of 129 characters; and none, as of a folder that declares an open unit alone.
+///
+/// Expected behavior:
+/// - each refusal is `nothing_to_freeze`, naming the folder;
+/// - of the first, `left_out` counts and names the rule left out, by its id, its place and why, and not what widens it;
+/// - of the second, it names the first ten in their order, `count` being `10`, `total` `30` and `truncated` `true`;
+/// - of the third, the id and the file are each their first 128 characters and `…`;
+/// - of the fourth, it names nothing, `count` and `total` being `0`.
+#[test]
+fn a_freezing_that_leaves_every_rule_out_says_why_of_each() {
+    let thirty = (1..=30).map(|line| listed(&format!("rule-{line}"), Listing::LeftOut, line));
+    let mut long = listed(&"é".repeat(129), Listing::LeftOut, 5);
+    long.place.file = "a".repeat(129);
+    let cases = [
+        vec![
+            listed("apart", Listing::Widened, 5),
+            listed("apart", Listing::LeftOut, 5),
+        ],
+        thirty.collect(),
+        vec![long],
+        Vec::new(),
+    ];
+
+    let said = cases.map(|listed| {
+        let refusal = Unfrozen::NothingToFreeze {
+            folder: ".".to_owned(),
+            listed,
+        };
+        let engine = InMemory::new().with_freezing(".", "flat.ini", Err(refusal));
+        let refused = freeze(&engine, &Asked::here(), "flat.ini", AT)
+            .err()
+            .unwrap();
+        assert_eq!(refused.refusal.reason(), "nothing_to_freeze");
+        Value::Object(refused.refusal.details().clone())
+    });
+
+    let item =
+        |id: &str, file: &str, line| json!({ "id": id, "file": file, "line": line, "why": "Why." });
+    let left_out = |total: usize, items: Vec<Value>| {
+        let (count, truncated) = (items.len(), items.len() < total);
+        let shown =
+            json!({ "count": count, "total": total, "truncated": truncated, "left_out": items });
+        json!({ "folder": ".", "left_out": shown })
+    };
+    let ten = (1..=10).map(|line| item(&format!("rule-{line}"), "ordy.toml", line));
+    let (id, file) = (
+        format!("{}…", "é".repeat(128)),
+        format!("{}…", "a".repeat(128)),
+    );
+    let wanted = [
+        left_out(1, vec![item("apart", "ordy.toml", 5)]),
+        left_out(30, ten.collect()),
+        left_out(1, vec![item(&id, &file, 5)]),
+        left_out(0, Vec::new()),
+    ];
+    assert_eq!(said, wanted);
 }

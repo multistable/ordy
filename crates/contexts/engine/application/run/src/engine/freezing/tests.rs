@@ -210,7 +210,7 @@ fn a_policy_that_names_no_test_is_refused_as_a_check_refuses_it() {
 /// Scenario: a shop whose `ordy.toml` declares only an open `[[units]]` of `shop`; and one whose one forbid, `apart`, only reports its breaches.
 ///
 /// Expected behavior:
-/// - each is refused `NothingToFreeze`, naming the folder.
+/// - each is refused `NothingToFreeze`, naming the folder, the first with nothing listed, since it declares no rule, and the second with `apart` left out.
 #[test]
 fn a_folder_whose_rules_freeze_to_no_contract_is_refused() {
     let units = Table {
@@ -241,9 +241,6 @@ fn a_folder_whose_rules_freeze_to_no_contract_is_refused() {
     {
         forbid.entries.push(text("mode", 5, "report"));
     }
-    let nothing = Err(Unfrozen::NothingToFreeze {
-        folder: "shop".to_owned(),
-    });
     let own = [("ordy.toml", OWN)];
 
     let answered = [
@@ -251,5 +248,14 @@ fn a_folder_whose_rules_freeze_to_no_contract_is_refused() {
         frozen(&own, reported, "flat.ini"),
     ];
 
-    assert_eq!(answered, [nothing.clone(), nothing]);
+    let told = answered.map(|answered| match answered {
+        Err(Unfrozen::NothingToFreeze { folder, listed }) => {
+            let listed = listed.into_iter().map(|one| (one.id, one.listing));
+            (folder, listed.collect::<Vec<_>>())
+        }
+        other => panic!("{other:?}"),
+    });
+    let apart = ("apart".to_owned(), compat::Listing::LeftOut);
+    let shop = "shop".to_owned();
+    assert_eq!(told, [(shop.clone(), Vec::new()), (shop, vec![apart])]);
 }

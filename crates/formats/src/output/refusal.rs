@@ -4,7 +4,8 @@
 use serde_json::{Map, Value};
 
 use crate::output::bound::{ECHO, cut, halved};
-use crate::{Code, Quoting, Reason};
+use crate::record::shown_value;
+use crate::{Code, ListedRule, Quoting, Reason, Shown};
 
 /// What an output carries when it refuses: its `error`, with the code, the reason, the message and the details, and its `fix`.
 ///
@@ -31,23 +32,72 @@ const FILES: &str = "files";
 /// The key of `unread_change`'s details that says whether `files` names fewer files than there are.
 const TRUNCATED: &str = "truncated";
 
+/// The key of `nothing_to_freeze`'s details that says what was left out and why, in the shape that `left_out` has in `frozen.v0`.
+const LEFT_OUT: &str = "left_out";
+
 /// The key of the details of `invalid_selector` and `invalid_configuration` whose words quote texts.
 const WHY: &str = "why";
 
-/// The names of the list that a refusal's details hold, each that the list may name, in its order, and how many there are, so that a line too long for its bound can name fewer.
+/// The list that a refusal's details hold, in its order, so that a line too long for its bound can name fewer.
 #[derive(Clone, Debug, PartialEq, Eq)]
-struct Listed {
-    /// The names that the list may name, in its order.
-    names: Vec<String>,
-    /// How many there are, those that the list never names among them.
-    total: usize,
+enum Listed {
+    /// The files of `unread_change`.
+    Files {
+        /// The names that the list may name.
+        names: Vec<String>,
+        /// How many there are, those that the list never names among them.
+        total: usize,
+    },
+    /// What `nothing_to_freeze` left out.
+    LeftOut(Shown<ListedRule>),
 }
 
 impl Listed {
-    /// Returns the list as the details write it: its names joined by `, `, and whether it names fewer than there are.
-    fn written(&self) -> (String, bool) {
-        (self.names.join(", "), self.names.len() < self.total)
+    /// Writes the list in `details`: the files joined by `, `, and whether they are fewer than there are; what was left out under its one key.
+    fn put(&self, details: &mut Map<String, Value>) {
+        match self {
+            Self::Files { names, total } => {
+                details.insert(FILES.to_owned(), Value::from(names.join(", ")));
+                details.insert(TRUNCATED.to_owned(), Value::from(names.len() < *total));
+            }
+            Self::LeftOut(shown) => {
+                let shown = shown_value(shown, LEFT_OUT, ListedRule::value);
+                details.insert(LEFT_OUT.to_owned(), shown);
+            }
+        }
     }
+
+    /// Returns the list with each of its texts cut to its first `most` characters.
+    fn cut(&self, most: usize) -> Self {
+        match self {
+            Self::Files { names, total } => Self::Files {
+                names: names.iter().map(|name| cut(name, most)).collect(),
+                total: *total,
+            },
+            Self::LeftOut(shown) => {
+                let items = shown.items().iter().map(|item| item.cut(most));
+                Self::LeftOut(Shown::naming(shown.total(), items.collect()))
+            }
+        }
+    }
+
+    /// Returns the list with its last item left out; `None` where it names one alone, or none, so that it is never emptied.
+    fn fewer(&self) -> Option<Self> {
+        match self {
+            Self::Files { names, total } => shorter(names).map(|names| Self::Files {
+                names,
+                total: *total,
+            }),
+            Self::LeftOut(shown) => shorter(shown.items())
+                .map(|items| Self::LeftOut(Shown::naming(shown.total(), items))),
+        }
+    }
+}
+
+/// Returns `items` with the last left out, or `None` where that leaves none.
+fn shorter<T: Clone>(items: &[T]) -> Option<Vec<T>> {
+    let (_, kept) = items.split_last()?;
+    (!kept.is_empty()).then(|| kept.to_vec())
 }
 
 impl Refusal {
@@ -69,12 +119,9 @@ impl Refusal {
         }
     }
 
-    /// Returns the refusal with `listed` written in its details, as `files` and `truncated`.
+    /// Returns the refusal with `listed` written in its details.
     fn listing(mut self, listed: Listed) -> Self {
-        let (files, truncated) = listed.written();
-        self.details.insert(FILES.to_owned(), Value::from(files));
-        self.details
-            .insert(TRUNCATED.to_owned(), Value::from(truncated));
+        listed.put(&mut self.details);
         self.listed = Some(listed);
         self
     }
@@ -106,7 +153,7 @@ impl Refusal {
         }
     }
 
-    /// Returns the refusal with each text of its details given way `step` times, as 8.7 of `docs/spec/output.md` says: each text that the caller, the tree or the system gave, the names of its list among them, cut to its first [`ECHO`] characters halved `step` times, and each text that its words quote to its first 48 halved as often; the step 0 is the refusal as it is.
+    /// Returns the refusal with each text of its details given way `step` times, as 8.7 of `docs/spec/output.md` says: each text that the caller, the tree or the system gave, the texts of its list among them, cut to its first [`ECHO`] characters halved `step` times, and each text that its words quote to its first 48 halved as often; the step 0 is the refusal as it is.
     pub(crate) fn given_way(&self, step: u32) -> Self {
         let most = halved(ECHO, step);
         let mut given = self.clone();
@@ -121,25 +168,15 @@ impl Refusal {
                 .insert((*key).to_owned(), Value::from(quoting.at(step)));
         }
         match &self.listed {
-            Some(listed) => given.listing(Listed {
-                names: listed.names.iter().map(|name| cut(name, most)).collect(),
-                total: listed.total,
-            }),
+            Some(listed) => given.listing(listed.cut(most)),
             None => given,
         }
     }
 
-    /// Returns the refusal with the last name of the list that its details hold left out; `None` where it holds no list, or one of one name, so that `files` is never empty.
+    /// Returns the refusal with the last item of the list that its details hold left out; `None` where it holds no list, or one of one item, so that the list is never emptied.
     pub(crate) fn fewer(&self) -> Option<Self> {
-        let listed = self.listed.as_ref()?;
-        let (_, kept) = listed
-            .names
-            .split_last()
-            .filter(|(_, kept)| !kept.is_empty())?;
-        Some(self.clone().listing(Listed {
-            names: kept.to_vec(),
-            total: listed.total,
-        }))
+        let fewer = self.listed.as_ref()?.fewer()?;
+        Some(self.clone().listing(fewer))
     }
 
     /// Returns the code, which sets the exit class.
@@ -349,7 +386,7 @@ impl Refusal {
     #[must_use]
     pub fn unread_change(folder: &str, files: &[String], count: usize) -> Self {
         let refusal = Self::of(Reason::UnreadChange, &[folder, "", &count.to_string()]);
-        refusal.listing(Listed {
+        refusal.listing(Listed::Files {
             names: files.to_vec(),
             total: count,
         })
@@ -384,10 +421,13 @@ impl Refusal {
     }
 
     /// Returns the refusal of a freezing of the folder `folder`, whose
-    /// declarations hold no rule that a contract says.
+    /// declarations hold no rule that a contract says: `left_out` counts
+    /// what it left out and names the first, of which its details name all
+    /// or as many as the line's bound lets.
     #[must_use]
-    pub fn nothing_to_freeze(folder: &str) -> Self {
-        Self::of(Reason::NothingToFreeze, &[folder])
+    pub fn nothing_to_freeze(folder: &str, left_out: Shown<ListedRule>) -> Self {
+        let refusal = Self::of(Reason::NothingToFreeze, &[folder]);
+        refusal.listing(Listed::LeftOut(left_out))
     }
 
     /// Returns the refusal of a command that would make the file `file`,

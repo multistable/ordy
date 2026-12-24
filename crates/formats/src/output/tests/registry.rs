@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The registry: the exit classes, the codes and the reasons, each against the table that `docs/spec/output.md` gives.
 
-use crate::{Code, ExitClass, Reason, Refusal};
+use crate::{Code, ExitClass, Reason, Refusal, Shown};
 
 /// The words that a message never says.
 const NEVER_SAID: [&str; 7] = [
@@ -204,7 +204,7 @@ const TABLE: [(&str, Code, &[&str]); 37] = [
     ("already_declared", Code::Refused, &["file", "line", "key"]),
     ("output_exists", Code::Refused, &["file"]),
     ("no_configuration", Code::NotFound, &["folder"]),
-    ("nothing_to_freeze", Code::NotFound, &["folder"]),
+    ("nothing_to_freeze", Code::NotFound, &["folder", "left_out"]),
 ];
 
 /// Every reason has the page's code and declared keys.
@@ -283,7 +283,7 @@ fn each_constructor_gives_its_reason_s_code_texts_and_declared_keys() {
             Reason::AlreadyDeclared => Refusal::already_declared("a", 3, "c"),
             Reason::OutputExists => Refusal::output_exists("a"),
             Reason::NoConfiguration => Refusal::no_configuration("a"),
-            Reason::NothingToFreeze => Refusal::nothing_to_freeze("a"),
+            Reason::NothingToFreeze => Refusal::nothing_to_freeze("a", Shown::of(Vec::new())),
         };
 
         let keys: Vec<&str> = refusal.details().keys().map(String::as_str).collect();

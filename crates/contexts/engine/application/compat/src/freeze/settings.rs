@@ -193,8 +193,8 @@ fn unheld<R: Role>(
     into.retain(|path| !found(path));
     settings.outward = !told.installed.is_empty();
     for (which, paths, misses) in [
-        ("first", from, "misses an import that one of them makes"),
-        ("second", into, "may miss an import of one of them"),
+        ("first", from, "misses an import out of it"),
+        ("second", into, "may miss an import into it"),
     ] {
         if let Some(path) = paths.first() {
             settings.listed.push((

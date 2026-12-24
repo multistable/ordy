@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["ordy rules freeze", "registry.v1"]
+text = "The refusal `nothing_to_freeze` of `ordy rules freeze` says why each rule was left out: beside the `folder`, its details hold `left_out`, in the shape that `left_out` has in the result of a freezing."

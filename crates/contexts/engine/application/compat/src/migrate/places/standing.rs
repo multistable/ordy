@@ -9,12 +9,7 @@ use rules::Forbidden;
 use super::{folder_of, under};
 use crate::migrate::homes::within;
 use crate::migrate::sets::union;
-
-/// Returns whether the dotted name `held` is `name` or one below it.
-fn below(held: &str, name: &str) -> bool {
-    held.strip_prefix(name)
-        .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
-}
+use crate::translate;
 
 /// A folder or a module's file of the tree that a name outside the root
 /// packages names.
@@ -47,7 +42,7 @@ impl Standing {
             Forbidden::Package(name) => self
                 .outside
                 .as_ref()
-                .is_some_and(|outside| below(name, outside)),
+                .is_some_and(|outside| translate::within(name, outside)),
             Forbidden::Missing(_) => false,
         }
     }
@@ -135,7 +130,8 @@ impl Named {
         let prefix = format!("{folder}/");
         let files = self.by_path.range(prefix.clone()..);
         let files = files.take_while(|(path, _)| path.starts_with(&prefix));
-        let (own, others): (Vec<_>, Vec<_>) = files.partition(|(_, held)| below(held, name));
+        let (own, others): (Vec<_>, Vec<_>) =
+            files.partition(|(_, held)| translate::within(held, name));
         let holds = |at: &str| own.iter().any(|(path, _)| under(path, at));
         let mut less: Vec<String> = Vec::new();
         for (path, _) in others {
