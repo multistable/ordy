@@ -13,7 +13,7 @@
 
 [tools]
 import-linter = ["import-linter==2.18", "grimp==3.21"]
-ordy = ["ordy==0.1.0a12", "ordy-api==0.1.0a12"]
+ordy = ["ordy==0.1.0", "ordy-api==0.1.0"]
 tach = ["tach==0.35.3"]
 
 [projects.usethis]
