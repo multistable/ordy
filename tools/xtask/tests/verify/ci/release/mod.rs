@@ -13,8 +13,8 @@
 //! committed ones, and it publishes from the commit that added the entry
 //! alone. `versions.rs` runs three more, with a stand-in `git` and `gh`: it
 //! takes a release and an alpha alone, and makes an alpha's GitHub release
-//! a pre-release and a release's the repository's latest. `programs.rs`
-//! holds that no script runs a program that a runner of the release lacks.
+//! a pre-release and a release's not. `programs.rs` holds that no script
+//! runs a program that a runner of the release lacks.
 
 mod added;
 mod attached;

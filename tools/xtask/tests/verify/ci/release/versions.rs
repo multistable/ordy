@@ -3,8 +3,8 @@
 //! and an alpha, `MAJOR.MINOR.PATCH-alpha.N`, and no other. The step that
 //! gathers what is published tells the two apart, and writes what differs
 //! for the steps after it; the step that makes the GitHub release makes an
-//! alpha's a pre-release, as it always has, and a release's the
-//! repository's latest. This file runs those steps, and the one that says
+//! alpha's a pre-release, as it always has, and a release's no
+//! pre-release. This file runs those steps, and the one that says
 //! how to finish an upload that stopped, as the committed workflow holds
 //! them, under bash, with a stand-in `git` and `gh` first on the path, over
 //! the files that the jobs before would have built.
@@ -43,8 +43,10 @@ const EMPTY: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b785
 /// The stand-in for `git` and for `gh`: it writes its name and each word
 /// that it was given, one to a line, then a blank line, to the file that
 /// `CALLED` names; `git` then ends with 2, as `git ls-remote --exit-code`
-/// does where no tag matches, and `gh` ends well.
-const STAND_IN: &str = "#!/bin/sh\n{ printf '%s\\n' \"${0##*/}\" \"$@\"; echo; } >> \"$CALLED\"\n[ \"${0##*/}\" = git ] && exit 2\nexit 0\n";
+/// does where no tag matches, and `gh` ends well, but where the word after
+/// `release` is the one that `FAIL` names: it then fails, as a call that
+/// GitHub refused does.
+const STAND_IN: &str = "#!/bin/sh\n{ printf '%s\\n' \"${0##*/}\" \"$@\"; echo; } >> \"$CALLED\"\n[ \"${0##*/}\" = git ] && exit 2\n[ \"$2\" = \"$FAIL\" ] && exit 1\nexit 0\n";
 
 /// The platform tags of the eight wheels of each distribution, each in the
 /// folder of the job that builds it.
@@ -156,8 +158,8 @@ pub(super) fn written(version: &str) -> Vec<(&'static str, String)> {
         (
             "release",
             "cargo xtask release",
-            "--latest",
-            "the repository's latest",
+            "--prerelease=false",
+            "no pre-release",
             RELEASE_NOTES,
         )
     };
@@ -203,6 +205,19 @@ fn owned(version: &str) -> Vec<(String, String)> {
 /// stand-ins wrote, run as the workflow runs it, under bash, in the run
 /// `run`, with `uploaded` as the outcome of the upload of `ordy`.
 fn step(run: &Run, name: &str, uploaded: &str) -> (bool, String, String) {
+    ran(run, name, uploaded, "")
+}
+
+/// Returns what [`step`] returns of the step that makes the GitHub release,
+/// once both uploads passed, with a `gh` that fails at `at`, `create` or
+/// `edit`.
+fn failing(run: &Run, at: &str) -> (bool, String, String) {
+    ran(run, MAKE, "success", at)
+}
+
+/// Returns what [`step`] returns, with a `gh` that fails at `failing`, or
+/// at no call where it is empty.
+fn ran(run: &Run, name: &str, uploaded: &str, failing: &str) -> (bool, String, String) {
     let _ = fs::remove_file(&run.called);
     let path = format!(
         "{}:{}",
@@ -221,6 +236,7 @@ fn step(run: &Run, name: &str, uploaded: &str) -> (bool, String, String) {
         .env("GITHUB_SHA", COMMIT)
         .env("GITHUB_STEP_SUMMARY", &run.summary)
         .env("UPLOADED", uploaded)
+        .env("FAIL", failing)
         .output();
     let called = fs::read_to_string(&run.called).unwrap_or_default();
     ended.map_or_else(
@@ -263,6 +279,39 @@ fn summary(version: &str, marked: &str) -> String {
     )
 }
 
+/// Returns each way that the step that makes the GitHub release of
+/// `version`, spelt `py` in Python's spelling, stops once both uploads
+/// passed, fixed forward with the next of its `kind`: where `gh` fails at
+/// `create`, after one call, and where it fails at `edit`, after two; each
+/// with the line that the step prints.
+fn stopped(version: &str, py: &str, kind: &str) -> [(&'static str, usize, String); 2] {
+    let spent = |first: &str, second: &str| {
+        format!(
+            "::error title=release::{first} Python's package index holds ordy {py} and ordy-api {py}, so {py} is spent, and no run can finish the release, since the index refuses a file that it holds: within a day, while the run keeps its artefacts, {second}; or fix forward with the next {kind}, and yank {py} on the index.\n"
+        )
+    };
+    [
+        (
+            "create",
+            1,
+            spent(
+                &format!("The draft of the GitHub release v{version} was not made whole."),
+                "make it whole by hand from the artefact release-github, which holds every file that it attaches, and publish it",
+            ),
+        ),
+        (
+            "edit",
+            2,
+            spent(
+                &format!(
+                    "The draft of the GitHub release v{version} holds every asset, and was not published."
+                ),
+                &format!("publish it by hand: gh release edit v{version} --draft=false"),
+            ),
+        ),
+    ]
+}
+
 /// Returns what the step that says how to finish prints where `ordy`'s
 /// upload passed and `ordy-api`'s stopped, at `version`, spelt `py` in
 /// Python's spelling, its GitHub release `marked`, fixed forward with the
@@ -273,30 +322,38 @@ fn finish(version: &str, py: &str, marked: &str, kind: &str) -> String {
     )
 }
 
-/// A release is gathered under its own spelling, and made the repository's
-/// latest.
+/// A release is gathered under its own spelling, and made no pre-release.
 ///
 /// Scenario: a run at `0.1.0`, with what the jobs before would have built
 /// under `0.1.0`; the step that gathers runs, then the step that says how
 /// to finish, as where `ordy-api`'s upload stopped, then the step that
-/// makes the GitHub release.
+/// makes the GitHub release, first with a `gh` that fails at `create`,
+/// then with one that fails at `edit`, and then with one that fails at
+/// neither.
 ///
 /// Expected behavior:
 /// - the step that gathers passes, and asks `git` whether the tag `v0.1.0`
 ///   stands;
 /// - the step that says how to finish names `0.1.0` in Python's spelling,
-///   which is the same, and the GitHub release as the repository's latest,
-///   to fix forward with the next release;
-/// - the step that makes the GitHub release passes: it makes the draft
-///   `v0.1.0` with the six archives, no pre-release but the latest, whose
+///   which is the same, and the GitHub release as no pre-release, to fix
+///   forward with the next release;
+/// - where `gh` fails at `create`, the step stops after that one call, and
+///   says that the draft of `v0.1.0` was not made whole, that `0.1.0` is
+///   spent, and to make it whole by hand from the artefact `release-github`
+///   and publish it, or to fix forward with the next release; where it
+///   fails at `edit`, after both calls, that the draft holds every asset
+///   and was not published, and to publish it by hand; neither writes the
+///   summary;
+/// - with a `gh` that fails at neither, the step passes: it makes the draft
+///   `v0.1.0` with the six archives, marked `--prerelease=false`, whose
 ///   notes say in two sentences that its stable surfaces are promised as
 ///   `docs/versioning.md` says and that `CHANGELOG.md` says what it
-///   changed, then publishes it; the summary calls it the latest;
+///   changed, then publishes it; the summary calls it no pre-release;
 /// - what the step that gathers wrote for the steps after it is the table
-///   of [`written`]: `0.1.0`, `release`, `cargo xtask release`, `--latest`,
-///   the mark in words and the notes.
+///   of [`written`]: `0.1.0`, `release`, `cargo xtask release`,
+///   `--prerelease=false`, the mark in words and the notes.
 #[test]
-fn a_release_is_gathered_under_its_own_spelling_and_made_the_repository_s_latest() {
+fn a_release_is_gathered_under_its_own_spelling_and_made_no_pre_release() {
     let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("release-versions");
     let run = built(&root, "0.1.0");
 
@@ -307,21 +364,30 @@ fn a_release_is_gathered_under_its_own_spelling_and_made_the_repository_s_latest
         step(&run, FINISH, "success"),
         (
             false,
-            finish("0.1.0", "0.1.0", "the repository's latest", "release"),
+            finish("0.1.0", "0.1.0", "no pre-release", "release"),
             String::new()
         )
     );
+    for (at, calls, said) in stopped("0.1.0", "0.1.0", "release") {
+        let (passed, printed, called) = failing(&run, at);
+        assert_eq!(
+            (passed, printed, called.matches("gh\nrelease\n").count()),
+            (false, said, calls),
+            "{at}"
+        );
+    }
+    assert!(!run.summary.exists());
     assert_eq!(
         step(&run, MAKE, "success"),
         (
             true,
             String::new(),
-            made("0.1.0", "--latest", RELEASE_NOTES)
+            made("0.1.0", "--prerelease=false", RELEASE_NOTES)
         )
     );
     assert_eq!(
         fs::read_to_string(&run.summary).ok(),
-        Some(summary("0.1.0", "the repository's latest"))
+        Some(summary("0.1.0", "no pre-release"))
     );
     assert_eq!(files(&run.temp), owned("0.1.0"));
 }
@@ -330,14 +396,18 @@ fn a_release_is_gathered_under_its_own_spelling_and_made_the_repository_s_latest
 /// as it always was.
 ///
 /// Scenario: a run at `0.1.0-alpha.13`, with what the jobs before would
-/// have built under `0.1.0a13`; the three steps run as for a release.
+/// have built under `0.1.0a13`; the three steps run as for a release, the
+/// last with a `gh` that fails at `create`, then at `edit`, then at neither.
 ///
 /// Expected behavior:
 /// - the step that gathers passes, and asks `git` whether the tag
 ///   `v0.1.0-alpha.13` stands;
 /// - the step that says how to finish names `0.1.0a13`, and the GitHub
 ///   release as a pre-release, to fix forward with the next alpha;
-/// - the step that makes the GitHub release gives `gh` the very words that
+/// - where `gh` fails at `create`, and then at `edit`, the step stops after
+///   one call and after two, as for a release, naming `0.1.0a13` and to fix
+///   forward with the next alpha; neither writes the summary;
+/// - with a `gh` that fails at neither, the step gives `gh` the very words that
 ///   it gave an alpha before a release could be published: the draft with
 ///   the six archives, a pre-release, with the alpha's notes, then
 ///   published; the summary calls it a pre-release;
@@ -360,6 +430,15 @@ fn an_alpha_is_gathered_under_python_s_spelling_and_made_a_pre_release_as_it_alw
             String::new()
         )
     );
+    for (at, calls, said) in stopped("0.1.0-alpha.13", "0.1.0a13", "alpha") {
+        let (passed, printed, called) = failing(&run, at);
+        assert_eq!(
+            (passed, printed, called.matches("gh\nrelease\n").count()),
+            (false, said, calls),
+            "{at}"
+        );
+    }
+    assert!(!run.summary.exists());
     assert_eq!(
         step(&run, MAKE, "success"),
         (

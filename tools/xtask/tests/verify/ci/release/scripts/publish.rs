@@ -16,8 +16,8 @@ if [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   py=$version
   kind=release
   prepare="cargo xtask release"
-  mark=--latest
-  marked="the repository's latest"
+  mark=--prerelease=false
+  marked="no pre-release"
   notes="A release of ordy: its stable surfaces are promised as docs/versioning.md says. CHANGELOG.md says what it changed."
 elif [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+-alpha\.[0-9]+$ ]]; then
   py="${version%-alpha.*}a${version##*-alpha.}"

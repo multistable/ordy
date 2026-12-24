@@ -27,13 +27,13 @@
 # with attestations, the distribution `ordy`, its wheels and its source
 # distribution, and then the Python package's, `ordy-api`, which requires
 # `ordy` at its own version; then, with the run's own token, it makes the
-# GitHub release, an alpha's marked as a pre-release and a release's as the
-# repository's latest, with the program's archives, the release entry of the
-# commit as JSON, the schemas and the registry that the commit holds, their
-# checksums and their attestation, and its tag last. It publishes a release,
-# MAJOR.MINOR.PATCH, or an alpha, MAJOR.MINOR.PATCH-alpha.N, and no other
-# version, from the commit that added its release entry alone; two runs
-# never publish at once. Once the index holds a file of a
+# GitHub release, an alpha's marked as a pre-release and a release's not,
+# with the program's archives, the release entry of the commit as JSON, the
+# schemas and the registry that the commit holds, their checksums and their
+# attestation, and its tag last. It publishes a release, MAJOR.MINOR.PATCH,
+# or an alpha, MAJOR.MINOR.PATCH-alpha.N, and no other version, from the
+# commit that added its release entry alone; two runs never publish at
+# once. Once the index holds a file of a
 # version, no run can publish that version again: the job keeps what the
 # GitHub release attaches with the run before it uploads, and a step that
 # fails after the upload says how to finish by hand, as where `ordy` is on
@@ -2603,7 +2603,7 @@ jobs:
               done
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # The release or the alpha, published: on a run from `main` that asks for it, once every other job has passed and the owner has approved the environment `release`. The distribution `ordy`, and then the Python package's, `ordy-api`, go to Python's package index by trusted publishing, with attestations; then the program's archives, the formats' schemas and the registry, with their checksums, go to a GitHub release, an alpha's marked as a pre-release and a release's as the repository's latest, whose tag is made last.
+  # The release or the alpha, published: on a run from `main` that asks for it, once every other job has passed and the owner has approved the environment `release`. The distribution `ordy`, and then the Python package's, `ordy-api`, go to Python's package index by trusted publishing, with attestations; then the program's archives, the formats' schemas and the registry, with their checksums, go to a GitHub release, an alpha's marked as a pre-release and a release's not, whose tag is made last.
   publish:
     needs: [linux, linux-arm, macos-arm64, macos-x86_64, windows, installers]
     if: ${{ inputs.publish && github.ref == 'refs/heads/main' }}
@@ -2678,8 +2678,8 @@ jobs:
             py=$version
             kind=release
             prepare="cargo xtask release"
-            mark=--latest
-            marked="the repository's latest"
+            mark=--prerelease=false
+            marked="no pre-release"
             notes="A release of ordy: its stable surfaces are promised as docs/versioning.md says. CHANGELOG.md says what it changed."
           elif [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+-alpha\.[0-9]+$ ]]; then
             py="${version%-alpha.*}a${version##*-alpha.}"
