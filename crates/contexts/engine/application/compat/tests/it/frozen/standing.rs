@@ -2,19 +2,21 @@
 //! Contracts on an external package that the tree itself holds, outside the root packages, each migrated, where the rule names the package by its path (2.8 of `docs/spec/migrate.md`), and frozen back, where that package is a root package of the file: each has the verdict that it had, or its rules are listed with why (7.3 and 7.4 there).
 
 use graph::{Graph, Head, TOP};
-use ordy_compat::{Given, freeze, migrate};
+use ordy_compat::{Frozen, Given, Listing, freeze, migrate};
 
-use super::declared::{document, listed, table, text, tree};
+use super::declared::{document, forbid_of, listed, table, text, tree};
 use super::judged::{frozen, held, read_from_the_top};
 
 /// Each way in which a tree holds `tests`: the file that is imported, and
-/// the files that it holds, each with its module.
+/// the files that it holds, each with its module, none of one that no import
+/// can name.
 const HELD: [(&str, &[(&str, &str)]); 3] = [
     (
         "tests/helpers.py",
         &[
             ("tests/__init__.py", "tests"),
             ("tests/helpers.py", "tests.helpers"),
+            ("tests/some-data/make.py", ""),
         ],
     ),
     ("tests/helpers.py", &[("tests/helpers.py", "tests.helpers")]),
@@ -35,17 +37,22 @@ const CONTRACTS: [&str; 6] = [
 const BESIDE: &str =
     "type = forbidden\nsource_modules =\n    pkg.a\nforbidden_modules =\n    httpx\n    tests\n";
 
-/// Returns the verdict of the contract file whose one contract, `one`, is `contract`, that of the file that its rules, migrated on `graph`, are frozen to there, and what is listed of them.
+/// Returns the contract file whose one contract, `one`, is `contract`, and what its rules, migrated on `graph`, are frozen to there.
 #[expect(
     clippy::unwrap_used,
     reason = "a file that a test writes and that does not migrate fails the test, as an assertion does"
 )]
-fn round(graph: &Graph<'_, Head>, contract: &str) -> (String, Option<String>, Vec<&'static str>) {
+fn refrozen(graph: &Graph<'_, Head>, contract: &str) -> (String, Frozen) {
     let given = format!(
         "[importlinter]\nroot_packages =\n    pkg\ninclude_external_packages = True\n\n[importlinter:contract:one]\nname = one\n{contract}"
     );
     let migration = migrate(graph, &[TOP.to_owned()], &Given::Ini(given.clone())).unwrap();
-    let frozen = freeze(graph, &super::declared(&migration));
+    (given, freeze(graph, &super::declared(&migration)))
+}
+
+/// Returns the verdict of the contract file whose one contract is `contract`, that of the file that its rules, migrated on `graph`, are frozen to there, and what is listed of them.
+fn round(graph: &Graph<'_, Head>, contract: &str) -> (String, Option<String>, Vec<&'static str>) {
+    let (given, frozen) = refrozen(graph, contract);
     let verdict = |text: &str| {
         let read = read_from_the_top(graph, text);
         read.into_iter().map(|(_, verdict)| verdict).collect()
@@ -99,6 +106,55 @@ fn a_contract_on_a_package_of_the_tree_has_its_verdict_frozen_or_is_left_out() {
             );
         }
     }
+}
+
+/// A contract on a folder of the tree that import-linter reads only in part, once the folder is a root package of the file, is listed narrowed, whatever its type: it reads nothing of a subfolder with no `__init__.py` in a package, whose files it finds imported where the package is an external one.
+///
+/// Scenario: `tests`, a package whose subfolder `unit` has no `__init__.py`; `pkg.a` and `pkg.b` import `tests/unit/helpers.py`; a contract of each form keeps `pkg.a` from `tests`, each migrated and frozen back.
+///
+/// Expected behavior:
+/// - each contract is broken;
+/// - its rules, frozen, are each listed narrowed and nothing else, with a why that names `tests/unit`;
+/// - a rule from `pkg.a` to `tests` whose universe leaves `tests/unit` out is not listed.
+#[test]
+fn a_contract_on_a_folder_that_is_read_in_part_is_listed_narrowed() {
+    let files = [
+        ("pkg/__init__.py", "pkg"),
+        ("pkg/a.py", "pkg.a"),
+        ("pkg/b.py", "pkg.b"),
+        ("pkg/c.py", "pkg.c"),
+        ("tests/__init__.py", "tests"),
+        ("tests/unit/helpers.py", "tests.unit.helpers"),
+    ];
+    let helpers = "tests/unit/helpers.py";
+    let snapshot = tree(&files, &[("pkg/a.py", helpers), ("pkg/b.py", helpers)]);
+    let graph = Graph::<Head>::of(&snapshot);
+    for contract in CONTRACTS {
+        let (given, frozen) = refrozen(&graph, contract);
+
+        let verdicts = read_from_the_top(&graph, &given);
+        assert!(
+            verdicts.iter().all(|(_, verdict)| verdict == "broken"),
+            "{contract}"
+        );
+        assert!(
+            !frozen.contracts.is_empty() && !frozen.listed.is_empty(),
+            "{contract}"
+        );
+        for one in &frozen.listed {
+            assert_eq!(one.listing, Listing::Narrowed, "{contract}: {}", one.why);
+            assert!(one.why.contains("`tests/unit`"), "{contract}: {}", one.why);
+        }
+    }
+    let mut less = held();
+    less.retain(|(key, _)| *key != "universe");
+    less.push((
+        "universe",
+        text("//pkg union (//tests except //tests/unit)"),
+    ));
+    let less = forbid_of("it", 1, ("//pkg/a.py", "//tests"), &less);
+    let less = frozen(&graph, &document(&[less], &[]));
+    assert_eq!((less.contracts.len(), listed(&less)), (1, vec![]));
 }
 
 /// A rule that starts from a module of one file is left out, and costs the file no other rule: import-linter refuses the whole file for a root package that is no package.

@@ -66,7 +66,7 @@ pub(super) fn back(files: &[Written], paths: &[&str]) -> Result<Back, String> {
 
 /// Returns the set that `selector`, which follows no edge, names on
 /// `graph`.
-pub(super) fn set<R: Role>(graph: &Graph<'_, R>, selector: &Selector) -> Option<Set<R>> {
+pub(crate) fn set<R: Role>(graph: &Graph<'_, R>, selector: &Selector) -> Option<Set<R>> {
     let every = Followed::up_to(graph::Point::Mentioned);
     let signs = Signs {
         positive: Certainty::Possible,

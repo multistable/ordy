@@ -53,7 +53,7 @@ fn judged(
 ///
 /// Expected behavior:
 /// - each contract is broken where an import joins the rule's two sets, and kept where one joins files that the rule leaves out, as `legacy` to `tools.c` or `core.c` to `app`;
-/// - none is listed.
+/// - none is listed but the two whose second set holds `app/data`, of which import-linter reads no file: narrowed.
 #[test]
 fn a_forbid_whose_sets_overlap_is_judged_on_each_pair_that_it_judges() {
     let core = ("//app/core", "//app except //app/core");
@@ -98,7 +98,9 @@ fn a_forbid_whose_sets_overlap_is_judged_on_each_pair_that_it_judges() {
     for (sets, imports, verdict) in reaching {
         let (frozen, found) = judged(&imports, sets, None);
         assert_eq!(found, verdict, "{sets:?} {imports:?}: {}", frozen.text);
-        assert_eq!(listed(&frozen), [], "{sets:?}");
+        let unread = sets.1.starts_with("//app except");
+        let wanted = unread.then(|| ("it".to_owned(), "narrowed"));
+        assert!(listed(&frozen).into_iter().eq(wanted), "{sets:?}");
     }
     let guarded = (
         "(//app union //tools) except //app/legacy",

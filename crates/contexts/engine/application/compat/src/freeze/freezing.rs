@@ -55,15 +55,15 @@ impl Drafts {
         }
     }
 
-    /// Drafts the rule `declaration`, read on `names` and `resolved`, its
-    /// contract's id `id` where it is the instance of a template.
-    fn rule(
+    /// Drafts the rule `declaration`, read on `graph`, whose names are
+    /// `names`, and `resolved`, its contract's id `id` where it is the instance of a template.
+    fn rule<R: Role>(
         &mut self,
-        (names, resolved, declarations): (&Names, &Resolved, &Declarations),
-        declaration: &Declaration,
-        id: Option<String>,
+        (graph, names): (&Graph<'_, R>, &Names),
+        (resolved, declarations): (&Resolved, &Declarations),
+        (declaration, id): (&Declaration, Option<String>),
     ) {
-        let settings = match settings::settings(names, declaration) {
+        let settings = match settings::settings((graph, names), declaration) {
             Ok(settings) => settings,
             Err(why) => return self.list(Listing::LeftOut, declaration, why),
         };
@@ -263,7 +263,11 @@ pub fn freeze<R: Role>(graph: &Graph<'_, R>, declarations: &Declarations) -> Fro
     let resolved = resolve(declarations, &paths);
     let mut drafts = Drafts::default();
     for (declaration, id) in ruled(declarations, &resolved) {
-        drafts.rule((&names, &resolved, declarations), declaration, id);
+        drafts.rule(
+            (graph, &names),
+            (&resolved, declarations),
+            (declaration, id),
+        );
     }
     drafts.units(&names, &resolved, declarations);
     let (grouped, refused) = groups::contracts(&drafts.elements);

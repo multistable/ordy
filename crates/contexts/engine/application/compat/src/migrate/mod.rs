@@ -41,6 +41,7 @@ mod written;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use judged::set;
 pub use judged::{Folded, folded};
 pub use migration::{
     Cause, Ignores, Left, Migrated, Migration, State, Written, migrate, migrate_modules,

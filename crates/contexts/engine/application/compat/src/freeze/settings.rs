@@ -3,12 +3,13 @@
 
 use std::collections::BTreeSet;
 
-use graph::{IMPORT_STATEMENT, Point};
-use rules::{Declaration, Form, Mode, Universe};
+use graph::{Graph, IMPORT_STATEMENT, Point, Role};
+use rules::{Declaration, Form, Mode, Rule, Universe};
 
 use super::frozen::Listing;
 use super::names::Names;
 use super::sets::read;
+use crate::migrate::set;
 
 /// A rule's settings, as the flat file writes them.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -135,6 +136,23 @@ fn universal(
     }
 }
 
+/// Returns the first folder of a file of the forbid `rule`'s second set and
+/// universe, one that the rule names, that import-linter does not read in
+/// the package that holds it, as of a folder with no `__init__.py`: an
+/// import of that file breaches the rule, and no contract finds it.
+fn unread<R: Role>(graph: &Graph<'_, R>, names: &Names, rule: &Rule) -> Option<String> {
+    let (Form::Forbid { to, .. }, Universe::Named(universe)) = (&rule.form, &rule.universe) else {
+        return None;
+    };
+    let (to, universe) = (set(graph, to)?, set(graph, universe.selector())?);
+    let files = to
+        .files(graph)
+        .filter(|file| universe.holds_file(graph, *file));
+    let mut paths = files.filter_map(|file| graph.path(file));
+    let path = paths.find(|path| names.module(path).is_some() && names.unread(path))?;
+    path.rsplit_once('/').map(|(folder, _)| folder.to_owned())
+}
+
 /// Returns the settings of a rule whose mode is `mode`, which follows the
 /// imports up to `point` by the mechanisms `labels`, before its universe is
 /// read.
@@ -161,14 +179,17 @@ pub(super) fn held<'l>(
     })
 }
 
-/// Returns the settings of `declaration` on `names`.
+/// Returns the settings of `declaration` on `graph`, whose names are `names`.
 ///
 /// # Errors
 ///
 /// As [`held`], and where a root package that its contract asks for, one of
 /// its universe or, where it names none, of its members, is a module of one
 /// file.
-pub(super) fn settings(names: &Names, declaration: &Declaration) -> Result<Settings, String> {
+pub(super) fn settings<R: Role>(
+    (graph, names): (&Graph<'_, R>, &Names),
+    declaration: &Declaration,
+) -> Result<Settings, String> {
     let followed = &declaration.rule.followed;
     let mut settings = held(declaration.mode, followed.point(), followed.labels())?;
     settings.roots = universal(names, &declaration.rule.universe, &mut settings.listed);
@@ -181,6 +202,14 @@ pub(super) fn settings(names: &Names, declaration: &Declaration) -> Result<Setti
     if let Some(module) = asked.iter().find(|root| !names.matches(root)) {
         return Err(format!(
             "Its contract asks for the root package `{module}`, which is a module of one file, and import-linter refuses the whole file for a root package that is no package."
+        ));
+    }
+    if let Some(folder) = unread(graph, names, &declaration.rule) {
+        settings.listed.push((
+            Listing::Narrowed,
+            format!(
+                "Its second set holds files of `{folder}`, a folder that import-linter does not read in its package, as one with no `__init__.py`, so that no contract finds an import of them."
+            ),
         ));
     }
     Ok(settings)
