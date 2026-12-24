@@ -13,13 +13,13 @@ use crate::translate::{Session, Translated, translated};
 use super::places::Places;
 use super::read::Aside as Kind;
 use super::read::{Notes, Read};
-use super::through::{Through, through, unsaid};
 use super::{Cause, Left, Migration};
 
 mod forbids;
 mod layered;
 mod pairs;
 mod siblings;
+mod through;
 
 /// A rule that a contract is drafted into, which a configuration
 /// declares.
@@ -220,7 +220,7 @@ pub(super) struct Drafting<'a, 'g, 'bytes, R: Role> {
     /// The session, as the compatible reading reads it.
     pub(super) session: &'a Session,
     /// The statements that name something through a basedir.
-    pub(super) through: &'a [Through<R>],
+    through: &'a [through::Through<R>],
     /// The units declared so far, by their paths.
     pub(super) units: &'a mut BTreeMap<String, Unit>,
     /// The matches of units declared so far.
@@ -364,7 +364,7 @@ fn drafted<R: Role>(
         ..Drafted::default()
     };
     let read = translated(drafting.modules, drafting.session, contract);
-    drafted.not = unsaid(drafting.modules, drafting.through, &read);
+    drafted.not = through::unsaid(drafting.modules, drafting.through, &read);
     let undeclared = match read {
         Translated::NotJudged(why) => {
             drafted.not = Some(why);
@@ -446,7 +446,7 @@ pub(super) fn migrated<R: Role, M: Role>(
         Point::Loaded => "loaded",
         Point::Mentioned => "mentioned",
     };
-    let through = through(modules, places, point);
+    let through = through::through(modules, places, point);
     let mut parted: BTreeSet<(usize, String)> = BTreeSet::new();
     loop {
         let mut units: BTreeMap<String, Unit> = BTreeMap::new();

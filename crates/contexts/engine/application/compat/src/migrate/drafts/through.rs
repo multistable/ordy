@@ -4,11 +4,10 @@
 use graph::{Direction, Followed, Node, Point, Role, Set};
 use rules::Form;
 
+use crate::migrate::judged::set;
+use crate::migrate::places::Places;
 use crate::modules::Modules;
 use crate::translate::Translated;
-
-use super::judged::set;
-use super::places::Places;
 
 /// A statement that names a module or an external package through a
 /// basedir, on the graph of grimp's modules.
