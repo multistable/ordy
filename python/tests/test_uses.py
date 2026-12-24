@@ -20,9 +20,10 @@ from collections.abc import Callable, Generator
 from concurrent.futures import ProcessPoolExecutor
 from contextlib import contextmanager
 from importlib.machinery import SourceFileLoader
+from multiprocessing.process import BaseProcess
 from pathlib import Path
 from types import FunctionType, ModuleType
-from typing import Final
+from typing import Final, NoReturn
 
 import pytest
 
@@ -1270,7 +1271,7 @@ def called(holder: object, name: str, *args: object) -> object:
     return getattr(holder, name)(*args)
 
 
-def closed() -> multiprocessing.process.BaseProcess:
+def closed() -> BaseProcess:
     """Returns a process of `multiprocessing` that was closed before it started."""
     process = multiprocessing.get_context("spawn").Process()
     process.close()
@@ -1352,16 +1353,21 @@ def test_an_error_raised_again_through_an_import_keeps_the_traceback_that_it_hel
 
     Expected behavior:
     - both give the same frames, at the same lines: the module's, and then the
-      one that raised the error first.
+      two of the error's first raise.
     """
+
+    def fails() -> NoReturn:
+        raise ValueError(MISSING)
 
     def caught() -> ValueError:
         try:
-            raise ValueError(MISSING)
+            fails()
         except ValueError as error:
             return error
 
-    (tmp_path / "again_.py").write_text("from keeper_ import saved\nraise saved\n", encoding="utf-8")
+    (tmp_path / "again_.py").write_text(
+        "from keeper_ import saved\nraise saved\n", encoding="utf-8"
+    )
     monkeypatch.setattr(sys, "path", [str(tmp_path), *sys.path])
 
     def again() -> tuple[str, list[tuple[str, str, int | None]]]:
@@ -1375,4 +1381,4 @@ def test_an_error_raised_again_through_an_import_keeps_the_traceback_that_it_hel
         recorded = again()
 
     assert recorded == unheard
-    assert [name for _, name, _ in recorded[1][-2:]] == ["<module>", "caught"]
+    assert [name for _, name, _ in recorded[1][-3:]] == ["<module>", "caught", "fails"]
