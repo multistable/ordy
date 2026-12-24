@@ -1,6 +1,6 @@
 # From import-linter
 
-For a team whose import-linter contracts stand in `.importlinter`, in `[tool.importlinter]` of `pyproject.toml` or in `importlinter.toml`: install ordy, judge your contracts as they are, move them into ordy's own rules, and check every pull request. Each output below is ordy 0.1.0-alpha.7's, shortened only where `…` stands; any alpha may change it.
+For a team whose import-linter contracts stand in `.importlinter`, in `[tool.importlinter]` of `pyproject.toml` or in `importlinter.toml`: install ordy, judge your contracts as they are, move them into ordy's own rules, and check every pull request. Each output below is that of the version that the job of [section 5](#5-in-ci) installs, shortened only where `…` stands; any alpha may change it.
 
 The example is a small project whose `.importlinter` holds two contracts. `shop/web.py` imports `shop.orders` and `shop.prices`, and `shop/orders.py` imports `shop.database`.
 
@@ -31,12 +31,7 @@ forbidden_modules =
 pip install --pre ordy
 ```
 
-Or `uv tool install ordy`. Every version of ordy that PyPI offers is an alpha, so a plain `pip install ordy` finds none: pip takes an alpha with `--pre`, or with the version named, `pip install ordy==0.1.0a7`. uv takes one by itself where no other version stands.
-
-```text
-$ ordy --version
-{"format_version":1,"ok":true,"command":"ordy","args":{},"result":{"version":"0.1.0-alpha.7"},…}
-```
+Or `uv tool install ordy`. Every version of ordy that PyPI offers is an alpha, so a plain `pip install ordy` finds none: pip takes an alpha with `--pre`, or with the version named. uv takes one by itself where no other version stands. `ordy --version` says which you have.
 
 ## 2. Your contracts, judged as they are
 
@@ -81,7 +76,33 @@ universe = '"//shop"'
 when = "mentioned"
 ```
 
-Your contracts' file is never written, so `ordy check --compat` reads it as before. `left` lists what was not written, or does not judge as the contract does, each with its cause: a contract of a type you wrote yourself is left `not_migrated`. The command exits `0` whatever it left: [section 6 of the migration's page](spec/migrate.md#6-what-it-answers) names every cause.
+**A contract's name is not carried.** The rule takes the contract's id, and a refusal prints that. Write what the name said as the rule's `why`, and each refusal says it too: here, `why = "Prices never touch the database."`. In a file of the INI form, the migration takes the comment that stands directly above a contract as its `why`, and in any form its `broken_contract_guidance` as its `fix`.
+
+A `layers` contract that names its `containers` usually becomes a `[[units]]`, with the layers in the contract's order, and each ignored import an `[[exceptions]]` beside it. The first contract of [kedro](https://github.com/kedro-org/kedro), eight layers of the package `kedro`, becomes this in `ordy.toml`, with one of its four exceptions shown:
+
+```toml
+[[exceptions]]
+from = "//kedro/runner/task.py"
+rule = "kedro/layers/runner"
+to = "//kedro/framework/project/__init__.py"
+why = "Ignored in the contract file, with no reason."
+
+[[units]]
+layers = ["framework/cli", "framework/session", "framework/context", "framework/project", "runner", "io", "pipeline", "config"]
+match = "//kedro"
+open = true
+possible = "hold"
+
+[units.mechanisms]
+layers = ["import statement"]
+
+[units.when]
+layers = "mentioned"
+```
+
+Each layer but the top has a rule of its own, as `kedro/layers/runner`. Write the contract's name yourself, in a table beside the last two: `[units.why]`, with `layers = "…"`. The migration writes that table only from a comment above the contract, as it does a rule's `why`, and never from the name. The `why` of an exception is yours to write as well, where no comment in the contracts' file gave the reason. [Writing rules](writing-rules.md) says what each key does.
+
+Your contracts' file is never written, so `ordy check --compat` reads it as before. `left` lists what was not written, or does not judge as the contract does, each with its cause: a contract of a type you wrote yourself is left `not_migrated`. [The migration's page](spec/migrate.md#6-what-it-answers) has a table of the causes. The command exits `0` whatever it left.
 
 Then `ordy check` judges your change against the remote's default branch, or the base that `--base` names:
 
@@ -114,7 +135,7 @@ refused: a held rule has a new certain breach, or was not judged
 
 ## 4. No contracts yet
 
-`ordy init` drafts the rules of a repository that declares none, in `ordy.toml`: a unit for each package or module of the first level that holds two or more, granted what its imports need today and no more.
+`ordy init` drafts the rules of a repository that declares nothing, in `ordy.toml`: a unit for each package or module of the first level that holds two or more, granted what its imports need today and no more. [Writing rules](writing-rules.md) shows each kind of rule that you can write yourself.
 
 ```text
 $ ordy init
@@ -145,15 +166,17 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
+          fetch-depth: 2
       - uses: actions/setup-python@v7
         with:
           python-version: "3.x"
-      - run: pip install ordy==0.1.0a7
-      - run: ordy check --base origin/main --human
+      - run: pip install ordy==0.1.0a12
+      - run: ordy check --base HEAD^1 --human
 ```
 
-`fetch-depth: 0` fetches the history, and `origin/main` with it: from the default checkout, which is shallow, the check is refused `shallow_history`, with the exit `3`. A checkout in CI records no default branch, so the job names the base; name yours where it is not `main`. On its first run, a breach that `main` already holds is owed, not new, and the job passes:
+On a pull request, GitHub checks out your branch merged into the branch that it goes to, and `HEAD^1` is that branch as it stood. So the job needs two commits of the history, `fetch-depth: 2`, and no name of a branch. From the default checkout, of one commit, the check is refused `shallow_history`, with the exit `3`. To judge a branch that is not such a merge, fetch the whole history with `fetch-depth: 0`, and name the branch: `--base origin/main`.
+
+On its first run, a breach that `main` already holds is owed, not new, and the job passes:
 
 ```text
 …

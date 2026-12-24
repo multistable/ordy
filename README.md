@@ -41,7 +41,9 @@ In a real codebase the path is longer and harder to spot. In Django, importing o
 
 ## Declare the architecture you want
 
-You don't have to clean up first. A rule about your code can already be broken when you write it: `ordy check` reports the old breaches and fails only on new ones, among them an import added from a rule's `from` straight into its `to`, even where the two were already joined through other files, and imports that join the two where they were joined before only through a package's `__init__.py`, as a package that imports all its modules there joins them all. So you can declare the architecture you want, not just the one you have, and what it breaks stops growing from the first day. The files and folders a rule names do have to exist.
+You don't have to clean up first. A rule about your code can already be broken when you write it: `ordy check --human` shows the first old breaches of each rule, says how many there are, and fails only on new ones. Where a rule's `from` could already load its `to`, a change is still refused if it imports the one straight into the other, or if it joins them by imports where only a package's `__init__.py` did before. So you can declare the architecture you want, not just the one you have, and what it breaks stops growing from the first day. The files and folders a rule names do have to exist.
+
+[Writing rules](https://github.com/multistable/ordy/blob/main/docs/writing-rules.md) shows every kind of rule, each with an import it refuses, and lists every key a rule can have.
 
 A rule that only lives in a document can be false from the start. [A 2026 study](https://arxiv.org/abs/2611.29916) of import rules written down for AI agents found that nearly one in five was already broken on the day it was written, and almost all of those stayed broken.
 
@@ -56,11 +58,13 @@ uvx --prerelease allow ordy profile --human
 uvx --prerelease allow ordy check --human
 ```
 
-`profile` shows the shape of your codebase: its size and its import cycles. `check` judges your change against the default branch. With no rules of your own, it still refuses new import cycles in your source files, and catches many imports of your own modules that don't exist.
+`profile` shows the shape of your codebase: its size and its import cycles. `check` judges your change against the default branch. With no rules of your own, it still refuses new import cycles in your source files, and catches many imports of your own modules that don't exist. To get first rules, run `ordy init`: it writes an `ordy.toml` that allows what each part of your code imports today, and refuses the next import beyond that.
 
-It exits with 4 when it refuses a change, so it works as a CI step: fetch the full git history, and add `--base origin/main`. In a repository with no remote, add `--base main`.
+It exits with 4 when it refuses a change, so it works as a CI step. On a pull request, check out two commits (`fetch-depth: 2`) and add `--base HEAD^1`, as in [this job](https://github.com/multistable/ordy/blob/main/docs/from-import-linter.md#5-in-ci). In a repository with no remote, add `--base main`.
 
 To install it, run `uv tool install --prerelease allow ordy` or `pip install --pre ordy`.
+
+ordy keeps a cache so that the next run is quick: in `~/Library/Caches/ordy` on macOS, `~/.cache/ordy` on Linux and `%LOCALAPPDATA%\ordy\cache` on Windows, or in the folder that `ORDY_CACHE_DIR` names by its full path. It takes about 10 MB for Django and 40 MB for Airflow, and what no run has used for 7 days is removed.
 
 Already on import-linter? Start from your contracts with [From import-linter](https://github.com/multistable/ordy/blob/main/docs/from-import-linter.md).
 
@@ -70,15 +74,16 @@ Using coding agents? Keep their changes inside your rules with [Coding agents](h
 
 | Question | Command |
 |---|---|
-| What can a change to this file reach? | `ordy dependents shop/database.py` |
+| Which files load this one, so that a change to it can break them? | `ordy dependents shop/database.py` |
+| What does this file load? | `ordy reach shop/prices.py` |
 | How does this file end up loading that one? | `ordy why shop/prices.py --to shop/database.py` |
-| Which tests can my change reach? | `ordy impact` |
+| Which tests should I run first for my change? | `ordy impact` |
 
-Every command prints one line of JSON for agents and scripts, or text with `--human`. ordy reads your files and never runs them. The [reference pages](https://github.com/multistable/ordy/tree/main/docs/spec) describe each command and rule.
+Every command prints one line of JSON for agents and scripts, or text with `--human`. ordy reads your files and never runs them. `ordy <command> --help --human` explains each command, and the [reference pages](https://github.com/multistable/ordy/tree/main/docs/spec) state exactly what each one answers.
 
 ## Status
 
-ordy is an alpha, and any release may change its commands and output. Treat the list from `ordy impact` as the tests to run first. To skip the others safely, ordy needs [a recording of a full test run](https://github.com/multistable/ordy/blob/main/docs/spec/impact.md), which [the recorder](https://github.com/multistable/ordy/blob/main/docs/spec/recorder.md) of the Python package makes: `pip install --pre ordy-api` installs it beside ordy, `pytest -p ordy.recorder --ordy-recording=recording.jsonl` records the run, and `ordy impact --recording recording.jsonl` reads it.
+ordy is an alpha, and any release may change its commands and output. Treat the list from `ordy impact` as the tests to run first. To skip the others safely, ordy needs [a recording of a full test run](https://github.com/multistable/ordy/blob/main/docs/spec/impact.md), which [the recorder](https://github.com/multistable/ordy/blob/main/docs/spec/recorder.md) of the Python package makes: `pip install --pre ordy-api` installs it beside ordy, `pytest -p ordy.recorder --ordy-recording=recording.jsonl` records the run, and `ordy impact --recording recording.jsonl` reads it. A recording is worth making when the list is much shorter than your test suite. In a library whose `__init__.py` imports everything, like httpx, every test loads the file you changed, so the list is every test, and rightly.
 
 To build ordy or send a change, start with [CONTRIBUTING.md](https://github.com/multistable/ordy/blob/main/CONTRIBUTING.md).
 

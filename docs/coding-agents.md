@@ -6,7 +6,7 @@ For a team whose coding agents change a repository that ordy checks. There are f
 - keep CI as the backstop;
 - with Claude Code, run the check when an agent stops.
 
-Each script and setting below works with ordy 0.1.0-alpha.7; any alpha may change it.
+Each script and setting below works with the version of ordy that [section 2](#2-a-commit-hook) names; any alpha may change it.
 
 ## 1. Tell the agent
 
@@ -44,7 +44,7 @@ repos:
         name: ordy check
         entry: ordy check --human
         language: python
-        additional_dependencies: ["ordy==0.1.0a7"]
+        additional_dependencies: ["ordy==0.1.0a12"]
         pass_filenames: false
         always_run: true
 ```
