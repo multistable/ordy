@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Where a migration declares a forbid that names an external package, which lies in no unit: a rule of a local file speaks only of pairs with an end in its unit (15.5 of `docs/spec/rules.md`), so one with no such end is found `outside`, judged on no graph, and refuses the check.
+//! Where a migration declares a forbid that names an external package, which lies in no unit: a rule of a local file speaks only of pairs with an end in its unit (15.5 of `docs/spec/rules.md`), so one with no such end is found `outside`, judged on no graph, and refuses the check. And where it declares none, since a basedir gives the package's name (2.79 of `docs/spec/graph.md`).
 
-use graph::{Graph, Loads, Snapshot};
-use ordy_compat::Cause;
+use graph::{Builder, Certainty, Graph, Kind, Loads, Snapshot};
+use ordy_compat::{Cause, State};
 
 use super::{File, Import, differing, judged, tree, written};
 
@@ -343,4 +343,150 @@ fn a_pattern_that_names_external_packages_keeps_its_contract_s_verdict() {
             "{given}"
         );
     }
+}
+
+/// Returns a tree whose root package `app.alpha` imports `beta`, which loads so and which a basedir gives as the package `app/beta`, and the external package `fastapi`.
+#[expect(
+    clippy::unwrap_used,
+    reason = "a tree that a test draws and that does not build fails the test, as an assertion does"
+)]
+fn below_a_conftest(loads: Loads) -> Snapshot {
+    let mut builder = Builder::default();
+    builder.package("app");
+    for (path, module) in [
+        ("app/conftest.py", "app.conftest"),
+        ("app/alpha/__init__.py", "app.alpha"),
+        ("app/alpha/a.py", "app.alpha.a"),
+        ("app/alpha/b.py", "app.alpha.b"),
+        ("app/beta/__init__.py", "app.beta"),
+    ] {
+        builder.file(path, Kind::Source);
+        builder.module(path, module);
+    }
+    let (from, to) = ("app/alpha/a.py", "app/beta/__init__.py");
+    let line = std::num::NonZeroU32::new(3);
+    builder.edge(from, to, Certainty::Certain, loads, "basedir", line);
+    builder.external("app/alpha/b.py", "fastapi", Loads::AtImport, None);
+    Snapshot::open(builder.freeze().unwrap().into_bytes()).unwrap()
+}
+
+/// A contract that forbids a package which a statement names through a basedir is not migrated, and its why names the statement: a rule would see an import of the package's file, and be kept where the contract is broken.
+///
+/// Scenario: `app.alpha.a` imports `beta`, which the folder `app` gives, and `app.alpha.b` the external package `fastapi`; each of six contracts is judged and migrated alone, `app.alpha` forbidden `beta`, `fastapi`, and both, `beta` a layer above `app.alpha`, the two independent, and `beta` protected from all but `app.alpha.b`; then the first again where that import is for type checking and the session leaves such imports out.
+///
+/// Expected behavior:
+/// - each of the six is broken;
+/// - the five that name `beta` are not migrated and nothing is written, each with the import's file and line, the package and its file in its why, and listed as left;
+/// - the one that names `fastapi` alone is migrated to a rule that is broken too;
+/// - the last is kept, and migrated.
+#[test]
+fn a_contract_on_a_package_that_a_basedir_gives_is_not_migrated() {
+    let file = |body: &str| {
+        format!(
+            "[importlinter]\nroot_package = app.alpha\ninclude_external_packages = True\n\n[importlinter:contract:one]\nname = One\n{body}"
+        )
+    };
+    let forbids = |to: &str| {
+        file(&format!(
+            "type = forbidden\nsource_modules = app.alpha\nforbidden_modules =\n{to}"
+        ))
+    };
+    let layers = file("type = layers\nlayers =\n    beta\n    app.alpha\n");
+    let independence = file("type = independence\nmodules =\n    app.alpha\n    beta\n");
+    let protected =
+        file("type = protected\nprotected_modules = beta\nallowed_importers = app.alpha.b\n");
+    let snapshot = below_a_conftest(Loads::AtImport);
+
+    for given in [
+        forbids("    beta\n"),
+        forbids("    fastapi\n    beta\n"),
+        layers,
+        independence,
+        protected,
+    ] {
+        let (compat, native, migration) = judged(&snapshot, &["."], &given);
+
+        assert_eq!((compat, native), (vec![Some(true)], vec![None]), "{given}");
+        assert!(migration.files.is_empty(), "{given}");
+        let causes: Vec<Cause> = migration.left.iter().map(|left| left.cause).collect();
+        assert_eq!(causes, [Cause::NotMigrated], "{given}");
+        let states = migration.contracts.iter().map(|contract| &contract.state);
+        let why = "No rule says it: `app/alpha/a.py:3` imports `beta` through a folder that pytest puts on Python's path, and a rule sees an import of `app/beta/__init__.py` there.";
+        assert!(
+            states.eq([&State::NotMigrated(why.to_owned())]),
+            "{:?}",
+            migration.contracts
+        );
+    }
+    let (compat, native, _) = judged(&snapshot, &["."], &forbids("    fastapi\n"));
+    assert_eq!((compat, native), (vec![Some(true)], vec![Some(true)]));
+    let typed = forbids("    beta\n").replace(
+        "include_external_packages = True\n",
+        "include_external_packages = True\nexclude_type_checking_imports = True\n",
+    );
+    let (compat, native, _) = judged(&below_a_conftest(Loads::ForTypes), &["."], &typed);
+    assert_eq!((compat, native), (vec![Some(false)], vec![Some(false)]));
+}
+
+/// The tree of a root package that imports `fastapi`, and of a folder `app`, a basedir, that holds another package of its name.
+///
+/// `app.alpha.a` imports `beta.part`, which loads at `loads`: a module of
+/// `app/beta`, which import-linter reads as the root package `beta`. It
+/// imports `httpx` too.
+#[expect(
+    clippy::unwrap_used,
+    reason = "a tree that a test writes and that does not freeze fails the test, as an assertion does"
+)]
+fn beside_a_root_package(loads: Loads) -> Snapshot {
+    let mut builder = Builder::default();
+    builder.package("app");
+    for (path, module) in [
+        ("app/conftest.py", "app.conftest"),
+        ("app/alpha/__init__.py", "app.alpha"),
+        ("app/alpha/a.py", "app.alpha.a"),
+        ("app/beta/__init__.py", "app.beta"),
+        ("app/beta/part.py", "app.beta.part"),
+        ("beta/__init__.py", "beta"),
+    ] {
+        builder.file(path, Kind::Source);
+        builder.module(path, module);
+    }
+    let from = "app/alpha/a.py";
+    for to in ["app/beta/__init__.py", "app/beta/part.py"] {
+        builder.edge(from, to, Certainty::Certain, loads, "basedir", None);
+    }
+    builder.external("beta/__init__.py", "fastapi", Loads::AtImport, None);
+    builder.external(from, "httpx", Loads::AtImport, None);
+    Snapshot::open(builder.freeze().unwrap().into_bytes()).unwrap()
+}
+
+/// A contract that forbids a module, or what it reaches, is not migrated where a statement names that module through a basedir, since the rule would find no route that opens with that import.
+///
+/// Scenario: `app.alpha` imports the root package `beta`, as import-linter reads it, by a name that a basedir gives, and `beta` imports `fastapi`; `app.alpha` is forbidden `beta`, `fastapi`, and `httpx`, which it imports itself; then `fastapi` again where the import of `beta` is for type checking and the session leaves such imports out.
+///
+/// Expected behavior:
+/// - the first three are broken, the second through `beta`;
+/// - the first two are not migrated;
+/// - the third is migrated to a rule that is broken too;
+/// - the last is kept, and migrated to a rule that is kept.
+#[test]
+fn a_contract_on_a_module_that_a_basedir_names_or_on_what_it_reaches_is_not_migrated() {
+    let answer = |loads: Loads, option: &str, forbidden: &str| {
+        let given = format!(
+            "[importlinter]\nroot_packages =\n    app.alpha\n    beta\ninclude_external_packages = True\n{option}\n[importlinter:contract:one]\nname = One\ntype = forbidden\nsource_modules = app.alpha\nforbidden_modules = {forbidden}\n"
+        );
+        let (compat, native, _) = judged(&beside_a_root_package(loads), &["."], &given);
+        (compat, native)
+    };
+
+    let named = answer(Loads::AtImport, "", "beta");
+    let reached = answer(Loads::AtImport, "", "fastapi");
+    let beside = answer(Loads::AtImport, "", "httpx");
+    let typed = "exclude_type_checking_imports = True\n";
+    let left_out = answer(Loads::ForTypes, typed, "fastapi");
+
+    assert_eq!(named, (vec![Some(true)], vec![None]));
+    assert_eq!(reached, (vec![Some(true)], vec![None]));
+    assert_eq!(beside, (vec![Some(true)], vec![Some(true)]));
+    assert_eq!(left_out, (vec![Some(false)], vec![Some(false)]));
 }

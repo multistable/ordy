@@ -1,0 +1,934 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Names that a statement writes and that a folder pytest puts on Python's path gives, a basedir: grimp knows no such folder, and reads each by the name as written, a module of the root packages or an external package.
+# Each tree with import-linter 2.15's answers on grimp 3.20, run on the tree with its `path` lines on Python's path.
+
+case a-name-that-a-basedir-alone-gives
+path .
+file app/conftest.py
+file app/alpha/__init__.py
+file app/alpha/a.py
+| import beta
+file app/beta/__init__.py
+file .importlinter
+| [importlinter]
+| root_packages =
+|     app.alpha
+| include_external_packages = True
+|
+| [importlinter:contract:alpha-not-beta]
+| name = alpha not beta
+| type = forbidden
+| source_modules =
+|     app.alpha
+| forbidden_modules =
+|     beta
+contract alpha-not-beta broken
+pair app.alpha beta 1
+ignored 0
+end
+
+case names-below-a-package-of-a-basedir
+path .
+file app/conftest.py
+file app/alpha/__init__.py
+file app/alpha/a.py
+| from alpha.b import x
+file app/alpha/b.py
+| from beta.sub.deep import y
+|
+| x = 1
+file app/beta/__init__.py
+file app/beta/sub/__init__.py
+file app/beta/sub/deep.py
+| y = 1
+file .importlinter
+| [importlinter]
+| root_packages =
+|     app.alpha
+| include_external_packages = True
+|
+| [importlinter:contract:not-beta]
+| name = not beta
+| type = forbidden
+| source_modules =
+|     app.alpha
+| forbidden_modules =
+|     beta
+|
+| [importlinter:contract:not-itself-by-another-name]
+| name = not itself by another name
+| type = forbidden
+| source_modules =
+|     app.alpha
+| forbidden_modules =
+|     alpha
+|
+| [importlinter:contract:no-chain-by-another-name]
+| name = no chain by another name
+| type = forbidden
+| source_modules =
+|     app.alpha.a
+| forbidden_modules =
+|     beta
+|
+| [importlinter:contract:beta-above-alpha]
+| name = beta above alpha
+| type = layers
+| layers =
+|     beta
+|     app.alpha
+|
+| [importlinter:contract:the-import-ignored]
+| name = the import ignored
+| type = forbidden
+| source_modules =
+|     app.alpha
+| forbidden_modules =
+|     beta
+| ignore_imports =
+|     app.alpha.b -> beta
+contract not-beta broken
+pair app.alpha beta 1
+ignored 0
+contract not-itself-by-another-name broken
+pair app.alpha alpha 1
+ignored 0
+contract no-chain-by-another-name kept
+ignored 0
+contract beta-above-alpha broken
+pair app.alpha beta 1
+ignored 0
+contract the-import-ignored kept
+ignored 1
+end
+
+case a-name-that-a-basedir-and-a-root-both-give
+path .
+file app/conftest.py
+file app/alpha/__init__.py
+file app/alpha/a.py
+| import beta.sub.part
+file app/beta/__init__.py
+file app/beta/sub/__init__.py
+file app/beta/sub/part.py
+file beta/__init__.py
+file beta/sub/__init__.py
+file beta/sub/part.py
+file .importlinter
+| [importlinter]
+| root_packages =
+|     app.alpha
+|     beta
+| include_external_packages = True
+|
+| [importlinter:contract:not-the-part]
+| name = not the part
+| type = forbidden
+| source_modules =
+|     app.alpha
+| forbidden_modules =
+|     beta.sub.part
+|
+| [importlinter:contract:not-the-packages-on-the-way]
+| name = not the packages on the way
+| type = forbidden
+| source_modules =
+|     app.alpha
+| forbidden_modules =
+|     beta
+|     beta.sub
+| as_packages = False
+contract not-the-part broken
+pair app.alpha beta.sub.part 1
+ignored 0
+contract not-the-packages-on-the-way kept
+ignored 0
+end
+
+case a-name-of-which-the-root-package-lacks-the-last-part
+path .
+file app/conftest.py
+file app/alpha/__init__.py
+file app/alpha/a.py
+| import beta.part
+file app/alpha/b.py
+| from beta.part import x
+file app/beta/__init__.py
+file app/beta/part.py
+| x = 1
+file beta/__init__.py
+file .importlinter
+| [importlinter]
+| root_packages =
+|     app.alpha
+|     beta
+| include_external_packages = True
+|
+| [importlinter:contract:a-not-beta]
+| name = a not beta
+| type = forbidden
+| source_modules =
+|     app.alpha.a
+| forbidden_modules =
+|     beta
+|
+| [importlinter:contract:b-not-beta]
+| name = b not beta
+| type = forbidden
+| source_modules =
+|     app.alpha.b
+| forbidden_modules =
+|     beta
+contract a-not-beta broken
+pair app.alpha.a beta 1
+ignored 0
+contract b-not-beta broken
+pair app.alpha.b beta 1
+ignored 0
+end
+
+case the-same-with-external-packages-left-out
+path .
+file app/conftest.py
+file app/alpha/__init__.py
+file app/alpha/a.py
+| import beta.part
+file app/alpha/b.py
+| from beta.part import x
+file app/beta/__init__.py
+file app/beta/part.py
+| x = 1
+file beta/__init__.py
+file .importlinter
+| [importlinter]
+| root_packages =
+|     app.alpha
+|     beta
+|
+| [importlinter:contract:a-not-beta]
+| name = a not beta
+| type = forbidden
+| source_modules =
+|     app.alpha.a
+| forbidden_modules =
+|     beta
+|
+| [importlinter:contract:b-not-beta]
+| name = b not beta
+| type = forbidden
+| source_modules =
+|     app.alpha.b
+| forbidden_modules =
+|     beta
+contract a-not-beta broken
+pair app.alpha.a beta 1
+ignored 0
+differs kept
+because an edge into a file keeps no statement (2.32 of graph.md), so `import beta.part`, which the basedir gives and the root package `beta` lacks, is read as `from beta.part import x` is, which grimp reads to nothing where external packages are left out (3.6 of `docs/spec/compat.md`); grimp reads `import beta.part` to `beta`
+contract b-not-beta kept
+ignored 0
+end
+
+case a-name-of-which-a-package-below-the-root-package-lacks-the-last-part
+path .
+file app/conftest.py
+file app/alpha/__init__.py
+file app/alpha/a.py
+| import beta.sub.part
+file app/alpha/b.py
+| from beta.sub.part import x
+file app/alpha/c.py
+| import lib.kit.part
+file app/alpha/d.py
+| from lib.kit.part import x
+file app/beta/__init__.py
+file app/beta/sub/__init__.py
+file app/beta/sub/part.py
+| x = 1
+file app/lib/__init__.py
+file app/lib/kit/__init__.py
+file app/lib/kit/part.py
+| x = 1
+file beta/__init__.py
+file beta/sub/__init__.py
+file lib/kit/__init__.py
+file .importlinter
+| [importlinter]
+| root_packages =
+|     app.alpha
+|     beta
+|     lib.kit
+| include_external_packages = True
+|
+| [importlinter:contract:a-not-beta]
+| name = a not beta
+| type = forbidden
+| source_modules =
+|     app.alpha.a
+| forbidden_modules =
+|     beta
+|
+| [importlinter:contract:a-not-sub]
+| name = a not sub
+| type = forbidden
+| source_modules =
+|     app.alpha.a
+| forbidden_modules =
+|     beta.sub
+|
+| [importlinter:contract:b-not-beta]
+| name = b not beta
+| type = forbidden
+| source_modules =
+|     app.alpha.b
+| forbidden_modules =
+|     beta
+|
+| [importlinter:contract:b-not-sub]
+| name = b not sub
+| type = forbidden
+| source_modules =
+|     app.alpha.b
+| forbidden_modules =
+|     beta.sub
+|
+| [importlinter:contract:c-not-kit]
+| name = c not kit
+| type = forbidden
+| source_modules =
+|     app.alpha.c
+| forbidden_modules =
+|     lib.kit
+|
+| [importlinter:contract:d-not-kit]
+| name = d not kit
+| type = forbidden
+| source_modules =
+|     app.alpha.d
+| forbidden_modules =
+|     lib.kit
+contract a-not-beta broken
+pair app.alpha.a beta 1
+ignored 0
+contract a-not-sub broken
+pair app.alpha.a beta.sub 1
+ignored 0
+differs kept
+because an edge into a file keeps no statement (2.32 of graph.md), so `import beta.sub.part`, which the basedir gives and the package `beta.sub` lacks, is read as `from beta.sub.part import x` is, which grimp reads to `beta` (3.6 of `docs/spec/compat.md`); grimp reads `import beta.sub.part` to `beta.sub`
+contract b-not-beta broken
+pair app.alpha.b beta 1
+ignored 0
+contract b-not-sub kept
+ignored 0
+contract c-not-kit broken
+pair app.alpha.c lib.kit 1
+ignored 0
+differs kept
+because an edge into a file keeps no statement (2.32 of graph.md), so `import lib.kit.part`, which the basedir gives and the root package `lib.kit` lacks, is read as `from lib.kit.part import x` is, which grimp reads to nothing, since `lib` stands above a root package (3.6 of `docs/spec/compat.md`); grimp reads `import lib.kit.part` to `lib.kit`
+contract d-not-kit kept
+ignored 0
+end
+
+case a-name-that-a-root-gives-to-no-root-package
+path .
+file app/conftest.py
+file app/alpha/__init__.py
+file app/alpha/a.py
+| import beta.part
+file app/beta/__init__.py
+file app/beta/part.py
+file beta/__init__.py
+file .importlinter
+| [importlinter]
+| root_packages =
+|     app.alpha
+| include_external_packages = True
+|
+| [importlinter:contract:alpha-not-beta]
+| name = alpha not beta
+| type = forbidden
+| source_modules =
+|     app.alpha
+| forbidden_modules =
+|     beta
+contract alpha-not-beta broken
+pair app.alpha beta 1
+ignored 0
+end
+
+case a-name-whose-last-part-is-missing
+path .
+file app/conftest.py
+file app/alpha/__init__.py
+file app/alpha/a.py
+| import beta.nope
+file app/beta/__init__.py
+file .importlinter
+| [importlinter]
+| root_packages =
+|     app.alpha
+| include_external_packages = True
+|
+| [importlinter:contract:alpha-not-beta]
+| name = alpha not beta
+| type = forbidden
+| source_modules =
+|     app.alpha
+| forbidden_modules =
+|     beta
+contract alpha-not-beta broken
+pair app.alpha beta 1
+ignored 0
+end
+
+case a-name-that-shares-a-part-with-a-dotted-root
+path .
+file t/conftest.py
+file t/app/__init__.py
+file t/app/gamma.py
+file t/sub/__init__.py
+file t/sub/test_a.py
+| import app.gamma
+file app/alpha/__init__.py
+file .importlinter
+| [importlinter]
+| root_packages =
+|     app.alpha
+|     t.sub
+| include_external_packages = True
+|
+| [importlinter:contract:not-gamma]
+| name = not gamma
+| type = forbidden
+| source_modules =
+|     t.sub
+| forbidden_modules =
+|     app.*
+|
+| [importlinter:contract:not-alpha]
+| name = not alpha
+| type = forbidden
+| source_modules =
+|     t.sub
+| forbidden_modules =
+|     app.alpha
+contract not-gamma not_judged
+why Invalid forbidden module app.gamma: subpackages of external packages are not valid.
+contract not-alpha kept
+ignored 0
+end
+
+case a-folder-with-no-init-inside-a-package-of-a-basedir
+path .
+file tests/conftest.py
+file tests/pkg/__init__.py
+file tests/pkg/ns/kit.py
+file tests/app/__init__.py
+file tests/app/test_a.py
+| import pkg.ns.kit
+file .importlinter
+| [importlinter]
+| root_packages =
+|     tests.app
+| include_external_packages = True
+|
+| [importlinter:contract:not-the-package]
+| name = not the package
+| type = forbidden
+| source_modules =
+|     tests.app
+| forbidden_modules =
+|     pkg
+|
+| [importlinter:contract:not-the-module-alone]
+| name = not the module alone
+| type = forbidden
+| source_modules =
+|     tests.app
+| forbidden_modules =
+|     kit
+contract not-the-package broken
+pair tests.app pkg 1
+ignored 0
+contract not-the-module-alone kept
+ignored 0
+end
+
+case a-package-that-names-itself
+path .
+file app/conftest.py
+file app/alpha/__init__.py
+| import alpha
+file app/alpha/a.py
+file .importlinter
+| [importlinter]
+| root_packages =
+|     app.alpha
+| include_external_packages = True
+|
+| [importlinter:contract:not-itself-by-another-name]
+| name = not itself by another name
+| type = forbidden
+| source_modules =
+|     app.alpha
+| forbidden_modules =
+|     alpha
+contract not-itself-by-another-name broken
+pair app.alpha alpha 1
+ignored 0
+differs kept
+because `import alpha` names the file that holds it, and a statement gives no edge to its own file (2.25 of graph.md), so no name is read (3.5 of `docs/spec/compat.md`); grimp reads it to the external package `alpha`
+end
+
+case a-package-that-names-a-module-of-its-own
+path .
+file app/conftest.py
+file app/alpha/__init__.py
+| from alpha import a
+file app/alpha/a.py
+file .importlinter
+| [importlinter]
+| root_packages =
+|     app.alpha
+| include_external_packages = True
+|
+| [importlinter:contract:not-itself-by-another-name]
+| name = not itself by another name
+| type = forbidden
+| source_modules =
+|     app.alpha
+| forbidden_modules =
+|     alpha
+contract not-itself-by-another-name broken
+pair app.alpha alpha 1
+ignored 0
+end
+
+case a-name-for-types-only
+path .
+file app/conftest.py
+file app/alpha/__init__.py
+file app/alpha/a.py
+| from typing import TYPE_CHECKING
+|
+| if TYPE_CHECKING:
+|     import beta
+file app/beta/__init__.py
+file .importlinter
+| [importlinter]
+| root_packages =
+|     app.alpha
+| include_external_packages = True
+|
+| [importlinter:contract:alpha-not-beta]
+| name = alpha not beta
+| type = forbidden
+| source_modules =
+|     app.alpha
+| forbidden_modules =
+|     beta
+contract alpha-not-beta broken
+pair app.alpha beta 1
+ignored 0
+end
+
+case a-name-for-types-only-left-out
+path .
+file app/conftest.py
+file app/alpha/__init__.py
+file app/alpha/a.py
+| from typing import TYPE_CHECKING
+|
+| if TYPE_CHECKING:
+|     import beta
+file app/beta/__init__.py
+file .importlinter
+| [importlinter]
+| root_packages =
+|     app.alpha
+| include_external_packages = True
+| exclude_type_checking_imports = True
+|
+| [importlinter:contract:alpha-not-beta]
+| name = alpha not beta
+| type = forbidden
+| source_modules =
+|     app.alpha
+| forbidden_modules =
+|     beta
+contract alpha-not-beta kept
+ignored 0
+end
+
+case the-basedir-of-a-conftest-further-up
+path .
+file t/conftest.py
+file t/kit.py
+file t/u/conftest.py
+file t/u/v/__init__.py
+file t/u/v/test_a.py
+| import kit
+file .importlinter
+| [importlinter]
+| root_packages =
+|     t.u.v
+| include_external_packages = True
+|
+| [importlinter:contract:not-kit]
+| name = not kit
+| type = forbidden
+| source_modules =
+|     t.u.v
+| forbidden_modules =
+|     kit
+contract not-kit broken
+pair t.u.v kit 1
+ignored 0
+end
+
+case a-name-that-two-basedirs-give
+path .
+file t/conftest.py
+file t/kit.py
+file t/u/conftest.py
+file t/u/kit.py
+file t/u/v/__init__.py
+file t/u/v/test_a.py
+| import kit
+file .importlinter
+| [importlinter]
+| root_packages =
+|     t.u.v
+| include_external_packages = True
+|
+| [importlinter:contract:not-kit]
+| name = not kit
+| type = forbidden
+| source_modules =
+|     t.u.v
+| forbidden_modules =
+|     kit
+|
+| [importlinter:contract:not-the-folder]
+| name = not the folder
+| type = forbidden
+| source_modules =
+|     t.u.v
+| forbidden_modules =
+|     u
+contract not-kit broken
+pair t.u.v kit 1
+ignored 0
+contract not-the-folder kept
+ignored 0
+end
+
+case a-folder-of-the-name-in-the-nearest-basedir-and-a-package-in-the-next
+path .
+file t/conftest.py
+file t/kit/__init__.py
+file t/kit/part.py
+file t/u/conftest.py
+file t/u/kit/part.py
+file t/u/v/__init__.py
+file t/u/v/test_a.py
+| import kit.part
+file .importlinter
+| [importlinter]
+| root_packages =
+|     t.u.v
+| include_external_packages = True
+|
+| [importlinter:contract:not-kit]
+| name = not kit
+| type = forbidden
+| source_modules =
+|     t.u.v
+| forbidden_modules =
+|     kit
+|
+| [importlinter:contract:not-the-part-alone]
+| name = not the part alone
+| type = forbidden
+| source_modules =
+|     t.u.v
+| forbidden_modules =
+|     part
+contract not-kit broken
+pair t.u.v kit 1
+ignored 0
+contract not-the-part-alone kept
+ignored 0
+end
+
+case a-name-through-a-folder-that-a-basedir-further-up-holds
+path .
+file t/conftest.py
+file t/u/conftest.py
+file t/u/kit.py
+file t/u/v/__init__.py
+file t/u/v/test_a.py
+| import u.kit
+file .importlinter
+| [importlinter]
+| root_packages =
+|     t.u.v
+| include_external_packages = True
+|
+| [importlinter:contract:not-the-folder]
+| name = not the folder
+| type = forbidden
+| source_modules =
+|     t.u.v
+| forbidden_modules =
+|     u
+|
+| [importlinter:contract:not-kit]
+| name = not kit
+| type = forbidden
+| source_modules =
+|     t.u.v
+| forbidden_modules =
+|     kit
+contract not-the-folder broken
+pair t.u.v u 1
+ignored 0
+contract not-kit kept
+ignored 0
+end
+
+case a-name-that-another-test-s-basedir-gives
+path .
+file t/a/conftest.py
+file t/a/p/__init__.py
+file t/a/p/test_a.py
+| import kit
+file t/b/conftest.py
+file t/b/kit.py
+file .importlinter
+| [importlinter]
+| root_packages =
+|     t.a.p
+| include_external_packages = True
+|
+| [importlinter:contract:not-kit]
+| name = not kit
+| type = forbidden
+| source_modules =
+|     t.a.p
+| forbidden_modules =
+|     kit
+|
+| [importlinter:contract:not-the-folder]
+| name = not the folder
+| type = forbidden
+| source_modules =
+|     t.a.p
+| forbidden_modules =
+|     b
+contract not-kit broken
+pair t.a.p kit 1
+ignored 0
+contract not-the-folder kept
+ignored 0
+end
+
+case a-name-that-another-test-s-basedir-inside-a-package-gives
+path .
+file t/conftest.py
+file t/p/__init__.py
+file t/p/test_a.py
+| import kit
+file t/b/__init__.py
+file t/b/c/conftest.py
+file t/b/c/kit.py
+file .importlinter
+| [importlinter]
+| root_packages =
+|     t.p
+| include_external_packages = True
+|
+| [importlinter:contract:not-kit]
+| name = not kit
+| type = forbidden
+| source_modules =
+|     t.p
+| forbidden_modules =
+|     kit
+|
+| [importlinter:contract:not-the-package]
+| name = not the package
+| type = forbidden
+| source_modules =
+|     t.p
+| forbidden_modules =
+|     b
+contract not-kit broken
+pair t.p kit 1
+ignored 0
+contract not-the-package kept
+ignored 0
+end
+
+case a-name-through-a-folder-that-the-nearest-basedir-holds-with-no-init
+path .
+file t/u/__init__.py
+file t/u/conftest.py
+file t/u/x/conftest.py
+file t/u/x/ns/kit.py
+file t/u/x/v/__init__.py
+file t/u/x/v/test_a.py
+| import u.x.ns.kit
+file .importlinter
+| [importlinter]
+| root_packages =
+|     t.u.x.v
+| include_external_packages = True
+|
+| [importlinter:contract:not-the-package]
+| name = not the package
+| type = forbidden
+| source_modules =
+|     t.u.x.v
+| forbidden_modules =
+|     u
+|
+| [importlinter:contract:not-the-folder]
+| name = not the folder
+| type = forbidden
+| source_modules =
+|     t.u.x.v
+| forbidden_modules =
+|     ns
+contract not-the-package broken
+pair t.u.x.v u 1
+ignored 0
+contract not-the-folder kept
+ignored 0
+end
+
+case a-package-that-names-a-module-of-its-own-below-two-basedirs
+path .
+file t/conftest.py
+file t/u/conftest.py
+file t/u/alpha/__init__.py
+| from alpha import a
+file t/u/alpha/a.py
+file .importlinter
+| [importlinter]
+| root_packages =
+|     t.u.alpha
+| include_external_packages = True
+|
+| [importlinter:contract:not-itself-by-another-name]
+| name = not itself by another name
+| type = forbidden
+| source_modules =
+|     t.u.alpha
+| forbidden_modules =
+|     alpha
+contract not-itself-by-another-name broken
+pair t.u.alpha alpha 1
+ignored 0
+differs kept
+because `from alpha import a` in the file of `alpha` has a possible edge alone, to `t/u/alpha/a.py`, which either of the basedirs `t` and `t/u` may have given, by another name each, so no name is read (3.5 of `docs/spec/compat.md`); grimp reads the statement to the external package `alpha`
+end
+
+case a-package-that-names-a-module-of-its-own-below-a-conftest-at-the-top
+path .
+file conftest.py
+file app/conftest.py
+file app/alpha/__init__.py
+| from alpha import a
+file app/alpha/a.py
+file .importlinter
+| [importlinter]
+| root_packages =
+|     app.alpha
+| include_external_packages = True
+|
+| [importlinter:contract:not-itself-by-another-name]
+| name = not itself by another name
+| type = forbidden
+| source_modules =
+|     app.alpha
+| forbidden_modules =
+|     alpha
+contract not-itself-by-another-name broken
+pair app.alpha alpha 1
+ignored 0
+end
+
+case a-package-on-the-way-that-no-basedir-gives
+path .
+file app/conftest.py
+file app/alpha/__init__.py
+file app/alpha/a.py
+| import beta
+| from app.alpha import b
+file app/alpha/b.py
+file app/beta/__init__.py
+file .importlinter
+| [importlinter]
+| root_packages =
+|     app.alpha
+| include_external_packages = True
+|
+| [importlinter:contract:not-beta]
+| name = not beta
+| type = forbidden
+| source_modules =
+|     app.alpha
+| forbidden_modules =
+|     beta
+|
+| [importlinter:contract:not-itself-by-another-name]
+| name = not itself by another name
+| type = forbidden
+| source_modules =
+|     app.alpha
+| forbidden_modules =
+|     alpha
+contract not-beta broken
+pair app.alpha beta 1
+ignored 0
+contract not-itself-by-another-name kept
+ignored 0
+end
+
+case a-name-that-the-nearer-of-two-basedirs-gives-inside-a-package
+path .
+file t/conftest.py
+file t/w/__init__.py
+file t/w/u/conftest.py
+file t/w/u/kit.py
+file t/w/u/v/__init__.py
+file t/w/u/v/test_a.py
+| import kit
+file .importlinter
+| [importlinter]
+| root_packages =
+|     t.w.u.v
+| include_external_packages = True
+|
+| [importlinter:contract:not-kit]
+| name = not kit
+| type = forbidden
+| source_modules =
+|     t.w.u.v
+| forbidden_modules =
+|     kit
+|
+| [importlinter:contract:not-the-package]
+| name = not the package
+| type = forbidden
+| source_modules =
+|     t.w.u.v
+| forbidden_modules =
+|     w
+contract not-kit broken
+pair t.w.u.v kit 1
+ignored 0
+contract not-the-package kept
+ignored 0
+end

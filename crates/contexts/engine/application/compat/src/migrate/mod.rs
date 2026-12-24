@@ -6,7 +6,9 @@
 //! above each section and each ignored import, and their labels;
 //! `places.rs` names each module by the paths of its files, and gives the
 //! folders that every rule judges, what compat's walk leaves out of them,
-//! each folder's children and the units of a match; `drafts.rs` holds the
+//! each folder's children and the units of a match; `through.rs` finds the
+//! contracts that no rule says since a basedir gave an import; `drafts.rs`
+//! holds the
 //! drafts and runs a migration from the file read to the documents
 //! written; `sets.rs` writes module expressions as sets and spells ids;
 //! in `drafts/`, `pairs.rs` reads from two expressions' texts what they can
@@ -33,6 +35,7 @@ mod read;
 mod sets;
 mod tables;
 mod taken;
+mod through;
 mod written;
 
 #[cfg(test)]
