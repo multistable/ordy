@@ -23,7 +23,7 @@ const NOTICES_LINE: &str = "          grep -c . release-out/program/THIRD-PARTY-
 /// committed.
 macro_rules! description {
     () => {
-        "Publish the alpha that the commit states, after the approval of the environment release: ordy and then ordy-api to Python's package index, then the GitHub release and its tag. A run on main alone may; unticked, the run is a dry run."
+        "Publish the release or the alpha that the commit states, after the approval of the environment release: ordy and then ordy-api to Python's package index, then the GitHub release and its tag. A run on main alone may; unticked, the run is a dry run."
     };
 }
 

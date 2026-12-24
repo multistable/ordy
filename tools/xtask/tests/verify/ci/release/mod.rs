@@ -11,8 +11,10 @@
 //! three of the job's steps as the workflow holds them: the entry that it
 //! attaches is the command's line, the schemas and the registry are the
 //! committed ones, and it publishes from the commit that added the entry
-//! alone. `programs.rs` holds that no script runs a
-//! program that a runner of the release lacks.
+//! alone. `versions.rs` runs three more, with a stand-in `git` and `gh`: it
+//! takes a release and an alpha alone, and makes an alpha's GitHub release
+//! a pre-release and a release's not. `programs.rs` holds that no script
+//! runs a program that a runner of the release lacks.
 
 mod added;
 mod attached;
@@ -24,6 +26,7 @@ mod programs;
 mod scripts;
 mod table;
 mod tools;
+mod versions;
 mod whole;
 
 pub(super) use credentials::reaching;
