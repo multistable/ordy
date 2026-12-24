@@ -30,7 +30,7 @@ Or `pip install ordy`. ordy reads your files and never runs them. To check every
 ## How it keeps complexity under control
 
 1. **Declare.** Write down which parts of your code may import which: layers, public interfaces, no cycles.
-2. **Check.** ordy judges every change: in CI, in a commit hook, or before an agent finishes. It fails only on new breaches, so you can start from the code you have.
+2. **Check.** ordy judges every change: in CI, in a commit hook, or before an agent finishes. Old breaches don't fail it, so you can start from the code you have.
 3. **Fix.** A refusal gives the path, your reason and your fix, as text for people or one line of JSON for agents.
 4. **Ask.** Before an edit, see what depends on a file. After it, see which tests to run first.
 
