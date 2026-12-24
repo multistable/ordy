@@ -184,13 +184,14 @@ pub fn migrate<R: Role>(
     let table = Table::of(graph, folders, &read.roots).map_err(|unbuilt| unbuilt.to_string())?;
     let reader = Reader {
         table: &table,
+        folders,
         roots: &read.roots,
         external: read.options.says("include_external_packages"),
     };
     let snapshot = built(graph, &reader)?;
     let compat = Graph::<Head>::of(&snapshot);
     let modules = Modules::of(&compat, &read.roots, read.options.point());
-    let places = super::places::Places::of_tree(graph, &table, &read.roots);
+    let places = super::places::Places::of_tree(graph, &reader, read.options.point());
     super::drafts::migrated(graph, &modules, &places, &read)
 }
 

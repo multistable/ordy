@@ -37,6 +37,7 @@ pub fn check<R: Role>(
     let table = Table::of(graph, folders, &roots).map_err(|unbuilt| unbuilt.to_string())?;
     let reader = Reader {
         table: &table,
+        folders,
         roots: &roots,
         external: options.says("include_external_packages"),
     };

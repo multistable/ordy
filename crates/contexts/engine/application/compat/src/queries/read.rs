@@ -139,6 +139,7 @@ impl ModuleGraph {
         let table = Table::of(graph, folders, packages)?;
         let reader = Reader {
             table: &table,
+            folders,
             roots: packages,
             external: externals == Externals::Squashed,
         };

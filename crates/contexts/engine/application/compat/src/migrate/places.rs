@@ -3,9 +3,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use graph::{Graph, Kind, Role};
+use graph::{Graph, Kind, Point, Role};
 
 use crate::modules::Scope;
+use crate::table::{Reader, Through, through_basedirs};
 
 /// The paths of one module.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -36,6 +37,9 @@ pub(super) struct Places {
     walked: BTreeSet<String>,
     /// The path of each test file that compat's walk names.
     tests: BTreeSet<String>,
+    /// Each module and external package that a statement names through a
+    /// basedir, by its name, with the first such statement.
+    through: BTreeMap<String, Through>,
 }
 
 /// Returns whether `path` stands below the folder `folder`.
@@ -130,28 +134,39 @@ impl Places {
                 .collect(),
             walked: own,
             tests,
+            through: BTreeMap::new(),
         };
         places.walk(roots);
         places
     }
 
-    /// Returns the places of grimp's modules of `roots` on the path of
-    /// `folders`, found among the files of `graph`, each named by the path
-    /// of the file that grimp reads for it.
+    /// Returns the places of grimp's modules that `reader` holds, found
+    /// among the files of `graph`, each named by the path of the file that
+    /// grimp reads for it, with what the statements followed up to `point`
+    /// name through a basedir.
     ///
     /// # Errors
     ///
     /// Where a root package is not found, as the compatible reading stops.
     pub(super) fn of_tree<R: Role>(
         graph: &Graph<'_, R>,
-        table: &crate::table::Table<R>,
-        roots: &[String],
+        reader: &Reader<'_, R>,
+        point: Point,
     ) -> Self {
-        let modules = table
+        let modules = reader
+            .table
             .names
             .iter()
             .filter_map(|(file, name)| Some((name.clone(), graph.path(*file)?.to_owned())));
-        Self::of(graph, modules, roots)
+        let mut places = Self::of(graph, modules, reader.roots);
+        places.through = through_basedirs(graph, reader, point);
+        places
+    }
+
+    /// Returns the modules and the external packages that a statement names
+    /// through a basedir, by their names, each with the first such statement.
+    pub(super) const fn through_basedirs(&self) -> &BTreeMap<String, Through> {
+        &self.through
     }
 
     /// Returns the places of the modules of `graph`, whose files are

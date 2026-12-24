@@ -19,6 +19,7 @@ mod forbids;
 mod layered;
 mod pairs;
 mod siblings;
+mod through;
 
 /// A rule that a contract is drafted into, which a configuration
 /// declares.
@@ -218,6 +219,8 @@ pub(super) struct Drafting<'a, 'g, 'bytes, R: Role> {
     pub(super) places: &'a Places,
     /// The session, as the compatible reading reads it.
     pub(super) session: &'a Session,
+    /// The statements that name something through a basedir.
+    through: &'a [through::Through<R>],
     /// The units declared so far, by their paths.
     pub(super) units: &'a mut BTreeMap<String, Unit>,
     /// The matches of units declared so far.
@@ -360,15 +363,20 @@ fn drafted<R: Role>(
         lines: notes.lines.clone(),
         ..Drafted::default()
     };
-    let undeclared = match translated(drafting.modules, drafting.session, contract) {
+    let read = translated(drafting.modules, drafting.session, contract);
+    drafted.not = through::unsaid(drafting.modules, drafting.through, &read);
+    let undeclared = match read {
         Translated::NotJudged(why) => {
-            drafted.list(Cause::NotMigrated, (&contract.id, notes.line), None);
             drafted.not = Some(why);
-            return drafted;
+            Vec::new()
         }
         Translated::Rules { undeclared, .. } => undeclared,
         Translated::Siblings { .. } => Vec::new(),
     };
+    if drafted.not.is_some() {
+        drafted.list(Cause::NotMigrated, (&contract.id, notes.line), None);
+        return drafted;
+    }
     let ignored = match &contract.form {
         Declared::Forbidden(form) => {
             forbids::forbidden(drafting, form, &mut drafted);
@@ -438,6 +446,7 @@ pub(super) fn migrated<R: Role, M: Role>(
         Point::Loaded => "loaded",
         Point::Mentioned => "mentioned",
     };
+    let through = through::through(modules, places, point);
     let mut parted: BTreeSet<(usize, String)> = BTreeSet::new();
     loop {
         let mut units: BTreeMap<String, Unit> = BTreeMap::new();
@@ -448,6 +457,7 @@ pub(super) fn migrated<R: Role, M: Role>(
                 modules,
                 places,
                 session: &session,
+                through: &through,
                 units: &mut units,
                 matches: &mut matches,
                 at,

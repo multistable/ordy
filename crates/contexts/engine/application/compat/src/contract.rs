@@ -457,7 +457,9 @@ pub(crate) fn made(declared: &Declared, custom: &[String]) -> Contract {
                 "its type `{other}` is a custom type, whose code is never run"
             )),
             "" => Form::NotJudged("it has no type".to_owned()),
-            other => Form::NotJudged(format!("its type `{other}` is not one of import-linter's")),
+            other => Form::NotJudged(format!(
+                "its type `{other}` is one that the reading does not read"
+            )),
         }
     } else {
         Form::NotJudged("it has no name".to_owned())
