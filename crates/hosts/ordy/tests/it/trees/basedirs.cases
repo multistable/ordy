@@ -480,6 +480,44 @@ differs kept
 because `import alpha` names the file that holds it, and a statement gives no edge to its own file (2.25 of graph.md), so no name is read (3.5 of `docs/spec/compat.md`); grimp reads it to the external package `alpha`
 end
 
+case a-module-that-names-itself
+path .
+file app/conftest.py
+file app/helpers.py
+| import helpers
+file app/other.py
+| import helpers
+file .importlinter
+| [importlinter]
+| root_packages =
+|     app
+| include_external_packages = True
+|
+| [importlinter:contract:not-itself-by-another-name]
+| name = not itself by another name
+| type = forbidden
+| source_modules =
+|     app.helpers
+| forbidden_modules =
+|     helpers
+|
+| [importlinter:contract:not-another-by-another-name]
+| name = not another by another name
+| type = forbidden
+| source_modules =
+|     app.other
+| forbidden_modules =
+|     helpers
+contract not-itself-by-another-name broken
+pair app.helpers helpers 1
+ignored 0
+differs kept
+because `import helpers` names the file that holds it, and a statement gives no edge to its own file (2.25 of graph.md), so no name is read (3.5 of `docs/spec/compat.md`); grimp reads it to the external package `helpers`
+contract not-another-by-another-name broken
+pair app.other helpers 1
+ignored 0
+end
+
 case a-package-that-names-a-module-of-its-own
 path .
 file app/conftest.py
