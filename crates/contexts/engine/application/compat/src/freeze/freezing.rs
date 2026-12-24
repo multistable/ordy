@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The freezing's one entry, `freeze`: each declaration placed and read for its flat form, drafted, and written as one file, with what is listed.
 
+use std::collections::BTreeSet;
+
 use declarations::{Declarations, Placed, Resolved, resolve};
 use graph::{Graph, Point, Role};
 use rules::{Declaration, Form, Place};
@@ -26,6 +28,8 @@ struct Drafts {
     generations: Vec<Generation>,
     /// What is listed, in no order.
     listed: Vec<Listed>,
+    /// Whether a rule asks that the file include external packages.
+    outward: bool,
 }
 
 /// Returns where `declaration` stands; the top's first line where no file
@@ -55,18 +59,19 @@ impl Drafts {
         }
     }
 
-    /// Drafts the rule `declaration`, read on `names` and `resolved`, its
-    /// contract's id `id` where it is the instance of a template.
-    fn rule(
+    /// Drafts the rule `declaration`, read on `graph`, whose names are
+    /// `names`, and `resolved`, its contract's id `id` where it is the instance of a template.
+    fn rule<R: Role>(
         &mut self,
-        (names, resolved, declarations): (&Names, &Resolved, &Declarations),
-        declaration: &Declaration,
-        id: Option<String>,
+        (graph, names): (&Graph<'_, R>, &Names),
+        (resolved, declarations): (&Resolved, &Declarations),
+        (declaration, id): (&Declaration, Option<String>),
     ) {
-        let settings = match settings::settings(names, declaration) {
+        let settings = match settings::settings((graph, names), declaration) {
             Ok(settings) => settings,
             Err(why) => return self.list(Listing::LeftOut, declaration, why),
         };
+        self.outward |= settings.outward;
         let read = match &declaration.rule.form {
             Form::Forbid { .. } => {
                 let reading = forbids::Reading {
@@ -207,18 +212,18 @@ fn aside_listed(listed: Vec<(Listing, Placed, String)>) -> Vec<Listed> {
         .collect()
 }
 
-/// Lists each rule of the contracts of `contracts` that `widened` gives,
-/// by their indexes, widened, with why.
-fn wider(contracts: &[Contract], widened: Vec<(usize, String)>) -> Vec<Listed> {
+/// Lists each rule of the contracts of `contracts` that `found` gives, by
+/// their indexes, as `listing`, with why.
+fn told(contracts: &[Contract], listing: Listing, found: Vec<(usize, String)>) -> Vec<Listed> {
     let mut listed = Vec::new();
-    for (at, why) in widened {
+    for (at, why) in found {
         let Some(contract) = contracts.get(at) else {
             continue;
         };
         for rule in &contract.rules {
             listed.push(Listed {
                 place: contract.place.clone(),
-                listing: Listing::Widened,
+                listing,
                 id: rule.clone(),
                 why: why.clone(),
             });
@@ -263,7 +268,11 @@ pub fn freeze<R: Role>(graph: &Graph<'_, R>, declarations: &Declarations) -> Fro
     let resolved = resolve(declarations, &paths);
     let mut drafts = Drafts::default();
     for (declaration, id) in ruled(declarations, &resolved) {
-        drafts.rule((&names, &resolved, declarations), declaration, id);
+        drafts.rule(
+            (graph, &names),
+            (&resolved, declarations),
+            (declaration, id),
+        );
     }
     drafts.units(&names, &resolved, declarations);
     let (grouped, refused) = groups::contracts(&drafts.elements);
@@ -281,18 +290,23 @@ pub fn freeze<R: Role>(graph: &Graph<'_, R>, declarations: &Declarations) -> Fro
     let contracts = groups::protected(contracts);
     let (point, mut kept, left) = written::parted(contracts);
     drafts.listed.extend(minority(point, &left));
-    let imports = Imports::of((graph, &names), point, |_| true);
+    let none = BTreeSet::new();
+    let imports = Imports::of((graph, &names), point, (|_: &str| true, &none));
     let roots = roots::roots(&names, &imports, &kept);
-    let read = Imports::of((graph, &names), point, |module| names.reads(module, &roots));
+    let outward = drafts.outward || kept.iter().any(|contract| !contract.external.is_empty());
+    let whole = if outward { &roots } else { &none };
+    let within = |module: &str| names.reads(module, &roots);
+    let read = Imports::of((graph, &names), point, (within, whole));
     let reading = (&names, &read, &resolved.units[..]);
     let ignored = ignores::ignored(reading, &resolved.asides, &mut kept);
     drafts.listed.extend(aside_listed(ignored));
     roots::allowed(&mut kept, &roots);
-    roots::unimported(&mut kept, &read);
-    drafts
-        .listed
-        .extend(wider(&kept, roots::widened(&imports, &kept, &roots)));
-    let (text, contracts) = written::file((point, &roots), kept);
+    let narrowed = roots::unimported(&mut kept, &read);
+    let widened = roots::widened(&imports, &kept, &roots);
+    for (listing, found) in [(Listing::Narrowed, narrowed), (Listing::Widened, widened)] {
+        drafts.listed.extend(told(&kept, listing, found));
+    }
+    let (text, contracts) = written::file((point, &roots, outward), kept);
     drafts.listed.sort();
     drafts.listed.dedup();
     Frozen {

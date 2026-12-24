@@ -11,11 +11,13 @@
 //! its shortest chain, each `cycle`, each `undeclared` module, `ignored`,
 //! and `differs` with the program's verdict and `because`; and `end`.
 
+mod owed;
+
 use std::path::Path;
 
 use formats::Outcome;
 
-use crate::lines::git;
+use crate::lines::{committed, git};
 use crate::profile::{fresh, ran};
 
 /// The recorded cases, each file with its name.
@@ -295,6 +297,117 @@ fn compared_with(answer: &Answer, judged: &Judged) -> Option<String> {
     })
 }
 
+/// Returns the result that `printed`, the program's output, carries, or what it printed where it carries none.
+///
+/// # Errors
+///
+/// What it printed.
+fn result(printed: &std::process::Output) -> Result<serde_json::Value, String> {
+    let line = String::from_utf8_lossy(&printed.stdout).into_owned();
+    match formats::Output::read(&line)
+        .as_ref()
+        .map(formats::Output::outcome)
+    {
+        Ok(Outcome::Result { result, .. }) => Ok(serde_json::json!(result)),
+        _ => Err(line),
+    }
+}
+
+/// Returns what `program` answers natively of each contract of `case`, by the rules that its migration writes and a check then judges: the contract's id, and the verdict of its rules, `not_migrated` where it has none; and then each fault that the check finds in what was written, by its word.
+///
+/// # Errors
+///
+/// Where the case's folder or files cannot be made, or `git` or the program cannot be started.
+fn migrated(case: &Case, program: &str) -> std::io::Result<Vec<String>> {
+    let (folder, home) = fresh(&format!("migrated-{}", case.name))?;
+    let files = case.files.iter();
+    let files: Vec<(&str, &str)> = files
+        .map(|(at, text)| (at.as_str(), text.as_str()))
+        .collect();
+    if !committed(&folder, &home, &files)? {
+        return Ok(vec!["`git` made no repository".to_owned()]);
+    }
+    let asked = |words: &[&str]| ran(program, words, &folder, &[("HOME", home.as_path())]);
+    let written = asked(&["rules", "migrate"])?;
+    let checked = asked(&["check", "--base", "HEAD"])?;
+    let (written, checked) = match (result(&written), result(&checked)) {
+        (Ok(written), Ok(checked)) => (written, checked),
+        (Err(line), _) | (_, Err(line)) => return Ok(vec![line]),
+    };
+    let items = |value: &serde_json::Value, at: &str| {
+        let list = value.pointer(at).and_then(serde_json::Value::as_array);
+        list.cloned().unwrap_or_default()
+    };
+    let judged = items(&checked, "/rules/rules");
+    let broken = |rule: &serde_json::Value| {
+        let mut held = judged.iter().filter(|held| held["id"] == *rule);
+        held.any(|held| held["verdict"] == "broken")
+    };
+    let contracts = items(&written, "/contracts/contracts");
+    let contracts = contracts.iter().map(|contract| {
+        let rules = items(contract, "/rules");
+        let verdict = match (rules.is_empty(), rules.iter().any(broken)) {
+            (true, _) => "not_migrated",
+            (false, true) => "broken",
+            (false, false) => "kept",
+        };
+        format!("{} {verdict}", contract["id"].as_str().unwrap_or_default())
+    });
+    let faults = items(&checked, "/declarations/findings");
+    let faults = faults
+        .iter()
+        .map(|fault| format!("fault {}", fault["says"]));
+    let mut answers: Vec<String> = contracts.chain(faults).collect();
+    answers.sort();
+    Ok(answers)
+}
+
+/// The rules that a migration writes of a contract on an external package that the tree itself holds have the verdict that the contract has.
+///
+/// Scenario: each tree of `outside.cases`, a repository whose one revision holds its files, is migrated by the program, and what it wrote is judged by `ordy check`.
+///
+/// Expected behavior:
+/// - each contract is broken by its rules where the program reads it broken, as import-linter 2.15 does, and kept by them where it reads it kept, on the same tree;
+/// - none is migrated of those that are not judged, and of the one that forbids a package inside the root package's folder;
+/// - the check finds no fault in what was written.
+#[test]
+fn the_rules_written_on_a_package_of_the_tree_have_the_verdicts_of_its_contracts() {
+    let program = env!("CARGO_BIN_EXE_ordy");
+    let recorded = cases(include_str!("trees/outside.cases"));
+
+    let found: Vec<Vec<String>> = std::thread::scope(|scope| {
+        let runs: Vec<_> = recorded
+            .iter()
+            .map(|case| scope.spawn(move || migrated(case, program)))
+            .collect();
+        runs.into_iter()
+            .map(|run| run.join().unwrap().unwrap())
+            .collect()
+    });
+
+    let unsaid = ["one not_judged", "t not_judged", "vendored broken"];
+    let wanted = recorded.iter().map(|case| {
+        let mut answers: Vec<String> = case
+            .contracts
+            .iter()
+            .map(|answer| {
+                let verdict = answer.differs.as_ref().unwrap_or(&answer.verdict);
+                let own = format!("{} {verdict}", answer.id);
+                if unsaid.contains(&own.as_str()) {
+                    format!("{} not_migrated", answer.id)
+                } else {
+                    own
+                }
+            })
+            .collect();
+        answers.sort();
+        answers
+    });
+    let wanted: Vec<Vec<String>> = wanted.collect();
+    assert_eq!(found.len(), 13);
+    assert_eq!(found, wanted);
+}
+
 /// Every recorded tree is answered as import-linter 2.15 answered it on grimp 3.20, save where its case states the difference and why.
 ///
 /// Scenario: for each case of the thirteen files under `trees/`, on a thread of its own, the tree's files are written in a folder of its own, which `git init` makes a repository, and the program is run in it as `ordy check --compat`, with `--config` where the case names a file, reading the working tree.
@@ -324,6 +437,6 @@ fn every_recorded_tree_is_answered_as_import_linter_answered_it() {
             .collect()
     });
 
-    assert_eq!(recorded.len(), 100);
+    assert_eq!(recorded.len(), 108);
     assert!(found.is_empty(), "{found:#?}");
 }

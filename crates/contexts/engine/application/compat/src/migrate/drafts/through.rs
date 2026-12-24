@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The contracts that no native rule says since a basedir, a folder that pytest puts on Python's path, gave a statement the module that it names: the compatible reading reads the statement by the name that it wrote (3.5 of `docs/spec/compat.md`), and a rule sees the import of the file that the basedir gives, by no import statement (2.79 of `docs/spec/graph.md`), so it would be kept where its contract is broken.
+//! The contracts that no native rule says since a basedir, a folder that pytest puts on Python's path, gave a statement the module that it names: the compatible reading reads the statement by the name that it wrote (3.5 of `docs/spec/compat.md`), and a rule sees the import of the file that the basedir gives, by no import statement (2.79 of `docs/spec/graph.md`), so it would be kept where its contract is broken; or since an external package that one forbids stands in a root package's folder, where a rule tells the two apart by no path.
 
 use graph::{Direction, Followed, Node, Point, Role, Set};
 use rules::Form;
 
+use super::Rule;
 use crate::migrate::judged::set;
 use crate::migrate::places::Places;
 use crate::modules::Modules;
@@ -51,6 +52,17 @@ pub(super) fn through<R: Role>(
         })
     });
     named.collect()
+}
+
+/// Returns why no native rule says the contract that `rules` were drafted
+/// from, where what one of them forbids by its path shares a file with the
+/// folder of a root package: the rule would hold that file on both its
+/// sides.
+pub(super) fn shared(places: &Places, rules: &[Rule]) -> Option<String> {
+    let path = rules.iter().find_map(|rule| places.meeting(&rule.joined))?;
+    Some(format!(
+        "No rule says it: it forbids an external package that is `{path}` on this tree, where a root package's own files stand too, and a rule tells the two apart by no path."
+    ))
 }
 
 /// Returns why no native rule says the contract read as `translated`: one of

@@ -518,6 +518,67 @@ pair app.other helpers 1
 ignored 0
 end
 
+case a-module-that-names-itself-and-another
+path .
+file app/conftest.py
+file app/helpers.py
+| import helpers, other
+file app/other.py
+file .importlinter
+| [importlinter]
+| root_packages =
+|     app
+| include_external_packages = True
+|
+| [importlinter:contract:not-itself-by-another-name]
+| name = not itself by another name
+| type = forbidden
+| source_modules =
+|     app.helpers
+| forbidden_modules =
+|     helpers
+|
+| [importlinter:contract:not-another-by-another-name]
+| name = not another by another name
+| type = forbidden
+| source_modules =
+|     app.helpers
+| forbidden_modules =
+|     other
+contract not-itself-by-another-name broken
+pair app.helpers helpers 1
+ignored 0
+differs kept
+because of the two names of `import helpers, other`, `helpers` reaches through the basedir the file that holds it and no other, and a statement gives no edge to its own file (2.25 of graph.md), so that name is not read (3.5 of `docs/spec/compat.md`); grimp reads it to the external package `helpers`
+contract not-another-by-another-name broken
+pair app.helpers other 1
+ignored 0
+end
+
+case a-module-that-names-itself-past-a-package
+path .
+file app/conftest.py
+file app/sub/__init__.py
+file app/sub/helpers.py
+| import sub.helpers
+file .importlinter
+| [importlinter]
+| root_packages =
+|     app
+| include_external_packages = True
+|
+| [importlinter:contract:not-the-package-by-another-name]
+| name = not the package by another name
+| type = forbidden
+| source_modules =
+|     app.sub.helpers
+| forbidden_modules =
+|     sub
+contract not-the-package-by-another-name broken
+pair app.sub.helpers sub 1
+ignored 0
+end
+
 case a-package-that-names-a-module-of-its-own
 path .
 file app/conftest.py

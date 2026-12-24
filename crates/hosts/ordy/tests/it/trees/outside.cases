@@ -212,3 +212,449 @@ file .importlinter
 contract t kept
 ignored 1
 end
+
+case package-of-the-tree-in-a-contract-of-each-type
+path .
+file pkg/__init__.py
+file pkg/b.py
+file pkg/c.py
+file pkg/a.py
+| import tests.helpers
+file tests/__init__.py
+file tests/helpers.py
+| import httpx
+file .importlinter
+| [importlinter]
+| root_package = pkg
+| include_external_packages = True
+|
+| [importlinter:contract:reached]
+| name = reached
+| type = forbidden
+| source_modules =
+|     pkg
+| forbidden_modules =
+|     tests
+|
+| [importlinter:contract:named]
+| name = named
+| type = forbidden
+| source_modules =
+|     pkg
+| forbidden_modules =
+|     tests
+| allow_indirect_imports = True
+|
+| [importlinter:contract:above]
+| name = above
+| type = layers
+| layers =
+|     tests
+|     pkg.c
+|     pkg.a
+|
+| [importlinter:contract:beside]
+| name = beside
+| type = independence
+| modules =
+|     pkg.a
+|     pkg.c
+|     tests
+|
+| [importlinter:contract:guarded]
+| name = guarded
+| type = protected
+| protected_modules =
+|     tests
+| allowed_importers =
+|     pkg.b
+|
+| [importlinter:contract:with-another]
+| name = with-another
+| type = forbidden
+| source_modules =
+|     pkg
+| forbidden_modules =
+|     tests
+|     httpx
+|
+| [importlinter:contract:beyond-it]
+| name = beyond-it
+| type = forbidden
+| source_modules =
+|     pkg
+| forbidden_modules =
+|     httpx
+|
+| [importlinter:contract:not-imported]
+| name = not-imported
+| type = forbidden
+| source_modules =
+|     pkg.c
+| forbidden_modules =
+|     tests
+|     httpx
+contract reached broken
+pair pkg tests 1
+ignored 0
+contract named broken
+pair pkg tests 1
+ignored 0
+contract above broken
+pair pkg.a tests 1
+ignored 0
+contract beside broken
+pair pkg.a tests 1
+ignored 0
+contract guarded broken
+pair pkg.a tests 1
+ignored 0
+contract with-another broken
+pair pkg tests 1
+ignored 0
+contract beyond-it kept
+ignored 0
+contract not-imported kept
+ignored 0
+end
+
+case module-of-the-tree-in-a-contract-of-each-type
+path .
+file pkg/__init__.py
+file pkg/b.py
+file pkg/c.py
+file pkg/a.py
+| import tool
+file tool.py
+| import httpx
+file .importlinter
+| [importlinter]
+| root_package = pkg
+| include_external_packages = True
+|
+| [importlinter:contract:reached]
+| name = reached
+| type = forbidden
+| source_modules =
+|     pkg
+| forbidden_modules =
+|     tool
+|
+| [importlinter:contract:named]
+| name = named
+| type = forbidden
+| source_modules =
+|     pkg
+| forbidden_modules =
+|     tool
+| allow_indirect_imports = True
+|
+| [importlinter:contract:above]
+| name = above
+| type = layers
+| layers =
+|     tool
+|     pkg.c
+|     pkg.a
+|
+| [importlinter:contract:beside]
+| name = beside
+| type = independence
+| modules =
+|     pkg.a
+|     pkg.c
+|     tool
+|
+| [importlinter:contract:guarded]
+| name = guarded
+| type = protected
+| protected_modules =
+|     tool
+| allowed_importers =
+|     pkg.b
+|
+| [importlinter:contract:with-another]
+| name = with-another
+| type = forbidden
+| source_modules =
+|     pkg
+| forbidden_modules =
+|     tool
+|     httpx
+|
+| [importlinter:contract:beyond-it]
+| name = beyond-it
+| type = forbidden
+| source_modules =
+|     pkg
+| forbidden_modules =
+|     httpx
+|
+| [importlinter:contract:not-imported]
+| name = not-imported
+| type = forbidden
+| source_modules =
+|     pkg.c
+| forbidden_modules =
+|     tool
+|     httpx
+contract reached broken
+pair pkg tool 1
+ignored 0
+contract named broken
+pair pkg tool 1
+ignored 0
+contract above broken
+pair pkg.a tool 1
+ignored 0
+contract beside broken
+pair pkg.a tool 1
+ignored 0
+contract guarded broken
+pair pkg.a tool 1
+ignored 0
+contract with-another broken
+pair pkg tool 1
+ignored 0
+contract beyond-it kept
+ignored 0
+contract not-imported kept
+ignored 0
+end
+
+case folder-without-init-in-a-contract-of-each-type
+path .
+file pkg/__init__.py
+file pkg/b.py
+file pkg/c.py
+file pkg/a.py
+| import scripts.run
+file scripts/run.py
+| import httpx
+file .importlinter
+| [importlinter]
+| root_package = pkg
+| include_external_packages = True
+|
+| [importlinter:contract:reached]
+| name = reached
+| type = forbidden
+| source_modules =
+|     pkg
+| forbidden_modules =
+|     scripts
+|
+| [importlinter:contract:named]
+| name = named
+| type = forbidden
+| source_modules =
+|     pkg
+| forbidden_modules =
+|     scripts
+| allow_indirect_imports = True
+|
+| [importlinter:contract:above]
+| name = above
+| type = layers
+| layers =
+|     scripts
+|     pkg.c
+|     pkg.a
+|
+| [importlinter:contract:beside]
+| name = beside
+| type = independence
+| modules =
+|     pkg.a
+|     pkg.c
+|     scripts
+|
+| [importlinter:contract:guarded]
+| name = guarded
+| type = protected
+| protected_modules =
+|     scripts
+| allowed_importers =
+|     pkg.b
+|
+| [importlinter:contract:with-another]
+| name = with-another
+| type = forbidden
+| source_modules =
+|     pkg
+| forbidden_modules =
+|     scripts
+|     httpx
+|
+| [importlinter:contract:beyond-it]
+| name = beyond-it
+| type = forbidden
+| source_modules =
+|     pkg
+| forbidden_modules =
+|     httpx
+|
+| [importlinter:contract:not-imported]
+| name = not-imported
+| type = forbidden
+| source_modules =
+|     pkg.c
+| forbidden_modules =
+|     scripts
+|     httpx
+contract reached broken
+pair pkg scripts 1
+ignored 0
+contract named broken
+pair pkg scripts 1
+ignored 0
+contract above broken
+pair pkg.a scripts 1
+ignored 0
+contract beside broken
+pair pkg.a scripts 1
+ignored 0
+contract guarded broken
+pair pkg.a scripts 1
+ignored 0
+contract with-another broken
+pair pkg scripts 1
+ignored 0
+contract beyond-it kept
+ignored 0
+contract not-imported kept
+ignored 0
+end
+
+case folder-without-init-and-an-installed-package-of-its-name
+path .
+file pkg/__init__.py
+file pkg/b.py
+| import google.cloud
+file pkg/c.py
+file pkg/a.py
+| import google.local
+file google/local.py
+file .importlinter
+| [importlinter]
+| root_package = pkg
+| include_external_packages = True
+|
+| [importlinter:contract:held]
+| name = held
+| type = forbidden
+| source_modules =
+|     pkg.a
+| forbidden_modules =
+|     google
+|
+| [importlinter:contract:installed]
+| name = installed
+| type = forbidden
+| source_modules =
+|     pkg.b
+| forbidden_modules =
+|     google
+|
+| [importlinter:contract:neither]
+| name = neither
+| type = forbidden
+| source_modules =
+|     pkg.c
+| forbidden_modules =
+|     google
+contract held broken
+pair pkg.a google 1
+ignored 0
+contract installed broken
+pair pkg.b google 1
+ignored 0
+contract neither kept
+ignored 0
+end
+
+case another-root-inside-a-forbidden-folder
+path .
+path tools/gen
+file pkg/__init__.py
+file pkg/b.py
+| import tools.a
+file pkg/c.py
+file pyproject.toml
+| [project]
+| name = "top"
+file tools/gen/pyproject.toml
+| [project]
+| name = "gen"
+file tools/gen/g.py
+file tools/a.py
+file pkg/a.py
+| import g
+file .importlinter
+| [importlinter]
+| root_package = pkg
+| include_external_packages = True
+|
+| [importlinter:contract:by-its-own-name]
+| name = by-its-own-name
+| type = forbidden
+| source_modules =
+|     pkg.a
+| forbidden_modules =
+|     tools
+|
+| [importlinter:contract:by-the-folder-s-name]
+| name = by-the-folder-s-name
+| type = forbidden
+| source_modules =
+|     pkg.b
+| forbidden_modules =
+|     tools
+contract by-its-own-name kept
+ignored 0
+contract by-the-folder-s-name broken
+pair pkg.b tools 1
+ignored 0
+end
+
+case another-root-inside-the-root-package
+path .
+path pkg/vendor
+file pkg/__init__.py
+file pkg/b.py
+file pkg/c.py
+file pyproject.toml
+| [project]
+| name = "top"
+file pkg/vendor/pyproject.toml
+| [project]
+| name = "vendor"
+file pkg/vendor/yaml/__init__.py
+file pkg/a.py
+| import yaml
+file .importlinter
+| [importlinter]
+| root_package = pkg
+| include_external_packages = True
+|
+| [importlinter:contract:vendored]
+| name = vendored
+| type = forbidden
+| source_modules =
+|     pkg
+| forbidden_modules =
+|     yaml
+|
+| [importlinter:contract:not-imported]
+| name = not-imported
+| type = forbidden
+| source_modules =
+|     pkg
+| forbidden_modules =
+|     httpx
+contract vendored broken
+pair pkg yaml 1
+ignored 0
+contract not-imported kept
+ignored 0
+end

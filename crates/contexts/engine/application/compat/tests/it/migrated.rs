@@ -19,6 +19,7 @@ mod nested;
 mod outside;
 mod placed;
 mod rows;
+mod standing;
 
 /// A file of a tree: its path, and its module where it has one.
 type File = (&'static str, Option<&'static str>);
@@ -44,6 +45,11 @@ fn tree(files: &[(&str, Option<&str>)], imports: &[(&str, &str, Loads)]) -> Snap
         builder.file(path, if test { Kind::Test } else { Kind::Source });
         if let Some(module) = module {
             builder.module(path, module);
+            let mut below = *module;
+            while let Some((package, _)) = below.rsplit_once('.') {
+                builder.package(package);
+                below = package;
+            }
         }
     }
     for (from, to, loads) in imports {

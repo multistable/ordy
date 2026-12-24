@@ -6,13 +6,15 @@
 //! above each section and each ignored import, and their labels;
 //! `places.rs` names each module by the paths of its files, and gives the
 //! folders that every rule judges, what compat's walk leaves out of them,
-//! each folder's children and the units of a match; `drafts.rs` holds the
-//! drafts and runs a migration from the file read to the documents
-//! written; `sets.rs` writes module expressions as sets and spells ids;
+//! each folder's children and the units of a match, and, in
+//! `places/standing.rs`, what the tree itself holds of an external
+//! package's name; `drafts.rs` holds the drafts and runs a migration from
+//! the file read to the documents written; `sets.rs` writes module expressions as sets and spells ids;
 //! in `drafts/`, `pairs.rs` reads from two expressions' texts what they can
 //! share, `forbids.rs`, `layered.rs` and `siblings.rs` draft each type's
 //! rules, and `through.rs` finds the contracts that no rule says since a
-//! basedir gave an import;
+//! basedir gave an import, or since what they forbid shares a folder with a
+//! root package;
 //! `asides.rs` drafts each ignored import's exceptions and accepts;
 //! `homes.rs` places each rule and names each unit; `written.rs` writes
 //! the drafts as documents, `tables.rs` their units and `document.rs` each
@@ -39,6 +41,7 @@ mod written;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use judged::set;
 pub use judged::{Folded, folded};
 pub use migration::{
     Cause, Ignores, Left, Migrated, Migration, State, Written, migrate, migrate_modules,

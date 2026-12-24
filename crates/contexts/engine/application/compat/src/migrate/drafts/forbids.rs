@@ -8,6 +8,7 @@ use graph::Role;
 use crate::contract::{Forbidden, Protected};
 use crate::fields::Expression;
 use crate::migrate::Cause;
+use crate::migrate::places::Standing;
 use crate::migrate::sets::{Side, Written, except, named, naming, patterned, spelled, written};
 use crate::modules::Scope;
 use crate::translate::{overlap, within};
@@ -283,6 +284,14 @@ fn tangled<R: Role>(
     rules
 }
 
+/// Returns what a forbid to `to` that follows routes avoids: what the tree
+/// holds of an external package's name, since import-linter follows no route
+/// out of an external package.
+fn avoiding(to: &Written) -> Option<Vec<String>> {
+    let standing: Vec<String> = to.standing.iter().map(Standing::text).collect();
+    (!standing.is_empty()).then_some(standing)
+}
+
 /// Drafts `form`: one forbid for each of its [`sides`], on reaching, or on
 /// naming where indirect imports are allowed, as [`told`] writes them; and
 /// where a pair of patterns overlaps in no one module, the modules grouped
@@ -330,11 +339,13 @@ pub(super) fn forbidden<R: Role>(
         let paths = (from.placing(), to.placing());
         let form = Form::Forbid {
             from: from.texts,
+            avoiding: avoiding(&to).filter(|_| !form.indirect),
             to: to.texts,
-            avoiding: None,
             direct: form.indirect,
         };
-        drafted.rules.push(Rule::of(id, form, paths));
+        drafted
+            .rules
+            .push(Rule::of(id, form, paths).joining(to.standing));
     }
 }
 
@@ -372,7 +383,9 @@ pub(super) fn protected<R: Role>(
         .collect();
     let tops: Vec<String> = roots.iter().map(|root| format!("//{root}")).collect();
     let rule = |id: String, to: Written| {
-        let inside = to.texts.iter().filter(|text| !text.starts_with("ext:"));
+        let outside = |text: &String| to.standing.iter().any(|one| one.text() == *text);
+        let inside = to.texts.iter();
+        let inside = inside.filter(|text| !text.starts_with("ext:") && !outside(text));
         let others = allowed.texts.iter().filter(|text| !to.texts.contains(text));
         let out: Vec<String> = inside.chain(others).cloned().collect();
         let placing = to.placing();
@@ -382,7 +395,7 @@ pub(super) fn protected<R: Role>(
             avoiding: None,
             direct: true,
         };
-        Rule::of(id, form, (roots.clone(), placing))
+        Rule::of(id, form, (roots.clone(), placing)).joining(to.standing)
     };
     let covers = |module: &&Expression| covered(&form.allowed, module, scope);
     if !modules.is_empty() && modules.iter().all(covers) {

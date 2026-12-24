@@ -20,11 +20,13 @@ pub(super) struct Imports {
 impl Imports {
     /// Returns the imports of `graph`, the head's, whose modules are those
     /// of `names` that `read` takes, that import-linter follows where the
-    /// file follows them up to `point`.
+    /// file follows them up to `point`. An import of a file below a package of
+    /// `whole` that is no such module is one of that package's own module, as
+    /// import-linter reads it where a file includes external packages.
     pub(super) fn of<R: Role>(
         (graph, names): (&Graph<'_, R>, &Names),
         point: Point,
-        read: impl Fn(&str) -> bool,
+        (read, whole): (impl Fn(&str) -> bool, &BTreeSet<String>),
     ) -> Self {
         let statement = graph.mechanism(IMPORT_STATEMENT);
         let mut imports = Self::default();
@@ -33,6 +35,10 @@ impl Imports {
                 .module(graph.path(file)?)
                 .filter(|module| read(module))
         };
+        let unread = |file| {
+            let top = names.module(graph.path(file)?)?.split('.').next()?;
+            whole.get(top).map(String::as_str)
+        };
         for file in graph.files() {
             let Some(from) = module(file) else {
                 continue;
@@ -40,7 +46,7 @@ impl Imports {
             let into = graph
                 .edges_from(file)
                 .filter(|edge| Some(edge.mechanism) == statement && point.includes(edge.loads))
-                .filter_map(|edge| module(edge.to));
+                .filter_map(|edge| module(edge.to).or_else(|| unread(edge.to)));
             let outward = graph
                 .externals_from(file)
                 .filter(|entering| entering.is_by_a_statement() && point.includes(entering.loads))

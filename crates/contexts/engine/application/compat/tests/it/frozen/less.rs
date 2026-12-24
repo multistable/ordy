@@ -13,7 +13,8 @@ use super::whole::held_in;
 /// Scenario: on `app`, whose `a/k` imports `b`, and whose `a/my-old` and `old`, two folders that import-linter does not read, each hold `x`: the forbids to `//app/b`, reaching and direct, from `//app/a` less `//app/**/my-old`, less `//app/**/run-it.py`, which names nothing, and less that folder, by the glob and by its path, without `//app/b`; from `//app/a` less `//app/a/my-old`, joined with such a glob; and from `//app` less `//app/b` and each of `//app/**/my-old`, `//app/old` and `//app/*/x.py`; each with the import and without it.
 ///
 /// Expected behavior:
-/// - each is written as one contract, broken with the import and kept without it, and nothing is listed.
+/// - each is written as one contract, broken with the import and kept without it;
+/// - nothing is listed but of the one whose first set holds `//app/old`: narrowed.
 #[test]
 fn a_part_left_out_that_names_nothing_that_import_linter_reads_is_nothing() {
     let files = [
@@ -45,7 +46,13 @@ fn a_part_left_out_that_names_nothing_that_import_linter_reads_is_nothing() {
 
             let frozen = frozen(&graph, &document(&[forbid], &[]));
 
-            assert_eq!(listed(&frozen), [], "{from}: {:?}", frozen.listed);
+            let unread = *from == "//app except (//app/b union //app/**/my-old)";
+            let wanted = unread.then(|| ("it".to_owned(), "narrowed"));
+            assert!(
+                listed(&frozen).into_iter().eq(wanted),
+                "{from}: {:?}",
+                frozen.listed
+            );
             let judged = read_from_the_top(&graph, &frozen.text);
             assert_eq!(alone(&judged), [verdict], "{from}: {}", frozen.text);
         }

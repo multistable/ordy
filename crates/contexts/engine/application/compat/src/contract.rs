@@ -20,7 +20,7 @@ pub(crate) const IGNORED: (&str, &str) = ("ignore_imports", "ignored_imports");
 
 /// The option of what is done where an ignored import matches none, by its
 /// name before import-linter 2.18 and its name since.
-const UNMATCHED: (&str, &str) = (
+pub(crate) const UNMATCHED: (&str, &str) = (
     "unmatched_ignore_imports_alerting",
     "unmatched_ignored_imports_alerting",
 );

@@ -82,11 +82,14 @@ pub(super) fn allowed(contracts: &mut [Contract], roots: &BTreeSet<String>) {
 /// the external packages, by their top names, that none of `read`, the
 /// imports that import-linter reads of the root packages, is into: no import
 /// of the head breaks its rule by one, and import-linter, whose graph lacks
-/// it, refuses the whole file for it.
-pub(super) fn unimported(contracts: &mut [Contract], read: &Imports) {
-    for contract in contracts
+/// it, refuses the whole file for it. Returns each contract, by its index,
+/// that lacks one, with why.
+pub(super) fn unimported(contracts: &mut [Contract], read: &Imports) -> Vec<(usize, String)> {
+    let mut narrowed = Vec::new();
+    for (at, contract) in contracts
         .iter_mut()
-        .filter(|contract| matches!(contract.kind, Kind::Layers | Kind::Independence))
+        .enumerate()
+        .filter(|(_, contract)| matches!(contract.kind, Kind::Layers | Kind::Independence))
     {
         let imported =
             |package: &str| package.contains('.') || read.importing(package).next().is_some();
@@ -99,37 +102,36 @@ pub(super) fn unimported(contracts: &mut [Contract], read: &Imports) {
             }
         }
         contract.external = held;
+        narrowed.extend(absent.into_iter().map(|package| (at, format!("Its contract leaves out `{package}`, which nothing in the root packages imports at the head, since import-linter refuses the whole file for it."))));
     }
+    narrowed
 }
 
-/// Returns, for each contract of `contracts` whose rules name their
-/// universe, but a `protected` one, why it is widened in a file whose root
-/// packages are `roots`: where a module of the root packages that it asks
-/// imports one of a root package that no contract asks, which a unit's
-/// files reach, and through which import-linter follows a route that its
-/// rule does not; with its index.
+/// Returns, for each contract of `contracts` whose rule names its universe
+/// and follows routes, why it is widened in a file whose root packages are
+/// `roots`: where a module of the root packages that it asks imports one of
+/// another, through which import-linter follows a route that its rule does
+/// not; with its index. A `protected` one allows each root package beside
+/// its own.
 pub(super) fn widened(
     imports: &Imports,
     contracts: &[Contract],
     roots: &BTreeSet<String>,
 ) -> Vec<(usize, String)> {
-    let asked: BTreeSet<&String> = contracts
-        .iter()
-        .flat_map(|contract| contract.roots.iter())
-        .collect();
-    let more: BTreeSet<&str> = roots
-        .iter()
-        .filter(|root| !asked.contains(root))
-        .map(String::as_str)
-        .collect();
     let mut widened = Vec::new();
     for (at, contract) in contracts.iter().enumerate() {
-        if contract.sources || contract.kind == Kind::Protected {
+        let mut keys = contract.options.iter().map(|(key, _)| *key);
+        let direct = keys.any(|key| key == "allow_indirect_imports");
+        if contract.sources || contract.kind == Kind::Protected || direct {
             continue;
         }
+        let beside = |module: &str| {
+            let top = top(module);
+            roots.contains(top) && !contract.roots.contains(top)
+        };
         let entered: BTreeSet<&str> = imports
             .each()
-            .filter(|(from, to)| contract.roots.contains(top(from)) && more.contains(top(to)))
+            .filter(|(from, to)| contract.roots.contains(top(from)) && beside(to))
             .map(|(_, to)| top(to))
             .collect();
         if !entered.is_empty() {
@@ -137,7 +139,7 @@ pub(super) fn widened(
             widened.push((
                 at,
                 format!(
-                    "The file names {} as a root package, since a unit's files reach it; its universe leaves it out, a module of the root packages that it asks imports it, and import-linter follows a route through every root package.",
+                    "The file names {} as a root package, for another of its contracts or since a unit's files reach it; its universe leaves it out, a module of the root packages that it asks imports it, and import-linter follows a route through every root package.",
                     named.join(", ")
                 ),
             ));

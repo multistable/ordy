@@ -132,7 +132,10 @@ impl Writer<'_> {
             Form::Forbid { .. } | Form::Siblings(_) => None,
             Form::Acyclic { top, .. } => Some(top.as_str()),
         };
-        let universe = self.settings.places.universe_of(top, &rule.left_out);
+        let universe = self
+            .settings
+            .places
+            .universe_of(top, (&rule.left_out, &rule.joined));
         entries.push(("when", Value::Text(self.settings.when.clone())));
         entries.push(("mechanisms", texts(&[STATEMENT.to_owned()])));
         entries.push(("universe", Value::Text(universe)));

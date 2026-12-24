@@ -237,6 +237,18 @@ impl Names {
         !path.contains('*') && !self.named(path).is_some_and(read)
     }
 
+    /// Returns the highest folder above the file at `path` at which
+    /// import-linter reads nothing, the one with no `__init__.py`; or `path`
+    /// where it reads something at each.
+    pub(super) fn skipped<'p>(&self, path: &'p str) -> &'p str {
+        let mut folders = path.match_indices('/').filter_map(|(at, _)| path.get(..at));
+        let skips = |folder: &&str| {
+            let module = self.by_path.get(*folder);
+            module.is_some_and(|module| !self.modules.contains(module))
+        };
+        folders.find(skips).unwrap_or(path)
+    }
+
     /// Returns the module of the file at `path`; none where it has none.
     pub(super) fn module(&self, path: &str) -> Option<&str> {
         self.by_path.get(path).map(String::as_str)
