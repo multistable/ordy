@@ -2,6 +2,13 @@
 
 Each release of ordy and what it changed on a surface, newest first. `cargo xtask gen` writes this file from the entries under `releases/`, and nobody edits it. [The versioning policy](docs/versioning.md) says what a version promises.
 
+## 0.1.0 - 2026-12-24
+
+### Fixed
+
+- A function that the recorder wraps, `__import__`, `importlib.import_module`, the look-ups of `os` and the functions that start a program or a process, raises what it raises unrecorded with the same traceback: the recorder's frame is no longer in it, so a suite that reads a traceback, as flask asks whether an import failed inside the module by its `tb_next`, passes recorded as it passes without; and one of these functions, kept by a test and called after the recording has ended, raises as Python's own does. A module that `importlib.import_module` imports, and that warns of who imported it, names the same line recorded as unrecorded, as one that `__import__` imports did already. [`ordy.recorder`]
+- `ordy rules migrate` writes, as the `why` of the exception of an ignored import in a file of the TOML form, `pyproject.toml` or `importlinter.toml`, that the file's comments are not read, and to write its reason there, where it said that the file ignored the import with no reason, which a comment above it may give. With `--human`, `ordy check` ends a check that a finding of the declarations alone refuses with `refused: a declaration has a fault, shown above`, where it said that a declared rule names what is not in the codebase, which only `matches_nothing` says, and a folder on no layer, `not_exhaustive`, says the reverse of. [`ordy rules migrate`, `ordy check`]
+
 ## 0.1.0-alpha.12 - 2026-12-24
 
 An alpha: it promises nothing beyond what its reference pages state, and every surface is in preview.
