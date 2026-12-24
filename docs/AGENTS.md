@@ -17,6 +17,7 @@ A member outside the workspace. It holds Markdown and `readme.svg`, which `READM
 - `spec/cases/`: the cases, one for each canonical use of the product, read by the tests of `tools/replay`.
 - [`versioning.md`](versioning.md): what a version promises, and how each change is recorded.
 - [`from-import-linter.md`](from-import-linter.md): the quickstart for a team on import-linter, each output of the release that it names.
+- [`comparison.md`](comparison.md): ordy beside import-linter, grimp and Tach, what each can do and how long each takes, by `tools/compare/`.
 - [`writing-rules.md`](writing-rules.md): each kind of rule, with an import that it refuses, run by `crates/hosts/ordy/tests/it/checked/written.rs`.
 - [`coding-agents.md`](coding-agents.md): keeping a coding agent's changes inside the rules: its instructions, a commit hook, CI, stop hooks and three measures, each run with the release that it names.
 
@@ -47,11 +48,6 @@ cargo nextest run -p replay -E 'binary(it)'  # each case's first layer on the mo
 
 ## Pointers
 
-- [`spec/output.md`](spec/output.md), the output
-- [`spec/record.md`](spec/record.md), the record
-- [`spec/profile.md`](spec/profile.md), the profile
-- [`spec/check.md`](spec/check.md), the check
-- [`spec/impact.md`](spec/impact.md), the impact
 - [`spec/recorder.md`](spec/recorder.md), the recorder
 - [`spec/selection.md`](spec/selection.md), the selection
 - [`spec/python.md`](spec/python.md), the Python package
