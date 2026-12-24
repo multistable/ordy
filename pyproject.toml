@@ -21,7 +21,7 @@ description = "Keep the complexity of your Python architecture under control: ru
 # The index shows this page whole, and serves no file beside it: so each link
 # in it is written whole.
 readme = "README.md"
-keywords = ["architecture", "dependency-graph", "import-linter", "imports", "linter"]
+keywords = ["architecture", "coding-agents", "complexity", "dependency-graph", "import-linter", "imports", "linter", "static-analysis"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Environment :: Console",

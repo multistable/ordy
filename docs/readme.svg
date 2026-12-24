@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
+<!-- The picture of README.md, drawn twice: `wide`, and `narrow` with larger
+     letters where it is shown less than 640 pixels wide, as on a phone. Each
+     text states its length, 0.6em for each character, so that every font
+     fills the same place. `crates/hosts/ordy/tests/it/checked/pictured.rs`
+     holds the words to what ordy prints. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="336" viewBox="0 0 880 336">
+  <style>
+    text { font: 14px ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; fill: #f3f6fa; }
+    rect { fill: #16263c; }
+    path { fill: none; stroke: #ff8f45; stroke-width: 2; }
+    .tip { fill: #ff8f45; stroke: none; }
+    .panel { fill: #0e1a2b; stroke: #35496a; }
+    .file { stroke: #35496a; }
+    .reached { fill: #3a2114; stroke: #ff8f45; stroke-width: 2; }
+    .strong { font-weight: 600; }
+    .quiet { fill: #a9bacd; }
+    .added { fill: #7ee2a0; }
+    .broken { fill: #ff8f45; }
+    .rule { font-size: 18px; }
+    .says { font-size: 13px; }
+    .line { font-size: 12px; }
+    .narrow { display: none; }
+    .narrow text { font-size: 25px; }
+    .narrow .rule { font-size: 27px; }
+    .narrow path { stroke-width: 3; }
+    @media (max-width: 639px) {
+      .wide { display: none; }
+      .narrow { display: inline; }
+    }
+  </style>
+  <rect class="panel" x="0.5" y="0.5" width="879" height="335" rx="12"/>
+  <g class="wide">
+    <text class="rule quiet" x="32" y="47" textLength="6em">Your rule:</text>
+    <text class="rule strong" x="150.8" y="47" textLength="19.8em">prices.py never loads database.py</text>
+    <text class="says quiet" x="32" y="103" textLength="12.6em">Someone adds one line</text>
+    <text class="says quiet" x="434" y="103" textLength="14.4em">ordy sees where it leads</text>
+    <rect class="file" x="32.5" y="122.5" width="319" height="79" rx="10"/>
+    <text class="strong" x="47" y="155" textLength="8.4em">shop/prices.py</text>
+    <text class="line added" x="47" y="179" textLength="22.8em">+ from shop.orders import latest_order</text>
+    <path d="M352 162H426"/>
+    <path class="tip" d="M425 158L433 162L425 166Z"/>
+    <rect class="file" x="434.5" y="132.5" width="149" height="59" rx="10"/>
+    <text class="strong" x="450.2" y="167" textLength="8.4em">shop/orders.py</text>
+    <path d="M584 162H658"/>
+    <path class="tip" d="M657 158L665 162L657 166Z"/>
+    <rect class="reached" x="667" y="133" width="180" height="58" rx="10"/>
+    <text class="strong" x="689.8" y="167" textLength="9.6em">shop/database.py</text>
+    <rect x="32" y="236" width="816" height="72" rx="10"/>
+    <text class="strong broken" x="50" y="265" textLength="3.6em">BROKEN</text>
+    <text class="strong" x="108.8" y="265" textLength="27em">shop/prices.py can now load shop/database.py.</text>
+    <text class="quiet" x="50" y="289" textLength="22.8em">fix: Pass the order in as an argument.</text>
+  </g>
+  <g class="narrow">
+    <text class="rule quiet" x="28" y="45" textLength="6em">Your rule:</text>
+    <text class="rule strong" x="206.2" y="45" textLength="19.8em">prices.py never loads database.py</text>
+    <rect class="file" x="28" y="66" width="824" height="84" rx="12"/>
+    <text class="strong" x="44" y="100" textLength="8.4em">shop/prices.py</text>
+    <text class="added" x="44" y="134" textLength="22.8em">+ from shop.orders import latest_order</text>
+    <path d="M60 150V195H96"/>
+    <path class="tip" d="M94 187L110 195L94 203Z"/>
+    <rect class="file" x="112" y="170" width="242" height="50" rx="12"/>
+    <text class="strong" x="128" y="203" textLength="8.4em">shop/orders.py</text>
+    <path d="M354 195H416"/>
+    <path class="tip" d="M414 187L430 195L414 203Z"/>
+    <rect class="reached" x="433" y="171" width="272" height="48" rx="12"/>
+    <text class="strong" x="449" y="203" textLength="9.6em">shop/database.py</text>
+    <rect x="28" y="236" width="824" height="84" rx="12"/>
+    <text class="strong broken" x="44" y="271" textLength="3.6em">BROKEN</text>
+    <text class="strong" x="149" y="271" textLength="27em">shop/prices.py can now load shop/database.py.</text>
+    <text class="quiet" x="44" y="305" textLength="22.8em">fix: Pass the order in as an argument.</text>
+  </g>
+</svg>

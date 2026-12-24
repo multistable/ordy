@@ -7,6 +7,7 @@
 name = "ordy-api"
 version = "0.1.0"
 description = "The Python package of ordy."
+keywords = ["architecture", "dependency-graph", "imports", "pytest", "static-analysis"]
 requires-python = ">=3.11"
 license = "MIT OR Apache-2.0"
 # Copies of the three files at the repository's top: a wheel takes its licence
