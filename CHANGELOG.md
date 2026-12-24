@@ -2,6 +2,14 @@
 
 Each release of ordy and what it changed on a surface, newest first. `cargo xtask gen` writes this file from the entries under `releases/`, and nobody edits it. [The versioning policy](docs/versioning.md) says what a version promises.
 
+## 0.1.1 - 2026-12-24
+
+### Fixed
+
+- `ordy check --compat` and `ordy.grimp` read an import that pytest's path alone resolves, as one through the folder of a `conftest.py`, by the name that the statement writes, as grimp does: a contract that such an import breaks is now reported broken, where it was reported kept or not judged, and `ordy rules migrate` leaves aside, with its reason, every contract that forbids such a name or what it reaches, one that is kept today too, since the rule that it wrote sees no such import; a contract that only a file's import of itself by such a name breaks is still migrated, since `--compat` keeps it. If you have migrated such a contract already, its rule sees no such import: take the rule away, and judge the contract with `ordy check --compat`. [`ordy check`, `ordy.grimp`, `ordy rules migrate`]
+- `ordy check --compat` says of a contract whose type it does not read, as `private_modules`, which import-linter has from 2.17 on, that the reading does not read that type, where it said that the type is not one of import-linter's. [`ordy check`]
+- `ordy rules migrate` names by its path an external package that the tree itself holds, as a folder of tests beside the package, so that an import of it breaks the rule as it breaks the contract, where it wrote `to = "ext:tests"`, which no import breaks: if you have migrated already, take away what the migration declared and migrate again, since it writes only where nothing is declared, or look in your rules for an `ext:` name that is a folder or a module of your own tree and has no path beside it. A right rule names that path, `//tests`, and keeps `ext:tests` beside it only where the folder has no `__init__.py`. `ordy rules freeze` leaves out, with its reason, a rule whose universe, or whose `from` where it has none, names a module of one file, for which import-linter refused the whole file that it wrote, and lists what it changed in silence: as narrowed, a rule whose contract of levels lacks an external package that nothing imports, and one either of whose sets holds files of a folder with no `__init__.py` in a package, which import-linter does not read, and an exception or an accept into such a folder beside the root packages, whose contract refuses no ignored import that matches nothing; and as widened, one whose universe leaves out a package that another contract makes a root package of the file. [`ordy rules migrate`, `ordy rules freeze`]
+
 ## 0.1.0 - 2026-12-24
 
 ### Fixed

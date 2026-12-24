@@ -1,4 +1,23 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
+version = "0.1.1"
+day = "2026-12-24"
+
+[[change]]
+name = "compat-basedir-names"
+kind = "fixed"
+breaks = false
+surfaces = ["ordy check", "ordy.grimp", "ordy rules migrate"]
+text = "`ordy check --compat` and `ordy.grimp` read an import that pytest's path alone resolves, as one through the folder of a `conftest.py`, by the name that the statement writes, as grimp does: a contract that such an import breaks is now reported broken, where it was reported kept or not judged, and `ordy rules migrate` leaves aside, with its reason, every contract that forbids such a name or what it reaches, one that is kept today too, since the rule that it wrote sees no such import; a contract that only a file's import of itself by such a name breaks is still migrated, since `--compat` keeps it. If you have migrated such a contract already, its rule sees no such import: take the rule away, and judge the contract with `ordy check --compat`."
+
+[[change]]
+name = "compat-unread-type"
+kind = "fixed"
+breaks = false
+surfaces = ["ordy check"]
+text = "`ordy check --compat` says of a contract whose type it does not read, as `private_modules`, which import-linter has from 2.17 on, that the reading does not read that type, where it said that the type is not one of import-linter's."
+
+[[change]]
+name = "migrate-own-folders"
 kind = "fixed"
 breaks = false
 surfaces = ["ordy rules migrate", "ordy rules freeze"]
