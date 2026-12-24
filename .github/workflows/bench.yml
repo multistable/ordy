@@ -10,7 +10,9 @@
 # A second job, on a machine of its own, times ordy beside import-linter,
 # grimp and Tach on public projects, by `tools/compare/compare.py`, which
 # `tools/compare/cases.toml` gives the versions, the projects and the cases.
-# It fails where the tools' answers differ, and its summary shows its table.
+# Each package that it installs is held by its digest, in the locks beside
+# that file. It fails where the tools' answers differ, and its summary shows
+# its table.
 #
 # It is started by hand alone, and reads the repository's contents and
 # nothing else. The first job's uv comes from its row of the table of archives
@@ -132,18 +134,20 @@ jobs:
         with:
           persist-credentials: false
 
-      # The script's own code says whether every answer agreed, and the table
-      # is shown either way.
+      # The script's own code says whether every answer agreed. It is stopped
+      # before the job's limit, and the cases that it finished are shown and
+      # kept either way.
       - name: Compare ordy with import-linter, grimp and Tach
         run: |
           set -euo pipefail
           code=0
-          python3 -I tools/compare/compare.py "$RUNNER_TEMP/compare" || code=$?
+          timeout 85m python3 -I tools/compare/compare.py "$RUNNER_TEMP/compare" || code=$?
           cp -R "$RUNNER_TEMP/compare/results" compare-results
           cat compare-results/table.md >> "$GITHUB_STEP_SUMMARY"
           exit "$code"
 
       - name: Keep the results
+        if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: compare-results

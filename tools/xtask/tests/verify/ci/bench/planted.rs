@@ -85,8 +85,8 @@ const FAULTS: [(&str, &str, &[&str]); 8] = [
 ///
 /// Expected behavior:
 /// - nothing is found: it starts by hand alone, grants nothing at its top
-///   and `contents: read` alone to each job, holds no expression, and uses no
-///   action, key or runner outside its lists.
+///   and `contents: read` alone to each job, holds no expression but
+///   `always()`, and uses no action, key or runner outside its lists.
 #[test]
 fn no_credential_can_reach_a_step_of_the_workflow_of_the_benchmark() {
     let reached = reaching(WORKFLOW);

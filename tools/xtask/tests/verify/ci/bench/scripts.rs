@@ -72,7 +72,7 @@ grep -v -E '^(fault|message)' bench-reports/stdlib-3.15.2.tsv >> "$GITHUB_STEP_S
 /// The script of the step "Compare ordy with import-linter, grimp and Tach".
 pub(super) const COMPARE_ORDY_WITH_IMPORT_LINTER_GRIMP_AND_TACH: &str = r#"set -euo pipefail
 code=0
-python3 -I tools/compare/compare.py "$RUNNER_TEMP/compare" || code=$?
+timeout 85m python3 -I tools/compare/compare.py "$RUNNER_TEMP/compare" || code=$?
 cp -R "$RUNNER_TEMP/compare/results" compare-results
 cat compare-results/table.md >> "$GITHUB_STEP_SUMMARY"
 exit "$code"

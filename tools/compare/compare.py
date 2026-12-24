@@ -4,13 +4,12 @@
     python3 tools/compare/compare.py <folder> [--rounds 11]
 
 Everything it makes stands in <folder>: one environment for each tool, the
-projects at their commits, the contracts it draws, and `results/`. The
-versions, the projects and the cases are `cases.toml`, beside this file.
+projects at their commits, the contracts it draws, and `results/`. Beside
+this file, `cases.toml` is what it runs, and `<tool>.lock` what it installs.
 
 In a round each tool runs in turn on a first run, its cache emptied; then
-each on a run with nothing changed; then each on a run after one import is
-added. Who goes first moves on by one each round. Every answer is read, and
-a case whose answers differ is named and has no times.
+each with nothing changed; then each after one import is added. Who goes first
+moves on by one each round. A case whose answers differ has no times.
 """
 
 import argparse
@@ -55,12 +54,12 @@ class Bench:
         (folder / "home").mkdir(exist_ok=True)
 
     def prepare(self) -> None:
-        """Installs each tool in its own environment and fetches each project."""
-        for tool, packages in TABLE["tools"].items():
-            place = self.folder / "envs" / tool
+        """Installs each tool in its own environment, from its lock alone, and fetches each project."""
+        for tool in TABLE["tools"]:
+            place, lock = self.folder / "envs" / tool, Path(__file__).with_name(f"{tool}.lock")
             if not place.exists():
                 quiet(sys.executable, "-m", "venv", place)
-                quiet(place / "bin/pip", "install", "--quiet", "--disable-pip-version-check", "--only-binary", ":all:", *packages)
+                quiet(place / "bin/pip", "install", "--quiet", "--require-hashes", "--no-deps", "--only-binary", ":all:", "-r", lock)
         for name, project in TABLE["projects"].items():
             tree = self.tree(name)
             if not tree.exists():
@@ -272,21 +271,22 @@ def prove(bench: Bench) -> None:
 
 
 def machine(bench: Bench) -> str:
-    """Returns what the machine is, and every version that ran."""
+    """Returns what the machine is, and every version that runs; stops where one is not the stated one."""
     info = Path("/proc/cpuinfo")
     model = re.findall(r"model name\s*: (.*)", info.read_text())[:1] if info.exists() else [platform.processor()]
     lines = [f"{platform.platform()}, {model[0] if model else ''}, {os.cpu_count()} processors", f"Python {platform.python_version()}"]
-    for tool in TABLE["tools"]:
+    for tool, stated in TABLE["tools"].items():
         pip = bench.folder / "envs" / tool / "bin/pip"
         frozen = subprocess.run([pip, "freeze"], check=True, capture_output=True, text=True).stdout.split()
+        if missing := sorted(set(stated) - set(frozen)):
+            sys.exit(f"{tool}'s environment lacks what cases.toml states: {', '.join(missing)}")
         lines.append(f"{tool}: {', '.join(frozen)}")
-    bench.empty("nothing")
     floor = bench.run("nothing", ["ordy", "true"], "kedro")[2]
     return "\n".join([*lines, f"no peak below {floor:.0f} MiB can be read: a program that does nothing shows it"])
 
 
 def main() -> None:
-    """Prepares the folder, proves the comparison, runs every case and writes the results."""
+    """Prepares the folder, proves the comparison, runs every case, and writes the results after each."""
     asked = argparse.ArgumentParser(description="Times ordy beside import-linter, grimp and Tach.")
     asked.add_argument("folder", type=Path)
     asked.add_argument("--rounds", type=int, default=11)
@@ -300,8 +300,8 @@ def main() -> None:
     table = ["| Case | State | Tool | Median of the wall time (range) | Processor | Peak |", "|---|---|---|---|---|---|"]
     for case in TABLE["cases"]:
         table += compare(bench, case, given.rounds, raw)
-    (bench.out / "raw.tsv").write_text("\n".join(raw) + "\n")
-    (bench.out / "table.md").write_text("\n".join([about.replace("\n", "\n\n"), "", *table]) + "\n")
+        (bench.out / "raw.tsv").write_text("\n".join(raw) + "\n")
+        (bench.out / "table.md").write_text("\n".join([about.replace("\n", "\n\n"), "", *table]) + "\n")
     print("\n".join(table))
     if any("answers differ" in line for line in table):
         sys.exit(1)

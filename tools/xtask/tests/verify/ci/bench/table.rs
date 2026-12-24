@@ -92,6 +92,7 @@ pub(super) const STEPS: [Step; 10] = [
         job: "compare",
         name: "Keep the results",
         keys: &[
+            ("if", "${{ always() }}"),
             (
                 "uses",
                 "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
