@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Each row of the migration's reading of a contract file, on a tree of the repository's own paths: each contract checked in the compatible reading and migrated, the migration read back as a check reads it and judged on the same graph, its verdict kept or its difference stated by cause, and what it writes for the row.
 
-use graph::Loads;
-use ordy_compat::{Cause, Left, State};
+use std::collections::BTreeMap;
+
+use graph::{Graph, Head, Loads};
+use ordy_compat::{Cause, Given, Left, Migration, State, migrate};
+use ports::{Tool, Value};
 
 use super::{File, Import, judged, tree, written};
 
@@ -346,6 +349,58 @@ fn each_ignored_import_is_written_by_its_label() {
     assert!(
         written.contains("//contexts/orders/application/checkout.py"),
         "{written}"
+    );
+}
+
+/// An ignored import with no reason is an exception whose why says why it has none, by the form of the file: at which line an INI file ignored it, or that a TOML file's comments are not read.
+///
+/// Scenario: the payments' tree; the contract that the orders never reach the library, broken through the gateway, with the gateway's import of the client ignored and no comment above it, in the INI form, and as a `pyproject.toml`'s table.
+///
+/// Expected behavior:
+/// - each is kept, as compat keeps it, its ignored import an exception;
+/// - the INI file's why says that the file ignored the import at line 14, with no reason;
+/// - the table's says that the comments of a TOML file are not read, and to write the reason there.
+#[test]
+fn an_ignored_import_with_no_reason_says_why_it_has_none_by_the_form_of_its_file() {
+    let snapshot = tree(&PAYMENTS, &PAYS);
+    let gateway = "contexts.billing.infrastructure.gateway -> sdk.pay.client";
+    let ini = format!(
+        "[importlinter]\nroot_packages =\n    contexts\n    sdk\n\n[importlinter:contract:silent]\nname = silent\ntype = forbidden\nsource_modules =\n    contexts.orders\nforbidden_modules =\n    sdk.pay\nignore_imports =\n    {gateway}\n"
+    );
+    let text = |text: &str| Value::Text(text.to_owned());
+    let list = |texts: &[&str]| Value::List(texts.iter().copied().map(text).collect());
+    let contract = Value::Table(BTreeMap::from([
+        ("id".to_owned(), text("silent")),
+        ("name".to_owned(), text("silent")),
+        ("type".to_owned(), text("forbidden")),
+        ("source_modules".to_owned(), list(&["contexts.orders"])),
+        ("forbidden_modules".to_owned(), list(&["sdk.pay"])),
+        ("ignore_imports".to_owned(), list(&[gateway])),
+    ]));
+    let tool: Tool = BTreeMap::from([
+        ("root_packages".to_owned(), list(&["contexts", "sdk"])),
+        ("contracts".to_owned(), Value::List(vec![contract])),
+    ]);
+
+    let (compat, native, from_ini) = judged(&snapshot, &["."], &ini);
+    let graph: Graph<'_, Head> = Graph::of(&snapshot);
+    let from_toml = migrate(&graph, &[".".to_owned()], &Given::Toml(Some(tool))).unwrap();
+
+    assert_eq!(compat, [Some(false)]);
+    assert_eq!(native, compat);
+    let exceptions = |migration: &Migration| migration.ignores.exceptions;
+    assert_eq!([exceptions(&from_ini), exceptions(&from_toml)], [1, 1]);
+    let ini_why = written(&from_ini, "ordy.toml");
+    assert!(
+        ini_why.contains("\"Ignored in the contract file at line 14, with no reason.\""),
+        "{ini_why}"
+    );
+    let toml_why = written(&from_toml, "ordy.toml");
+    assert!(
+        toml_why.contains(
+            "\"Ignored in the contract file, a TOML file, whose comments are not read: write its reason here.\""
+        ),
+        "{toml_why}"
     );
 }
 
