@@ -149,7 +149,7 @@ fn rendered_check(result: Value) -> String {
 /// Expected behavior:
 /// - the breach's lines end with where its rule is declared, its why and its fix;
 /// - the finding of the declarations stands with its word, its place, its message and its fix;
-/// - the first says that a held rule has a new certain breach, the second that a rule that holds possible breaches has a new one, the third that a finding of the declarations refuses the change, and the last that a rule that the record does not name refuses the change.
+/// - the first says that a held rule has a new certain breach, the second that a rule that holds possible breaches has a new one, the third that a declaration has a fault, shown above, and the last that a rule that the record does not name refuses the change.
 #[test]
 fn a_declared_rule_is_rendered_with_its_place_and_the_exit_s_word_says_why() {
     let rendered = |certain: u64, possible: u64| {
@@ -221,7 +221,7 @@ matches_nothing at ordy.toml:9
         "{possible}"
     );
     assert!(
-        neither.ends_with("refused: a finding of the declarations refuses the change\n"),
+        neither.ends_with("refused: a declaration has a fault, shown above\n"),
         "{neither}"
     );
     assert!(
@@ -235,7 +235,7 @@ matches_nothing at ordy.toml:9
 /// Scenario: the page's example result with no new breach, the record saying that the run refuses the change, and one finding of the declarations that refuses, of each word that 5.1 of `docs/spec/check.md` says refuses, `not_exhaustive`, a folder that no layer names, among them; then one of `unused`, which refuses nothing, with the record saying so.
 ///
 /// Expected behavior:
-/// - each of the eleven ends with `refused: a finding of the declarations refuses the change`;
+/// - each of the eleven ends with `refused: a declaration has a fault, shown above`;
 /// - the last ends with `passed`.
 #[test]
 fn a_check_that_a_finding_of_the_declarations_refuses_says_so_of_each_word() {
@@ -277,7 +277,7 @@ fn a_check_that_a_finding_of_the_declarations_refuses_says_so_of_each_word() {
 
     for text in &refused {
         assert!(
-            text.ends_with("refused: a finding of the declarations refuses the change\n"),
+            text.ends_with("refused: a declaration has a fault, shown above\n"),
             "{text}"
         );
     }

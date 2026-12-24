@@ -389,7 +389,7 @@ fn altered(text: &mut String, changes: &RuleChanges) {
     }
 }
 
-/// Returns why the check of `record` refuses the change, in the exit's words, where the record says that it refuses it, and `None` where it refuses nothing (5.1 of `docs/spec/check.md`). The record decides: the words name the first cause that the rules and the declarations that it names show, a held rule's new certain breach or its not being judged, a new possible breach of a rule that holds them too, or a finding of the declarations that refuses it, of whatever word, and else say that a rule that it does not name refuses.
+/// Returns why the check of `record` refuses the change, in the exit's words, where the record says that it refuses it, and `None` where it refuses nothing (5.1 of `docs/spec/check.md`). The record decides: the words name the first cause that the rules and the declarations that it names show, a held rule's new certain breach or its not being judged, a new possible breach of a rule that holds them too, or a finding of the declarations that refuses it, of whatever word, which the rendering shows above the words, and else say that a rule that it does not name refuses.
 fn why(record: &Record) -> Option<&'static str> {
     if !record.refuses {
         return None;
@@ -404,7 +404,7 @@ fn why(record: &Record) -> Option<&'static str> {
         return Some("a rule that holds possible breaches too has a new one");
     }
     if record.declarations.iter().any(|found| found.refuses) {
-        return Some("a finding of the declarations refuses the change");
+        return Some("a declaration has a fault, shown above");
     }
     Some("a rule that the record does not name refuses the change")
 }
