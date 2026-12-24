@@ -554,3 +554,42 @@ def test_a_module_imports_itself_where_it_names_a_module_that_is_not_there(
     graph = build_graph("q", include_external_packages=externals, cache_dir=None)
 
     assert graph.direct_import_exists(importer=module, imported=module) is itself
+
+
+@pytest.mark.parametrize(
+    ("files", "imports"),
+    [
+        ({"app/alpha/a.py": "import beta\n", "app/beta/__init__.py": ""}, {"beta"}),
+        ({"app/alpha/a.py": "from alpha import b\n", "app/alpha/b.py": ""}, {"alpha"}),
+        (
+            {
+                "app/alpha/a.py": "import gamma.sub\n",
+                "app/gamma/__init__.py": "",
+                "app/gamma/sub.py": "",
+                "gamma/sub.py": "",
+            },
+            {"gamma.sub"},
+        ),
+    ],
+)
+def test_a_name_that_a_conftest_s_folder_gives_is_read_as_it_is_written(
+    opened: Opened, *, files: dict[str, str], imports: set[str]
+) -> None:
+    """An import that pytest's path resolves is the module or the package that its statement names.
+
+    Scenario: root packages `app.alpha` and `gamma`, and a `conftest.py` in
+    `app`, which puts that folder on Python's path in a run of pytest;
+    `app.alpha.a` imports a package beside its own, a module of its own by
+    the package's short name, or a module that `app/gamma` and the root
+    package `gamma` both hold.
+
+    Expected behavior:
+    - the first two are imports of an external package, by its first part;
+    - the last is an import of the root package's module, and of no package
+      above it.
+    """
+    opened({"app/conftest.py": "", "app/alpha/__init__.py": "", "gamma/__init__.py": "", **files})
+
+    graph = build_graph("app.alpha", "gamma", include_external_packages=True, cache_dir=None)
+
+    assert graph.find_modules_directly_imported_by("app.alpha.a") == imports

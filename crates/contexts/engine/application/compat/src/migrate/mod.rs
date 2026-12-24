@@ -10,8 +10,9 @@
 //! drafts and runs a migration from the file read to the documents
 //! written; `sets.rs` writes module expressions as sets and spells ids;
 //! in `drafts/`, `pairs.rs` reads from two expressions' texts what they can
-//! share, and `forbids.rs`, `layered.rs` and `siblings.rs` draft each
-//! type's rules;
+//! share, `forbids.rs`, `layered.rs` and `siblings.rs` draft each type's
+//! rules, and `through.rs` finds the contracts that no rule says since a
+//! basedir gave an import;
 //! `asides.rs` drafts each ignored import's exceptions and accepts;
 //! `homes.rs` places each rule and names each unit; `written.rs` writes
 //! the drafts as documents, `tables.rs` their units and `document.rs` each

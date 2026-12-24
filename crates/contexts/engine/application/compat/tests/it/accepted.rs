@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! What import-linter 2.18 accepts and 2.15 reads otherwise or not at all, read as 2.18 reads it, and what 2.18 refuses of a file that 2.15 reads, refused or not judged: an option that a contract's type does not read, a session's boolean, a file that holds no contract, an ignored import of two arrows, and a `forbidden` contract's pair of which one module holds the other (1.1 of `docs/spec/compat.md`).
+//! What import-linter 2.18 accepts and 2.15 reads otherwise or not at all, read as 2.18 reads it, and what 2.18 refuses of a file that 2.15 reads, refused or not judged: an option that a contract's type does not read, a type that the reading does not read, a session's boolean, a file that holds no contract, an ignored import of two arrows, and a `forbidden` contract's pair of which one module holds the other (1.1 of `docs/spec/compat.md`).
 
 use std::collections::BTreeMap;
 
@@ -149,6 +149,44 @@ fn an_option_that_its_type_does_not_read_leaves_the_contract_not_judged() {
     let owned =
         |verdict: &Verdict| matches!(verdict, Verdict::NotJudged(why) if why.contains("`owner`"));
     assert!(all.len() == 7 && all.iter().all(owned), "{all:?}");
+}
+
+/// A type that the reading does not read leaves its contract not judged, the type named, whether import-linter has such a type or not.
+///
+/// Scenario: a contract of the type `private_modules`, which import-linter has from 2.17 on, one of a misspelled type, and a `forbidden` contract whose pair breaks it.
+///
+/// Expected behavior:
+/// - each of the first two is not judged, its type named as one that the reading does not read;
+/// - the third is broken.
+#[test]
+fn a_type_that_the_reading_does_not_read_leaves_the_contract_not_judged() {
+    let contracts = [
+        contract(
+            "p",
+            "private_modules",
+            "packages_with_private_modules = shop\n",
+        ),
+        contract("m", "forbiden", "source_modules = shop.core\n"),
+        contract(
+            "f",
+            "forbidden",
+            "source_modules = shop.core\nforbidden_modules = shop.db\n",
+        ),
+    ];
+
+    let read = verdicts(&format!("{SESSION}{}", contracts.concat()));
+
+    let unread = |kind: &str| {
+        Verdict::NotJudged(format!(
+            "its type `{kind}` is one that the reading does not read"
+        ))
+    };
+    let expected = [
+        unread("private_modules"),
+        unread("forbiden"),
+        Verdict::Broken,
+    ];
+    assert_eq!(read, expected);
 }
 
 /// A session's boolean is read as 2.18 reads it, `true` or `false` in any case, and what 2.18 cannot read refuses the file in its words.

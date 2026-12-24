@@ -21,11 +21,13 @@ fn shared(one: &[&str], other: &[&str]) -> usize {
     one.iter().zip(other).take_while(|(a, b)| a == b).count()
 }
 
-/// What grimp reads a name on: its modules, the root packages, and
-/// whether external packages are read.
+/// What grimp reads a name on: its modules, the folders of its path, the
+/// root packages, and whether external packages are read.
 pub(crate) struct Reader<'table, R: Role> {
     /// grimp's modules.
     pub(crate) table: &'table Table<R>,
+    /// The folders that stand for Python's path, the graph's roots.
+    pub(crate) folders: &'table [String],
     /// The root packages.
     pub(crate) roots: &'table [String],
     /// Whether external packages are read.

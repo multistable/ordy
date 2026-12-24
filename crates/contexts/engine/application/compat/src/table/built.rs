@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The graph as grimp 3.20 holds it: a file for each module of grimp's table, a namespace package's among them, and the graph's import statements read onto those modules, as grimp reads each name that a statement names, each import certain, as grimp knows no other (3.5 to 3.7 of `docs/spec/compat.md`); and the imports of a module by itself that grimp reads, which the graph gives no edge (7.17 there).
+//! The graph as grimp 3.20 holds it: a file for each module of grimp's table, a namespace package's among them, and the graph's import statements read onto those modules, as grimp reads each name that a statement names, that of an import that pytest's path gives among them, each import certain, as grimp knows no other (3.5 to 3.7 of `docs/spec/compat.md`); and the imports of a module by itself that grimp reads, which the graph gives no edge (7.17 there).
 
 use std::num::NonZeroU32;
 
 use graph::{Builder, Certainty, External, Graph, IMPORT_STATEMENT, Kind, Loads, Role, Snapshot};
 
 use super::Table;
+use super::basedirs::Basedirs;
 use super::resolve::{Reader, Target};
 
 /// Returns the path that the module `name` is given in the graph of
@@ -57,8 +58,9 @@ impl<R: Role> From<'_, R> {
 /// Gives `each` every import statement of a file that grimp reads, from
 /// `graph`: into a file, into an external package or written as a missing
 /// import, read onto grimp's modules by the name that it reached, an edge
-/// into a file as a name taken from its module; with the file's module,
-/// where the statement loads, and its line.
+/// into a file as a name taken from its module, and one that a basedir gave
+/// as a name taken from the module that the statement wrote; with the
+/// file's module, where the statement loads, and its line.
 fn read_onto<R: Role>(
     graph: &Graph<'_, R>,
     reader: &Reader<'_, R>,
@@ -66,6 +68,7 @@ fn read_onto<R: Role>(
 ) {
     let table = reader.table;
     let statement = graph.mechanism(IMPORT_STATEMENT);
+    let basedirs = Basedirs::of(graph, reader);
     for (file, name) in &table.names {
         let from = From {
             table,
@@ -73,13 +76,14 @@ fn read_onto<R: Role>(
             path: path(table, name),
         };
         for edge in graph.edges_from(*file) {
-            let Some(to) = graph
-                .module(edge.to)
-                .filter(|_| Some(edge.mechanism) == statement)
-            else {
-                continue;
+            let target = if Some(edge.mechanism) == statement {
+                graph.module(edge.to).map(|to| reader.taken_from(to))
+            } else {
+                basedirs.target(edge)
             };
-            each(&from, reader.taken_from(to), (edge.loads, graph.line(edge)));
+            if let Some(target) = target {
+                each(&from, target, (edge.loads, graph.line(edge)));
+            }
         }
         let entering = graph.externals_from(*file);
         for entering in entering.filter(External::is_by_a_statement) {
