@@ -1,0 +1,117 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# What `compare.py` runs: the versions, the projects and the cases. All of it
+# was written down before anything was timed, and no case has left since.
+#
+# A project's own contracts are read from its own file, as committed. The ones
+# we drew follow one rule: each package directly inside the project's package
+# may import none of the others, one `forbidden` contract for each, in the
+# order of their names. `first` keeps the first so many of them, and
+# `direct` judges straight imports alone, which is the rule that Tach has too.
+#
+# The edit adds one import at the end of one file: a module beside it that the
+# file does not import yet, and that breaks no contract that was kept.
+
+[tools]
+import-linter = ["import-linter==2.18", "grimp==3.21"]
+ordy = ["ordy==0.1.0a12", "ordy-api==0.1.0a12"]
+tach = ["tach==0.35.3"]
+
+[projects.usethis]
+address = "https://github.com/usethis-python/usethis-python"
+commit = "ec8773c41bcae47459cc70c55ec84eb2b1314fae"
+root = "src"
+file = "src/usethis/_backend/poetry/available.py"
+import = "usethis._backend.poetry.deps"
+
+[projects.wemake]
+address = "https://github.com/wemake-services/wemake-python-styleguide"
+commit = "d70fb651bb2001b88af24bb1d43fc367765174b4"
+file = "wemake_python_styleguide/logic/complexity/cognitive.py"
+import = "wemake_python_styleguide.logic.complexity.annotations"
+
+[projects.kedro]
+address = "https://github.com/kedro-org/kedro"
+commit = "7efe8b8ef78f4caa47ed117bceca94c55b1cae0c"
+file = "kedro/io/shared_memory_dataset.py"
+import = "kedro.io.cached_dataset"
+
+[projects.opensre]
+address = "https://github.com/Tracer-Cloud/opensre"
+commit = "edca09fb8d37eccb134e8ebdbc65a46d36098410"
+file = "tools/system/python_execution_tool/observation.py"
+import = "tools.system.python_execution_tool._evidence"
+
+[projects.django]
+address = "https://github.com/django/django"
+commit = "0eae0b2584ed1e13d696ae1a5d8016a5c2dc7149"
+package = "django"
+file = "django/contrib/admin/templatetags/admin_list.py"
+import = "django.contrib.admin.templatetags.admin_modify"
+
+[projects.home-assistant]
+address = "https://github.com/home-assistant/core"
+commit = "45ecc11298475cf802cde38c2b8264bf1c0ff549"
+package = "homeassistant"
+file = "homeassistant/components/acaia/entity.py"
+import = "homeassistant.components.acaia.config_flow"
+
+# Contracts on projects' own files: three small projects whose files ordy's
+# own tests replay, and the largest project we found that both tools judge.
+
+[[cases]]
+name = "usethis, its own 12 contracts"
+project = "usethis"
+kind = "own"
+
+[[cases]]
+name = "wemake-python-styleguide, its own 6"
+project = "wemake"
+kind = "own"
+
+[[cases]]
+name = "kedro, its own 4"
+project = "kedro"
+kind = "own"
+
+[[cases]]
+name = "opensre, its own 4"
+project = "opensre"
+kind = "own"
+
+# Contracts on large projects, drawn by the rule above.
+
+[[cases]]
+name = "Django, 16 drawn"
+project = "django"
+kind = "drawn"
+
+[[cases]]
+name = "home-assistant, 7 drawn"
+project = "home-assistant"
+kind = "drawn"
+
+[[cases]]
+name = "home-assistant, the first 2 of them"
+project = "home-assistant"
+kind = "drawn"
+first = 2
+
+[[cases]]
+name = "home-assistant, 7 drawn, straight imports alone"
+project = "home-assistant"
+kind = "direct"
+
+# The graph, and a question asked by a new process: how two packages that
+# the first drawn contract keeps apart are joined.
+
+[[cases]]
+name = "home-assistant, the graph"
+project = "home-assistant"
+kind = "graph"
+
+[[cases]]
+name = "home-assistant, the shortest chain between two modules"
+project = "home-assistant"
+kind = "question"
+from = "homeassistant.auth"
+to = "homeassistant.components.http"
