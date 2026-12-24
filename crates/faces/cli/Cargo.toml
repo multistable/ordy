@@ -2,7 +2,7 @@
 [package]
 name = "ordy-cli"
 description = "The command tree: its leaves, the reading of a command line, and the rendering for a person. It returns the output, and never prints."
-version = "0.0.14"
+version = "0.0.15"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

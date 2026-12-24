@@ -2,7 +2,7 @@
 [package]
 name = "ordy-formats"
 description = "The published language: the one output of a command, its refusals, the registry of codes and reasons, the tree's description, a profile and a run's record, with their schemas."
-version = "0.0.14"
+version = "0.0.15"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

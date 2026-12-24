@@ -2,7 +2,7 @@
 [package]
 name = "ordy-tree-git"
 description = "A repository's trees: the tree of files at a revision, read from git's objects with no checkout, the working tree, and what changed between two of them."
-version = "0.0.14"
+version = "0.0.15"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
