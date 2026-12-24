@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! What could reach a step of the benchmark's workflow, held by its own
 //! allow-lists through the holder of `../credentials/`: it starts by hand
-//! alone, grants nothing at its top and `contents: read` alone to its job,
+//! alone, grants nothing at its top and `contents: read` alone to each job,
 //! names no environment, asks no identity token, holds no expression at
 //! all, so neither a secret nor the run's token, runs on a hosted runner
 //! of the list that every workflow runs on (`../runners/`), and uses the

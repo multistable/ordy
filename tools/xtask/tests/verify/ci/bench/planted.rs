@@ -6,23 +6,28 @@
 use super::credentials::reaching;
 use super::workflow::WORKFLOW;
 
-/// The job's runner, as committed.
-const RUNNER: &str = "    runs-on: ubuntu-24.04\n";
+/// The job `parse`, to its runner, as committed.
+const RUNNER: &str = "  parse:\n    runs-on: ubuntu-24.04\n";
 
-/// What the job is granted, as committed.
-const GRANTED: &str = "      contents: read\n";
+/// The time limit of the job `parse` and what it is granted, as committed.
+const GRANTED: &str = "    timeout-minutes: 30\n    permissions:\n      contents: read\n";
+
+/// The end of the checkout of the job `parse`, to the step after it, as
+/// committed.
+const CHECKED_OUT: &str =
+    "          persist-credentials: false\n\n      - name: Install the pinned Rust toolchain\n";
 
 /// Each fault: a text of the committed workflow, what it is replaced by,
 /// and the sentences that the planted workflow gives.
 const FAULTS: [(&str, &str, &[&str]); 8] = [
     (
         RUNNER,
-        "    runs-on: ubuntu-24.04\n    environment: release\n",
+        "  parse:\n    runs-on: ubuntu-24.04\n    environment: release\n",
         &["the job `parse` states `environment`"],
     ),
     (
         GRANTED,
-        "      contents: read\n      id-token: write\n",
+        "    timeout-minutes: 30\n    permissions:\n      contents: read\n      id-token: write\n",
         &[
             "the job `parse` is granted {\"contents\":\"read\",\"id-token\":\"write\"}, where it is granted `contents: read` alone",
         ],
@@ -46,19 +51,19 @@ const FAULTS: [(&str, &str, &[&str]); 8] = [
     ),
     (
         RUNNER,
-        "    runs-on: self-hosted\n",
+        "  parse:\n    runs-on: self-hosted\n",
         &["the job `parse` runs on \"self-hosted\", which is no hosted runner of the list"],
     ),
     (
-        "          persist-credentials: false\n",
-        "          persist-credentials: true\n",
+        CHECKED_OUT,
+        "          persist-credentials: true\n\n      - name: Install the pinned Rust toolchain\n",
         &[
             "a step of `parse` gives its action {\"persist-credentials\":true}, which is not the form of `with` that the list gives it",
         ],
     ),
     (
         GRANTED,
-        "      contents: write\n",
+        "    timeout-minutes: 30\n    permissions:\n      contents: write\n",
         &[
             "the job `parse` is granted {\"contents\":\"write\"}, where it is granted `contents: read` alone",
         ],
@@ -80,7 +85,7 @@ const FAULTS: [(&str, &str, &[&str]); 8] = [
 ///
 /// Expected behavior:
 /// - nothing is found: it starts by hand alone, grants nothing at its top
-///   and `contents: read` alone to its job, holds no expression, and uses no
+///   and `contents: read` alone to each job, holds no expression, and uses no
 ///   action, key or runner outside its lists.
 #[test]
 fn no_credential_can_reach_a_step_of_the_workflow_of_the_benchmark() {
