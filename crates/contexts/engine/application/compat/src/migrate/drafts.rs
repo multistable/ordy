@@ -10,7 +10,7 @@ use crate::fields::Expression;
 use crate::modules::Modules;
 use crate::translate::{Session, Translated, translated};
 
-use super::places::Places;
+use super::places::{Places, Standing};
 use super::read::Aside as Kind;
 use super::read::{Notes, Read};
 use super::{Cause, Left, Migration};
@@ -39,6 +39,9 @@ pub(super) struct Rule {
     /// The paths that its universe leaves out: those that compat's walk
     /// leaves out and that would give it a breach that compat does not find.
     pub(super) left_out: Vec<String>,
+    /// What its second set names outside the root packages by its path,
+    /// which its universe joins to them, so that it sees an import of it.
+    pub(super) joined: Vec<Standing>,
 }
 
 impl Rule {
@@ -56,7 +59,13 @@ impl Rule {
             second,
             home: None,
             left_out: Vec::new(),
+            joined: Vec::new(),
         }
+    }
+
+    /// Returns it with a universe that joins `joined` to the root packages.
+    pub(super) fn joining(self, joined: Vec<Standing>) -> Self {
+        Self { joined, ..self }
     }
 }
 
@@ -403,6 +412,9 @@ fn drafted<R: Role>(
             return drafted;
         }
     };
+    if drafted.not.is_none() {
+        drafted.not = through::shared(drafting.places, &drafted.rules);
+    }
     if drafted.not.is_none() && drafted.empty() {
         let why = if drafted.left.is_empty() {
             SKIPPED

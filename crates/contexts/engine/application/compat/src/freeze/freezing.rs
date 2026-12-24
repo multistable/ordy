@@ -207,18 +207,18 @@ fn aside_listed(listed: Vec<(Listing, Placed, String)>) -> Vec<Listed> {
         .collect()
 }
 
-/// Lists each rule of the contracts of `contracts` that `widened` gives,
-/// by their indexes, widened, with why.
-fn wider(contracts: &[Contract], widened: Vec<(usize, String)>) -> Vec<Listed> {
+/// Lists each rule of the contracts of `contracts` that `found` gives, by
+/// their indexes, as `listing`, with why.
+fn told(contracts: &[Contract], listing: Listing, found: Vec<(usize, String)>) -> Vec<Listed> {
     let mut listed = Vec::new();
-    for (at, why) in widened {
+    for (at, why) in found {
         let Some(contract) = contracts.get(at) else {
             continue;
         };
         for rule in &contract.rules {
             listed.push(Listed {
                 place: contract.place.clone(),
-                listing: Listing::Widened,
+                listing,
                 id: rule.clone(),
                 why: why.clone(),
             });
@@ -288,10 +288,11 @@ pub fn freeze<R: Role>(graph: &Graph<'_, R>, declarations: &Declarations) -> Fro
     let ignored = ignores::ignored(reading, &resolved.asides, &mut kept);
     drafts.listed.extend(aside_listed(ignored));
     roots::allowed(&mut kept, &roots);
-    roots::unimported(&mut kept, &read);
-    drafts
-        .listed
-        .extend(wider(&kept, roots::widened(&imports, &kept, &roots)));
+    let narrowed = roots::unimported(&mut kept, &read);
+    let widened = roots::widened(&imports, &kept, &roots);
+    for (listing, found) in [(Listing::Narrowed, narrowed), (Listing::Widened, widened)] {
+        drafts.listed.extend(told(&kept, listing, found));
+    }
     let (text, contracts) = written::file((point, &roots), kept);
     drafts.listed.sort();
     drafts.listed.dedup();

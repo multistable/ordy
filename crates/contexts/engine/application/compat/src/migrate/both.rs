@@ -9,6 +9,7 @@ use rules::{Breach, Identity, Named, Proof, Rule, Universe, judge_all_without};
 use super::Cause;
 use super::drafts::{Drafted, Form, Target, Unit};
 use super::judged::{back, cuts, forest, paths_of};
+use super::places::Standing;
 use super::taken::targets;
 use super::written::{Settings, writ};
 
@@ -75,16 +76,16 @@ fn passed<R: Role>(graph: &Graph<'_, R>, proof: &Proof<R>) -> Vec<String> {
 }
 
 /// Returns the paths that `rule`, which judges the files of `top` or of the
-/// root packages, must leave out to find on `graph` the breaches `walked`
-/// alone, which it finds on compat's walk: those that hold a file that a
-/// breach beside them passes, until none is left.
+/// root packages, and those of `joined`, must leave out to find on `graph`
+/// the breaches `walked` alone, which it finds on compat's walk: those that
+/// hold a file that a breach beside them passes, until none is left.
 ///
 /// # Errors
 ///
 /// Those of [`universe`].
 fn left_out<R: Role>(
     graph: &Graph<'_, R>,
-    (rule, top): (&Rule, Option<&str>),
+    (rule, top, joined): (&Rule, Option<&str>, &[Standing]),
     (cuts, walked): (&[Ways<'_, R>], &BTreeSet<Found>),
     settings: &Settings<'_>,
 ) -> Result<Vec<String>, String> {
@@ -92,7 +93,7 @@ fn left_out<R: Role>(
     loop {
         let named: Vec<String> = left.iter().cloned().collect();
         let mut rule = rule.clone();
-        rule.universe = universe(&settings.places.universe_of(top, &named))?;
+        rule.universe = universe(&settings.places.universe_of(top, (&named, joined)))?;
         let found = breaches(graph, std::slice::from_ref(&rule), cuts);
         let beside = found
             .iter()
@@ -131,7 +132,6 @@ pub(super) fn judged<R: Role>(
     let targets = targets(contracts, &writ.ruled);
     let found = breaches(&united, &back.rules, &ways(&cuts, &[]));
     let mut asked: Vec<(usize, &(usize, Target), Rule)> = Vec::new();
-    let walk = settings.places.walk_text();
     for (at, (rule, found)) in back.rules.iter().zip(&found).enumerate() {
         let Some(target) = targets.get(&rule.id) else {
             continue;
@@ -141,10 +141,11 @@ pub(super) fn judged<R: Role>(
             continue;
         }
         let mut rule = rule.clone();
-        rule.universe = universe(&top.map_or_else(
-            || walk.clone(),
-            |top| format!("\"//{top}\" intersect ({walk})"),
-        ))?;
+        let walk = settings.places.walk_text(joined(contracts, target));
+        rule.universe = universe(&match top {
+            Some(top) => format!("\"//{top}\" intersect ({walk})"),
+            None => walk,
+        })?;
         asked.push((at, target, rule));
     }
     let places: Vec<usize> = asked.iter().map(|(at, _, _)| *at).collect();
@@ -168,9 +169,9 @@ pub(super) fn judged<R: Role>(
                 let Some(rule) = back.rules.get(*at) else {
                     continue;
                 };
-                let top = top(contracts, &(*of, target.clone())).map(str::to_owned);
+                let target = (*of, target.clone());
                 let alone = ways(&cuts, &[*at]);
-                let rule = (rule, top.as_deref());
+                let rule = (rule, top(contracts, &target), joined(contracts, &target));
                 let left = left_out(&united, rule, (&alone, &walked), settings)?;
                 named.push((*of, *place, left));
             }
@@ -203,6 +204,16 @@ fn top<'d>(contracts: &'d [Drafted], (of, target): &(usize, Target)) -> Option<&
         Form::Acyclic { top, .. } => Some(top),
         Form::Forbid { .. } | Form::Siblings(_) => None,
     }
+}
+
+/// Returns what the universe of the rule `target` of `contracts` joins to
+/// the root packages.
+fn joined<'d>(contracts: &'d [Drafted], (of, target): &(usize, Target)) -> &'d [Standing] {
+    let Target::Declared(place) = target else {
+        return &[];
+    };
+    let rule = contracts.get(*of).and_then(|held| held.rules.get(*place));
+    rule.map_or(&[], |rule| &rule.joined)
 }
 
 /// Returns `cuts`, each way's for each rule, of the rules at `places` alone

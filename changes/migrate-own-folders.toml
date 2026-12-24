@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["ordy rules migrate", "ordy rules freeze"]
+text = "`ordy rules migrate` names by its path an external package that the tree itself holds, as a folder of tests beside the package, so that an import of it breaks the rule as it breaks the contract, where it wrote `to = \"ext:tests\"`, which no import breaks: if you have migrated already, migrate again, or look in your rules for an `ext:` name that is a folder or a module of your own tree. `ordy rules freeze` leaves out, with its reason, a rule whose universe, or whose `from` where it has none, names a module of one file, for which import-linter refused the whole file that it wrote, and lists as narrowed one whose contract of levels lacks an external package that nothing imports, which it dropped in silence."

@@ -269,17 +269,20 @@ fn protected(
         return None;
     };
     let read = |set| read(reading.names, set).ok();
-    let (roots, out, protected) = (read(&kept)?, read(&taken)?, read(to)?);
+    let (roots, out, mut protected) = (read(&kept)?, read(&taken)?, read(to)?);
+    // A package that it protects may stand in its universe beside those that
+    // its importers are of.
+    let asked = settings.roots.as_ref().unwrap_or(&roots.names);
+    let beside: BTreeSet<&String> = asked.difference(&roots.names).collect();
     let whole = roots.names.iter().all(|root| !root.contains('.'))
-        && settings
-            .roots
-            .as_ref()
-            .is_none_or(|held| *held == roots.names)
+        && roots.names.is_subset(asked)
+        && beside.iter().all(|root| protected.names.contains(*root))
         && roots.external.is_empty();
     let parted = [&roots, &out, &protected]
         .iter()
         .any(|set| !set.taken.is_empty());
-    if !whole || parted || !protected.names.is_subset(&out.names) || !out.external.is_empty() {
+    let held = |name: &String| out.names.contains(name) || beside.contains(name);
+    if !whole || parted || !protected.names.iter().all(held) || !out.external.is_empty() {
         return None;
     }
     let others = out.names.difference(&protected.names);
@@ -301,7 +304,6 @@ fn protected(
         // it judges no import within, is what allows no other.
         allowed.clone_from(&protected.names);
     }
-    let mut protected = protected;
     let alone = protected.own || out.own;
     if alone && !out.own {
         allowed = reading.names.expanded(&allowed);
@@ -322,7 +324,7 @@ fn protected(
         (Kind::Protected, options),
         &roots.names,
     );
-    contract.roots = roots.names;
+    contract.roots.clone_from(asked);
     contract.external = protected.external;
     Some(Read::Contract(contract, Vec::new()))
 }

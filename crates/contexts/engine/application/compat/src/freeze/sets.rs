@@ -70,7 +70,11 @@ enum Globs {
 /// no path, glob, external package, union or `except`, by its text; or a set
 /// that names nothing that a contract can write.
 pub(super) fn read(names: &Names, selector: &Selector) -> Result<Modules, String> {
-    let modules = reading(names, selector, Globs::AtHead)?;
+    let mut modules = reading(names, selector, Globs::AtHead)?;
+    // A folder with no `__init__.py` that is named by its path and by its
+    // name is a root package of the file, and no external package beside it.
+    let held = &modules.names;
+    modules.external.retain(|package| !held.contains(package));
     if modules.names.is_empty() && modules.external.is_empty() {
         return Err(unnamed(&selector.to_string()));
     }

@@ -12,6 +12,7 @@ use crate::translate::expanded;
 
 use super::Cause;
 use super::drafts::{Drafted, Drafting};
+use super::places::Standing;
 
 /// What a module is written as.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -22,6 +23,9 @@ pub(super) struct Written {
     pub(super) paths: Vec<String>,
     /// Whether they name an external package.
     pub(super) external: bool,
+    /// What of an external package's name the tree itself holds, named by
+    /// its path.
+    pub(super) standing: Vec<Standing>,
 }
 
 impl Written {
@@ -30,6 +34,7 @@ impl Written {
         self.texts.extend(other.texts.iter().cloned());
         self.paths.extend(other.paths.iter().cloned());
         self.external |= other.external;
+        self.standing.extend(other.standing.iter().cloned());
     }
 
     /// Returns the paths that tell which folder holds the whole of it: none
@@ -90,8 +95,8 @@ pub(super) fn outside<R: Role>(drafting: &Drafting<'_, '_, '_, R>, name: &str) -
 }
 
 /// Returns the module `name` written in `scope`: by the paths of its
-/// files, where the codebase holds it; by `ext:` and its name, where it is
-/// an external package ([`outside`]); else none.
+/// files, where a root package holds it; as `Places::beyond` writes it,
+/// where it is an external package ([`outside`]); else none.
 pub(super) fn written<R: Role>(
     drafting: &Drafting<'_, '_, '_, R>,
     name: &str,
@@ -108,14 +113,10 @@ pub(super) fn written<R: Role>(
                 .map(|path| Selector::written_path(path))
                 .collect(),
             paths,
-            external: false,
+            ..Written::default()
         });
     }
-    outside(drafting, name).then(|| Written {
-        texts: vec![format!("ext:{name}")],
-        paths: Vec::new(),
-        external: true,
-    })
+    outside(drafting, name).then(|| drafting.places.beyond(name))
 }
 
 /// The globs that may stand for a pattern below the folder of its first
@@ -311,7 +312,7 @@ pub(super) fn globbed<R: Role>(
     let written = Written {
         texts,
         paths,
-        external: false,
+        ..Written::default()
     };
     Some((written, cause))
 }

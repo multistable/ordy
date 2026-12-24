@@ -129,7 +129,8 @@ fn an_external_package_stands_above_the_first_level_that_may_not_reach_it() {
 /// Scenario: an `independence` contract of `app.a`, `app.store` and `httpx`, and a `layers` contract of `httpx` above `app.store`, each migrated where `store` imports `httpx`, and then frozen where no file does, where only `tools`, which is no root package, does, and where `store` loads `httpx` by a call alone.
 ///
 /// Expected behavior:
-/// - each frozen file names `app.store` and not `httpx`, and its contract is kept.
+/// - each frozen file names `app.store` and not `httpx`, and its contract is kept;
+/// - a rule of each contract is listed narrowed.
 #[test]
 fn an_external_package_that_no_root_package_imports_is_not_written() {
     let before = tree(&FILES, &IMPORTS);
@@ -147,11 +148,14 @@ fn an_external_package_that_no_root_package_imports_is_not_written() {
         let declarations = super::declared(&migration);
         for snapshot in [&gone, &elsewhere, &called] {
             let graph = Graph::<Head>::of(snapshot);
-            let text = freeze(&graph, &declarations).text;
+            let frozen = freeze(&graph, &declarations);
+            let text = &frozen.text;
 
             assert!(text.contains("    app.store\n"), "{text}");
             assert!(!text.contains("httpx"), "{text}");
-            assert_eq!(alone(&verdicts(&graph, &text)), ["kept"], "{text}");
+            assert_eq!(alone(&verdicts(&graph, text)), ["kept"], "{text}");
+            let narrowed = listed(&frozen);
+            assert!(!narrowed.is_empty() && narrowed.iter().all(|(_, how)| *how == "narrowed"));
         }
     }
 }

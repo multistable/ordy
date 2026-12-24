@@ -38,8 +38,7 @@ fn ends<R: Role>(
                 ends.extend(&own);
             }
         } else if outside && drafting.modules.external(&name).is_some() {
-            ends.texts.push(format!("ext:{name}"));
-            ends.external = true;
+            ends.extend(&drafting.places.beyond(&name));
         }
     }
     (ends, expression.is_wild().then_some(Cause::Expanded))

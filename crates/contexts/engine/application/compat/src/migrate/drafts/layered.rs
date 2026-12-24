@@ -53,8 +53,7 @@ fn forbids<R: Role>(
         let Some(Some(from)) = each.get(at) else {
             continue;
         };
-        let mut to = Written::default();
-        let mut avoiding = Written::default();
+        let (mut to, mut avoiding) = (Written::default(), Written::default());
         for (other, (of, held)) in elements.iter().zip(&each).enumerate() {
             let Some(held) = held.as_ref().filter(|_| other != at) else {
                 continue;
@@ -76,7 +75,8 @@ fn forbids<R: Role>(
             avoiding: (!avoiding.is_empty()).then_some(avoiding.texts),
             direct: false,
         };
-        drafted.rules.push(Rule::of(id, form, paths));
+        let rule = Rule::of(id, form, paths).joining(to.standing);
+        drafted.rules.push(rule);
     }
 }
 

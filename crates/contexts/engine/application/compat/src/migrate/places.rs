@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Where each of grimp's modules stands among the repository's own files: its own files and, of a package, its folders; the folders of the root packages, which every rule judges, and the paths below them that compat's walk leaves out (3.5 of `docs/spec/compat.md`); each folder's children on the head, as a unit's are read (13.9 of `docs/spec/rules.md`); and the units that a match makes there.
+//! Where each of grimp's modules stands among the repository's own files: its own files and, of a package, its folders; the folders of the root packages, which every rule judges, and the paths below them that compat's walk leaves out (3.5 of `docs/spec/compat.md`); each folder's children on the head, as a unit's are read (13.9 of `docs/spec/rules.md`); the units that a match makes there; and what the tree holds of a name outside the root packages (`standing.rs`).
+
+mod standing;
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use graph::{Graph, Kind, Point, Role};
 
+use crate::migrate::sets::Written;
 use crate::modules::Scope;
 use crate::table::{Reader, Through, through_basedirs};
+
+pub(super) use standing::Standing;
 
 /// The paths of one module.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -40,6 +45,8 @@ pub(super) struct Places {
     /// Each module and external package that a statement names through a
     /// basedir, by its name, with the first such statement.
     through: BTreeMap<String, Through>,
+    /// The files by the names that the graph gives them.
+    named: standing::Named,
 }
 
 /// Returns whether `path` stands below the folder `folder`.
@@ -135,6 +142,7 @@ impl Places {
             walked: own,
             tests,
             through: BTreeMap::new(),
+            named: standing::Named::of(graph),
         };
         places.walk(roots);
         places
@@ -217,21 +225,50 @@ impl Places {
     /// Returns the universe that every rule names where none of its paths
     /// needs naming: the folders of the root packages.
     pub(super) fn universe(&self) -> String {
-        less(&self.tops, &[])
+        less(&self.tops, &[], &[])
     }
 
     /// Returns the universe of a rule that judges the files of `top`, or of
-    /// the root packages where it is none, and leaves out the paths `left`.
-    pub(super) fn universe_of(&self, top: Option<&str>, left: &[String]) -> String {
+    /// the root packages where it is none, and those of `joined`, and leaves
+    /// out the paths `left`.
+    pub(super) fn universe_of(
+        &self,
+        top: Option<&str>,
+        (left, joined): (&[String], &[Standing]),
+    ) -> String {
         match top {
-            Some(top) => less(&[top.to_owned()], left),
-            None => less(&self.tops, left),
+            Some(top) => less(&[top.to_owned()], left, joined),
+            None => less(&self.tops, left, joined),
         }
     }
 
-    /// Returns the files that compat's walk names, as a selector's text.
-    pub(super) fn walk_text(&self) -> String {
-        less(&self.tops, &self.outside)
+    /// Returns the files that compat's walk names and those of `joined`, as
+    /// a selector's text.
+    pub(super) fn walk_text(&self, joined: &[Standing]) -> String {
+        less(&self.tops, &self.outside, joined)
+    }
+
+    /// Returns `name`, a name outside the root packages, written: by the
+    /// path of what the tree holds of it, and by `ext:` too, or alone, where
+    /// an import of it may go outside the tree.
+    pub(super) fn beyond(&self, name: &str) -> Written {
+        let standing = self.named.standing(name);
+        let mut texts: Vec<String> = standing.iter().map(Standing::text).collect();
+        if !self.named.closed(name) {
+            texts.push(format!("ext:{name}"));
+        }
+        Written {
+            texts,
+            paths: Vec::new(),
+            external: true,
+            standing,
+        }
+    }
+
+    /// Returns the path of the first of `standing` that shares a file with
+    /// the folder of a root package.
+    pub(super) fn meeting<'s>(&self, standing: &'s [Standing]) -> Option<&'s str> {
+        standing.iter().find_map(|one| one.meeting(&self.tops))
     }
 
     /// Returns the path that compat's walk leaves out which is `path` or
@@ -368,9 +405,9 @@ impl Places {
     }
 }
 
-/// Returns the files of the folders `tops` less the paths `left`, as a
-/// selector's text.
-fn less(tops: &[String], left: &[String]) -> String {
+/// Returns the files of the folders `tops` less the paths `left`, and those
+/// of `joined`, as a selector's text.
+fn less(tops: &[String], left: &[String], joined: &[Standing]) -> String {
     let union = |paths: &[String]| {
         let quoted: Vec<String> = paths.iter().map(|path| format!("\"//{path}\"")).collect();
         match quoted.as_slice() {
@@ -378,8 +415,12 @@ fn less(tops: &[String], left: &[String]) -> String {
             _ => format!("({})", quoted.join(" union ")),
         }
     };
-    if left.is_empty() {
-        return union(tops);
-    }
-    format!("{} except {}", union(tops), union(left))
+    let own = match (left.is_empty(), joined.is_empty()) {
+        (true, _) => union(tops),
+        (false, true) => format!("{} except {}", union(tops), union(left)),
+        (false, false) => format!("({} except {})", union(tops), union(left)),
+    };
+    let joined = joined.iter().map(|one| super::sets::union(&[one.text()]));
+    let joined: Vec<String> = std::iter::once(own).chain(joined).collect();
+    joined.join(" union ")
 }

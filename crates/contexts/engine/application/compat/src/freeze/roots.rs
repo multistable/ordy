@@ -82,11 +82,14 @@ pub(super) fn allowed(contracts: &mut [Contract], roots: &BTreeSet<String>) {
 /// the external packages, by their top names, that none of `read`, the
 /// imports that import-linter reads of the root packages, is into: no import
 /// of the head breaks its rule by one, and import-linter, whose graph lacks
-/// it, refuses the whole file for it.
-pub(super) fn unimported(contracts: &mut [Contract], read: &Imports) {
-    for contract in contracts
+/// it, refuses the whole file for it. Returns each contract, by its index,
+/// that lacks one, with why.
+pub(super) fn unimported(contracts: &mut [Contract], read: &Imports) -> Vec<(usize, String)> {
+    let mut narrowed = Vec::new();
+    for (at, contract) in contracts
         .iter_mut()
-        .filter(|contract| matches!(contract.kind, Kind::Layers | Kind::Independence))
+        .enumerate()
+        .filter(|(_, contract)| matches!(contract.kind, Kind::Layers | Kind::Independence))
     {
         let imported =
             |package: &str| package.contains('.') || read.importing(package).next().is_some();
@@ -99,7 +102,9 @@ pub(super) fn unimported(contracts: &mut [Contract], read: &Imports) {
             }
         }
         contract.external = held;
+        narrowed.extend(absent.into_iter().map(|package| (at, format!("Its contract leaves out `{package}`, which nothing in the root packages imports at the head, since import-linter refuses the whole file for it."))));
     }
+    narrowed
 }
 
 /// Returns, for each contract of `contracts` whose rules name their

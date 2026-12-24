@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use graph::{IMPORT_STATEMENT, Point};
-use rules::{Declaration, Mode, Universe};
+use rules::{Declaration, Form, Mode, Universe};
 
 use super::frozen::Listing;
 use super::names::Names;
@@ -165,10 +165,23 @@ pub(super) fn held<'l>(
 ///
 /// # Errors
 ///
-/// As [`held`].
+/// As [`held`], and where a root package that its contract asks for, one of
+/// its universe or, where it names none, of its members, is a module of one
+/// file.
 pub(super) fn settings(names: &Names, declaration: &Declaration) -> Result<Settings, String> {
     let followed = &declaration.rule.followed;
     let mut settings = held(declaration.mode, followed.point(), followed.labels())?;
     settings.roots = universal(names, &declaration.rule.universe, &mut settings.listed);
+    let asked = match (&settings.roots, &declaration.rule.form) {
+        (None, Form::Forbid { subject, .. }) => {
+            read(names, &subject.set).map_or_else(|_| BTreeSet::new(), |set| tops(&set.names))
+        }
+        (roots, _) => roots.clone().unwrap_or_default(),
+    };
+    if let Some(module) = asked.iter().find(|root| !names.matches(root)) {
+        return Err(format!(
+            "Its contract asks for the root package `{module}`, which is a module of one file, and import-linter refuses the whole file for a root package that is no package."
+        ));
+    }
     Ok(settings)
 }
