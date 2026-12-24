@@ -2,7 +2,7 @@
 [package]
 name = "ordy-ports"
 description = "What the engine asks of the outside: a tree of files at a revision, a cache, a project's own facts, recordings, a parser and a worker."
-version = "0.0.14"
+version = "0.0.15"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -33,7 +33,7 @@ written.workspace = true
 # none in this tree.
 [dev-dependencies]
 fastrand = { version = "2.5.0", default-features = false }
-model = { package = "ordy-model", path = "../../../../../tools/ordy-model", version = "0.0.14" }
+model = { package = "ordy-model", path = "../../../../../tools/ordy-model", version = "0.0.15" }
 peak_alloc = { version = "0.3.0", default-features = false }
 ports-suite.workspace = true
 

@@ -5,7 +5,7 @@
 # distribution: the package, with the extension module inside it.
 [project]
 name = "ordy-api"
-version = "0.1.0"
+version = "0.1.1"
 description = "The Python package of ordy."
 keywords = ["architecture", "dependency-graph", "imports", "pytest", "static-analysis"]
 requires-python = ">=3.11"
@@ -16,7 +16,7 @@ license = "MIT OR Apache-2.0"
 # by no stage of `verify`, so the last pattern matches nothing there.
 license-files = ["LICENSE-APACHE", "LICENSE-MIT", "NOTICE", "THIRD-PARTY-NOTICES*"]
 # The program, at this same version: its distribution is `ordy`.
-dependencies = ["ordy==0.1.0"]
+dependencies = ["ordy==0.1.1"]
 
 # The selection is a plugin of pytest that every run in an environment of
 # the package finds by this entry point, by the name `ordy`, as pytest-cov's
