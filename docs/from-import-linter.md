@@ -176,7 +176,7 @@ jobs:
 
 On a pull request, GitHub checks out your branch merged into the branch that it goes to, and `HEAD^1` is that branch as it stood. So the job needs two commits of the history, `fetch-depth: 2`, and no name of a branch. From the default checkout, of one commit, the check is refused `shallow_history`, with the exit `3`. To judge a branch that is not such a merge, fetch the whole history with `fetch-depth: 0`, and name the branch: `--base origin/main`.
 
-A change that removes a rule, or writes an `[[exceptions]]` for what it breaks, passes, and the check only prints that it did, so have a code owner of each `ordy.toml` look at its changes.
+A change that removes or loosens a rule, or excepts or accepts what it breaks, can pass, and the check then prints how the rules changed, so have a code owner look at each change of your rules.
 
 On its first run, a breach that `main` already holds is owed, not new, and the job passes:
 

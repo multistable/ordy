@@ -244,7 +244,7 @@ BROKEN store-names-no-prices: shop/store/api.py now names shop/domain/__init__.p
   declared: ordy.toml:2
 ```
 
-The rule then refuses every name that the store takes from the package itself, and still passes `from shop.domain import orders`, which names another module. It does not see a name that a third module happens to hold, as in `from shop.domain.orders import prices`.
+The rule then refuses every name that the store takes from the package itself, and still passes `from shop.domain import orders`, which names another module. It does not see a name that another module imported and so holds, as in `from shop.domain.orders import prices`, where `orders.py` imports `prices`; nor one that a package above re-exports, as in `from shop import TAX`, until that package's `__init__.py` is in `to` as well.
 
 ## 4. One part starts without another
 

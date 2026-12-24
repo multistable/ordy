@@ -58,7 +58,7 @@ uvx --prerelease allow ordy profile --human
 uvx --prerelease allow ordy check --human
 ```
 
-`profile` shows the shape of your codebase: its size and its import cycles. `check` judges your change against the default branch. With no rules of your own, it still refuses new import cycles in your source files, and catches many imports of your own modules that don't exist. To get first rules, run `ordy init`: it writes an `ordy.toml` that allows what each part of your code imports from the others today, and refuses the next import beyond that. The parts are your top-level packages and modules, or, where there is only one, the packages and modules inside it. These rules leave the imports inside a part alone.
+`profile` shows the shape of your codebase: its size and its import cycles. `check` judges your change against the default branch. With no rules of your own, it still refuses new import cycles in your source files, and catches many imports of your own modules that don't exist. To get first rules, run `ordy init`: it writes an `ordy.toml` that allows what each part of your code imports from the others today, and refuses the next import beyond that. The parts are your top-level packages and modules, or, where there is only one, the packages and modules inside it, and so on down to the first level that holds two or more. These rules leave the imports inside a part alone.
 
 It exits with 4 when it refuses a change, so it works as a CI step. On a pull request, check out two commits (`fetch-depth: 2`) and add `--base HEAD^1`, as in [this job](https://github.com/multistable/ordy/blob/main/docs/from-import-linter.md#5-in-ci). In a repository with no remote, add `--base main`.
 
