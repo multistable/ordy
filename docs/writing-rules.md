@@ -65,7 +65,7 @@ and 1 more new breach, not shown here: 1 of web-loads-no-store
 refused: a held rule has a new certain breach, or was not judged
 ```
 
-One added import gives `3 new` here, since a breach, which `ordy check` also calls a finding, is one pair of files: the page can now load three files of the store.
+One added import gives `3 new` here: the page can now load three files of the store, and each of the three is a breach, which `ordy check` also calls a finding.
 
 `why` and `fix` are yours to write, and optional: they are what a person or an agent reads at the moment that the rule stops them.
 
@@ -363,7 +363,7 @@ Both rules look at import statements alone, as `direct = true` does. A package f
 
 [`ordy init`](spec/init.md) writes these tables for a repository that has none, with what each folder imports today.
 
-`ordy init` and `ordy rules migrate` write some names in a longer form, which you may use too. The first unit that `init` writes for this page's project has `match = "//shop/domain"`: `//` is the top of the repository, where a plain path in the top's `ordy.toml` starts as well. `unit:domain`, in `reads`, is the unit of that name. `match` takes a module too, without its `.py`, as `//shop/domain/prices`, or a list of folders and modules. In `universe = '"//shop"'` the inner quotes change nothing: they are for a path that holds a space.
+`ordy init` and `ordy rules migrate` write some names in a longer form, which you may use too. The first unit that `init` writes for this page's project has `match = "//shop/domain"`: `//` is the top of the repository. `unit:domain`, in `reads`, is the unit of that name. `match` takes a module too, without its `.py`, as `//shop/domain/prices`, or a list of folders and modules. In `universe = '"//shop"'` the inner quotes change nothing: they are for a path that holds a space.
 
 ## 9. An order from top to bottom
 
@@ -623,8 +623,8 @@ A `[[units]]`. All but `match` can be left out. `mechanisms`, `when`, `why` and 
 | `reads` | What the unit may import from outside itself. | nothing of the repository |
 | `publishes` | What others may import of the unit. `{ path = "…", to = "…" }`: what the folders of `to` alone may. | nothing |
 | `open` | `true`: `reads` and `publishes` are not judged. | `false` |
-| `layers` | The parts inside the unit in their order, top first. | no order |
-| `levels` | The units of the match in their order, top first. | no order |
+| `layers` | The parts inside the unit in their order, top first. An entry may be a table, `{ open = ["domain", "store"] }`, for parts side by side that may load each other. | no order |
+| `levels` | The units of the match in their order, top first. An entry may be a table, `{ open = ["domain", "store"] }`, for units side by side that may load each other. | no order |
 | `exhaustive` | `true`: every part of the unit must stand on a layer. `{ except = ["…"] }`: every part but these. | `false` |
 | `template` | The template that the units take their other keys from. | none |
 | `when`, `mechanisms`, `mode`, `possible`, `why`, `fix` | As in a `[[forbid]]`. | As in a `[[forbid]]`; `reads` and `publishes` look at the import statements alone |
