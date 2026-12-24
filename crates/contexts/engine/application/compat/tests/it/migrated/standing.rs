@@ -98,11 +98,12 @@ fn an_import_of_a_folder_of_the_tree_breaks_the_rule_of_each_contract_that_forbi
 
 /// A contract that forbids a folder of the tree and an external package is one rule, in the file and under the id that it had, which names the folder by its path, joins it to its universe, and avoids it.
 ///
-/// Scenario: `pkg` forbidden `tests`, a package of the tree, and `httpx`; `pkg.a` imports `tests.helpers`, which imports `httpx`; then `pkg` forbidden `httpx` alone.
+/// Scenario: `pkg` forbidden `tests`, a package of the tree, and `httpx`; `pkg.a` imports `tests.helpers`, which imports `httpx`; then the same with indirect imports allowed; and then `pkg` forbidden `httpx` alone.
 ///
 /// Expected behavior:
 /// - the first contract is one rule, `pkg/one`, of `pkg/ordy.toml`, whose second set is the path of `tests` and `ext:httpx`, whose universe is the two folders and whose set to avoid is `tests`, and it is broken as the contract is;
-/// - the second is kept, as its contract is, since import-linter follows no route through an external package, and its rule names no folder but `pkg`.
+/// - the second is broken as its contract is, and its rule, which follows no route, avoids nothing;
+/// - the third is kept, as its contract is, since import-linter follows no route through an external package, and its rule names no folder but `pkg`.
 #[test]
 fn a_folder_of_the_tree_and_an_external_package_are_forbidden_by_one_rule() {
     let more: [File; 2] = [
@@ -117,6 +118,8 @@ fn a_folder_of_the_tree_and_an_external_package_are_forbidden_by_one_rule() {
 
     let (compat, native, migration) =
         judged(&snapshot, &["."], &forbids("pkg", &["tests", "httpx"]));
+    let direct = forbids("pkg", &["tests", "httpx"]) + "allow_indirect_imports = True\n";
+    let direct = judged(&snapshot, &["."], &direct);
     let alone = judged(&snapshot, &["."], &forbids("pkg", &["httpx"]));
 
     assert_eq!((compat, native), (vec![Some(true)], vec![Some(true)]));
@@ -134,6 +137,12 @@ fn a_folder_of_the_tree_and_an_external_package_are_forbidden_by_one_rule() {
     ] {
         assert!(local.contains(said), "{said}\n{local}");
     }
+    assert_eq!((direct.0, direct.1), (vec![Some(true)], vec![Some(true)]));
+    let local = written(&direct.2, "pkg/ordy.toml");
+    assert!(
+        local.contains("key: \"direct\"") && !local.contains("avoiding"),
+        "{local}"
+    );
     assert_eq!((alone.0, alone.1), (vec![Some(false)], vec![Some(false)]));
     let local = written(&alone.2, "pkg/ordy.toml");
     assert!(!local.contains("tests"), "{local}");
@@ -305,4 +314,31 @@ fn a_folder_that_the_walk_does_not_read_is_left_out_of_a_universe_that_joins_ano
     let after = folded(&Graph::<Head>::of(&two), &migration);
     let broken = after.map(|each| each.iter().map(|one| one.broken).collect::<Vec<_>>());
     assert_eq!(broken, Ok(vec![Some(true)]));
+}
+
+/// A folder that the walk does not read stays in a rule whose breach the walk finds by another route, since judging it finds no breach that the contract does not have.
+///
+/// Scenario: `tests` forbidden to `pkg.a`, which imports `pkg/scripts/run.py`, of a folder with no `__init__.py`, which imports `tests.helpers`; and `pkg.b`, which imports `pkg.c`, which imports it too, a longer route.
+///
+/// Expected behavior:
+/// - the contract and the rule are broken, and nothing is listed.
+#[test]
+fn a_folder_that_the_walk_does_not_read_stays_where_a_route_that_it_reads_breaks_the_contract() {
+    let mut more = HELD[0].1.to_vec();
+    more.extend([("pkg/scripts/run.py", None), ("pkg/c.py", Some("pkg.c"))]);
+    let snapshot = beside(
+        &more,
+        &[
+            ("pkg/a.py", "pkg/scripts/run.py", AtImport),
+            ("pkg/scripts/run.py", "tests/helpers.py", AtImport),
+            ("pkg/a.py", "pkg/b.py", AtImport),
+            ("pkg/b.py", "pkg/c.py", AtImport),
+            ("pkg/c.py", "tests/helpers.py", AtImport),
+        ],
+    );
+
+    let (compat, native, migration) = judged(&snapshot, &["."], &forbids("pkg.a", &["tests"]));
+
+    assert_eq!((compat, native), (vec![Some(true)], vec![Some(true)]));
+    assert_eq!(migration.left, []);
 }
