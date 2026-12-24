@@ -1,5 +1,0 @@
-# SPDX-License-Identifier: MIT OR Apache-2.0
-kind = "added"
-breaks = false
-surfaces = ["ordy check", "ordy reach", "ordy why", "ordy dependents", "ordy query", "import ordy"]
-text = "A library that a call loads by its name is told of: `importlib.import_module(\"httpx\")`, and each other call that imports a module (`__import__`, `importorskip`, `resolve_name`, `patch`, `monkeypatch.setattr`), gives a possible edge into `ext:httpx`, and `# ordy: loads(httpx)` a certain one, where neither gave any. So a forbid of `ext:httpx` that a change breaks by such a call shows it as possibly broken, at its line, and refuses it only under `possible = \"hold\"`; one that a declaration names is broken, and refused as an import is; and `ordy reach`, `ordy why`, `ordy dependents` and `ordy query` hold such a package, possible or certain. A rule with `mechanisms = [\"import statement\"]` judges neither, a text that no such call takes and `find_spec` name no package, and the profile's counts and `--compat` read import statements alone, as before."

@@ -1,5 +1,0 @@
-# SPDX-License-Identifier: MIT OR Apache-2.0
-kind = "added"
-breaks = false
-surfaces = ["profile.v2", "ordy profile"]
-text = "`ordy profile` writes `profile.v2`, in place of `profile.v1`, at version 2: its fields are version 1's, and a project that states no root lists two `inferred` roots, its folder and then its `src`, where a file of it stands under `src`; and from 0.1.0 on, what `docs/versioning.md` promises of a stable surface holds for it."

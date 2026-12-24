@@ -1,5 +1,0 @@
-# SPDX-License-Identifier: MIT OR Apache-2.0
-kind = "added"
-breaks = false
-surfaces = ["ordy query", "registry.v1", "import ordy", "ordy describe", "ordy profile"]
-text = "`ordy query <selector> [--at <revision>]` lists every file and external package that one selector names, read as a selector asked outside a rule is, as a `set.v2` whose `selector` is the selector's canonical form and whose `when` is `mentioned`, each member certain where the selector's lenient reading names it too; after a list cut at 100 files, its next actions ask again of the selector intersected with each kind. It refuses a selector that holds a unit anywhere in its text with the new reason `holds_units`, since no question reads the configuration that declares units, and one that holds missing names with the new reason `holds_missing`, each before the graph is built; the Python package's `Graph.select` raises the same two, where it answered such a selector with no word of what it left out. `ordy describe` lists the leaf after `ordy dependents`."

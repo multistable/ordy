@@ -2,7 +2,7 @@
 [package]
 name = "ordy-declarations"
 description = "What rule files declare: their keys, closed, and their reading into rules, with no file access."
-version = "0.0.12"
+version = "0.0.13"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -23,4 +23,4 @@ spelling.workspace = true
 
 # The reference model, which the reading is held equal to on drawn documents.
 [dev-dependencies]
-model = { package = "ordy-model", path = "../../../../../tools/ordy-model", version = "0.0.12" }
+model = { package = "ordy-model", path = "../../../../../tools/ordy-model", version = "0.0.13" }

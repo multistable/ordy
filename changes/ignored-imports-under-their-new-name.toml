@@ -1,5 +1,0 @@
-# SPDX-License-Identifier: MIT OR Apache-2.0
-kind = "fixed"
-breaks = false
-surfaces = ["ordy check", "ordy rules migrate"]
-text = "`ordy check --compat` and `ordy rules migrate` read a contract's ignored imports, and what is done where one matches no import, under the names that import-linter 2.18 gives them, `ignored_imports` and `unmatched_ignored_imports_alerting`, as under the names before, where they read the new names as no option, so that the check broke a contract that its ignored imports keep and the migration dropped them in silence; a contract that gives one option under both names is not judged, as 2.18 refuses it, and `ordy rules freeze` goes on writing the names before, which every version reads."

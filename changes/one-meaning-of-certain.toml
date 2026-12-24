@@ -1,5 +1,0 @@
-# SPDX-License-Identifier: MIT OR Apache-2.0
-kind = "changed"
-breaks = false
-surfaces = ["set.v2", "ordy reach", "ordy dependents", "import ordy", "ordy describe", "ordy profile"]
-text = "A member of a `set.v2` is `certain` where the lenient reading of the answer's `selector` names it too, whichever of `ordy reach`, `ordy dependents`, `ordy query` and the Python package's `reach`, `dependents` and `select` lists it: a member that rests on what a call in the question's sets names on the possible graph alone, as one that `--exclude 'reach(b.py)'` may drop where `b.py` perhaps imports it, is `possible` where `reach` and `dependents` said `certain`; an answer whose sets hold no call is unchanged, and the descriptions of `reach` and `dependents` say the one meaning."
