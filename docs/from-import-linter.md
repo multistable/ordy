@@ -135,7 +135,7 @@ refused: a held rule has a new certain breach, or was not judged
 
 ## 4. No contracts yet
 
-`ordy init` drafts the rules of a repository that declares nothing, in `ordy.toml`: a `[[units]]` for each part that it finds, granted what its imports need today and no more. [Writing rules](writing-rules.md) shows each kind of rule that you can write yourself.
+`ordy init` drafts the rules of a repository that declares nothing: a `[[units]]` for each part that it finds, granted what its imports need today and no more. [Writing rules](writing-rules.md) shows each kind of rule that you can write yourself.
 
 ```text
 $ ordy init
@@ -176,7 +176,7 @@ jobs:
 
 On a pull request, GitHub checks out your branch merged into the branch that it goes to, and `HEAD^1` is that branch as it stood. So the job needs two commits of the history, `fetch-depth: 2`, and no name of a branch. From the default checkout, of one commit, the check is refused `shallow_history`, with the exit `3`. To judge a branch that is not such a merge, fetch the whole history with `fetch-depth: 0`, and name the branch: `--base origin/main`.
 
-A change of your rules can let through what the same change breaks, so have a code owner look at each change of the files that hold them: every `ordy.toml`, `pyproject.toml` where `[tool.ordy]` stands, and your contracts' file while the job runs `--compat`.
+A change of your rules can let through what the same change breaks, so have a code owner look at each change of an `ordy.toml`, of a `pyproject.toml` and, while the job runs `--compat`, of your contracts' file.
 
 On its first run, a breach that `main` already holds is owed, not new, and the job passes:
 
