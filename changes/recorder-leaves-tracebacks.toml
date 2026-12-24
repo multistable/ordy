@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["ordy.recorder"]
+text = "A function that the recorder wraps, `__import__`, `importlib.import_module`, the look-ups of `os` and the functions that start a program or a process, raises what it raises unrecorded with the same traceback: the recorder's frame is no longer in it, so a suite that reads a traceback, as flask asks whether an import failed inside the module by its `tb_next`, passes recorded as it passes without; and so does one that the recording outlives, as a test may keep it. A module that `importlib.import_module` imports, and that warns of who imported it, names the same line recorded as unrecorded, as one that `__import__` imports did already."
