@@ -85,7 +85,7 @@ A `layers` contract that names its `containers` usually becomes a `[[units]]`, w
 from = "//kedro/runner/task.py"
 rule = "kedro/layers/runner"
 to = "//kedro/framework/project/__init__.py"
-why = "Ignored in the contract file, with no reason."
+why = "Ignored in the contract file, a TOML file, whose comments are not read: write its reason here."
 
 [[units]]
 layers = ["framework/cli", "framework/session", "framework/context", "framework/project", "runner", "io", "pipeline", "config"]
@@ -100,7 +100,7 @@ layers = ["import statement"]
 layers = "mentioned"
 ```
 
-Each layer but the top has a rule of its own, as `kedro/layers/runner`. Write the contract's name yourself, in a table beside the last two: `[units.why]`, with `layers = "…"`. The migration writes that table only from a comment above the contract, as it does a rule's `why`, and never from the name. The `why` of an exception is yours to write as well, where no comment in the contracts' file gave the reason. [Writing rules](writing-rules.md) says what each key does.
+Each layer but the top has a rule of its own, as `kedro/layers/runner`. Write the contract's name yourself, in a table beside the last two: `[units.why]`, with `layers = "…"`. The migration writes that table only from a comment above the contract, as it does a rule's `why`, and never from the name. The `why` of an exception is yours to write as well, where no comment gave the reason, or where the contracts' file is a TOML file, as kedro's is, whose comments are not read. [Writing rules](writing-rules.md) says what each key does, and in [section 3](writing-rules.md#3-one-part-never-imports-another-itself) what a contract with `allow_indirect_imports`, or the rule with `direct = true` that it becomes, does not see.
 
 Your contracts' file is never written, so `ordy check --compat` reads it as before. `left` lists what was not written, or does not judge as the contract does, each with its cause: a contract of a type you wrote yourself is left `not_migrated`. [The migration's page](spec/migrate.md#6-what-it-answers) has a table of the causes. The command exits `0` whatever it left.
 
@@ -135,7 +135,7 @@ refused: a held rule has a new certain breach, or was not judged
 
 ## 4. No contracts yet
 
-`ordy init` drafts the rules of a repository that declares nothing, in `ordy.toml`: a unit for each package or module of the first level that holds two or more, granted what its imports need today and no more. [Writing rules](writing-rules.md) shows each kind of rule that you can write yourself.
+`ordy init` drafts the rules of a repository that declares nothing: a `[[units]]` for each part that it finds, granted what its imports need today and no more. [Writing rules](writing-rules.md) shows each kind of rule that you can write yourself.
 
 ```text
 $ ordy init
@@ -175,6 +175,8 @@ jobs:
 ```
 
 On a pull request, GitHub checks out your branch merged into the branch that it goes to, and `HEAD^1` is that branch as it stood. So the job needs two commits of the history, `fetch-depth: 2`, and no name of a branch. From the default checkout, of one commit, the check is refused `shallow_history`, with the exit `3`. To judge a branch that is not such a merge, fetch the whole history with `fetch-depth: 0`, and name the branch: `--base origin/main`.
+
+A change of your rules can let through what the same change breaks, so have a code owner look at each change of an `ordy.toml`, of a `pyproject.toml` and, while the job runs `--compat`, of your contracts' file.
 
 On its first run, a breach that `main` already holds is owed, not new, and the job passes:
 

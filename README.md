@@ -58,11 +58,11 @@ uvx --prerelease allow ordy profile --human
 uvx --prerelease allow ordy check --human
 ```
 
-`profile` shows the shape of your codebase: its size and its import cycles. `check` judges your change against the default branch. With no rules of your own, it still refuses new import cycles in your source files, and catches many imports of your own modules that don't exist. To get first rules, run `ordy init`: it writes an `ordy.toml` that allows what each part of your code imports today, and refuses the next import beyond that.
+`profile` shows the shape of your codebase: its size and its import cycles. `check` judges your change against the default branch. With no rules of your own, it still refuses new import cycles in your source files, and catches many imports of your own modules that don't exist. To get first rules, run `ordy init`: it writes an `ordy.toml` that allows what each part of your code imports from the others today, and refuses the next import beyond that. Each part is a `[[units]]` in that file, and [Writing rules](https://github.com/multistable/ordy/blob/main/docs/writing-rules.md#8-a-folder-that-says-what-it-imports-and-what-it-offers) shows how to add your own.
 
 It exits with 4 when it refuses a change, so it works as a CI step. On a pull request, check out two commits (`fetch-depth: 2`) and add `--base HEAD^1`, as in [this job](https://github.com/multistable/ordy/blob/main/docs/from-import-linter.md#5-in-ci). In a repository with no remote, add `--base main`.
 
-To install it, run `uv tool install --prerelease allow ordy` or `pip install --pre ordy`.
+To install it, run `uv tool install --prerelease allow ordy` or `pip install --pre ordy`. It needs Python 3.11 or later.
 
 ordy keeps a cache so that the next run is quick: in `~/Library/Caches/ordy` on macOS, `~/.cache/ordy` on Linux and `%LOCALAPPDATA%\ordy\cache` on Windows, or in the folder that `ORDY_CACHE_DIR` names by its full path. It takes about 10 MB for Django and 40 MB for Airflow, and what no run has used for 7 days is removed.
 
