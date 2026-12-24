@@ -15,47 +15,55 @@ pub(super) const WORKFLOW: &str = include_str!("../../../../../../.github/workfl
 
 /// Every step of the workflow of the benchmark is the table's, with its script whole.
 ///
-/// Scenario: the committed workflow is parsed, and the steps of its one job
-/// are set beside the table's, in order: a step's name, or its action where
-/// it has no name; each key it states beside its name and its script; and
-/// its script.
+/// Scenario: the committed workflow is parsed, and the steps of each of its
+/// two jobs are set beside that job's in the table, in order: a step's name,
+/// or its action where it has no name; each key it states beside its name
+/// and its script; and its script.
 ///
 /// Expected behavior:
 /// - the workflow is the first that the tool lists, `bench.yml`;
-/// - its one job is `parse`, and the table holds steps of no other job;
-/// - the job states the seven steps of the table, each in its place with
-///   the same name, the same keys with the same values, and the same script,
-///   line for line.
+/// - its jobs are `parse` and `compare`, and the table holds steps of no
+///   other job;
+/// - `parse` states seven steps and `compare` three, and they are the
+///   table's, each in its place with the same name, the same keys with the
+///   same values, and the same script, line for line.
 #[test]
 fn every_step_of_the_workflow_of_the_benchmark_is_the_table_s() {
     let stated = stated_in(FILE, WORKFLOW).expect("the text is read");
     let jobs = stated.jobs();
-    let tabled: Vec<Held> = STEPS
-        .iter()
-        .map(|step| {
-            let keys = step
-                .keys
-                .iter()
-                .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
-                .collect();
-            (step.name.to_owned(), keys, step.run.map(str::to_owned))
-        })
-        .collect();
 
     assert_eq!(LISTED.first(), Some(&"bench.yml"));
-    assert_eq!(jobs, ["parse"]);
-    assert!(STEPS.iter().all(|step| step.job == "parse"));
-    let stated = stated.steps("parse");
-    assert_eq!(stated.len(), 7);
-    assert_eq!(stated, tabled);
+    assert_eq!(jobs, ["parse", "compare"]);
+    assert!(
+        STEPS
+            .iter()
+            .all(|step| ["parse", "compare"].contains(&step.job))
+    );
+    for (job, count) in [("parse", 7), ("compare", 3)] {
+        let tabled: Vec<Held> = STEPS
+            .iter()
+            .filter(|step| step.job == job)
+            .map(|step| {
+                let keys = step
+                    .keys
+                    .iter()
+                    .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+                    .collect();
+                (step.name.to_owned(), keys, step.run.map(str::to_owned))
+            })
+            .collect();
+        let stated = stated.steps(job);
+        assert_eq!(stated.len(), count, "the job `{job}`");
+        assert_eq!(stated, tabled, "the job `{job}`");
+    }
 }
 
 /// Every other key of the workflow of the benchmark is the table's.
 ///
-/// Scenario: the committed workflow is parsed, its job's steps are left out,
+/// Scenario: the committed workflow is parsed, its jobs' steps are left out,
 /// and every key that remains is flattened: the name, the one event, which
 /// is a start by hand, the permissions and the environment at the top, and
-/// the job's runner, time limit and permissions.
+/// each job's runner, time limit and permissions.
 ///
 /// Expected behavior:
 /// - the keys and their values are the table's: no key more, none less, and
