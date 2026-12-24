@@ -28,7 +28,7 @@ from contextlib import contextmanager, suppress
 from json import JSONDecoder, JSONEncoder
 from stat import S_ISDIR, S_ISREG
 from threading import get_ident
-from types import CodeType, FrameType, ModuleType
+from types import CodeType, FrameType, FunctionType, ModuleType
 from typing import Final, Literal, NamedTuple, cast, get_args
 from urllib.parse import unquote, urlsplit
 
@@ -437,20 +437,23 @@ class Uses:
 
         def wrap(original: Function) -> Function:
             def learned(*args: object, **kwargs: object) -> object:
-                if not self._hearing:
-                    return original(*args, **kwargs)
+                hearing = self._hearing
                 births = self._births
                 actors: set[Actor] = set()
                 asked: Program | None = None
-                with self._kept():
-                    actors = self._actors(_caller())
-                    asked = None if program is None else program(args, kwargs)
+                if hearing:
+                    with self._kept():
+                        actors = self._actors(_caller())
+                        asked = None if program is None else program(args, kwargs)
                 try:
+                    if not hearing:
+                        return original(*args, **kwargs)
                     with self._starting():
                         made = original(*args, **kwargs)
-                except BaseException:
+                except BaseException as error:
                     # A start that failed on its way may have run something all the same.
                     self.starters |= actors
+                    _unseen(error)
                     raise
                 with self._kept():
                     self._learn(pid(made, args), actors, asked, births)
@@ -569,6 +572,9 @@ class Uses:
         def looked_up(path: object, *args: object, **kwargs: object) -> object:
             try:
                 return original(path, *args, **kwargs)
+            except BaseException as error:
+                _unseen(error)
+                raise
             finally:
                 if self._hearing and kwargs.get("dir_fd") is None:
                     with self._kept():
@@ -582,13 +588,21 @@ class Uses:
             if self._hearing and kwargs.get("dir_fd") is None:
                 with self._kept():
                     self._look(path, _caller(), held=False)
-            return original(path, *args, **kwargs)
+            try:
+                return original(path, *args, **kwargs)
+            except BaseException as error:
+                _unseen(error)
+                raise
 
         return accessed
 
     def _imported(self, original: Function) -> Function:
         def imported(name: str, *args: object, **kwargs: object) -> object:
-            module = original(name, *args, **kwargs)
+            try:
+                module = original(name, *args, **kwargs)
+            except BaseException as error:
+                _unseen(error)
+                raise
             # The four after the name: `globals`, `locals`, `fromlist` and `level`.
             level = args[3] if len(args) > 3 else kwargs.get("level", 0)  # noqa: PLR2004
             if self._hearing and level == 0:
@@ -596,20 +610,21 @@ class Uses:
                     self._name(name, _caller())
             return module
 
-        # Python's warnings pass over the frames of the import system, by the
-        # name of their file, to say which line imported a module.
-        imported.__code__ = imported.__code__.replace(co_filename="<frozen importlib._bootstrap>")
-        return imported
+        return _as_the_import_system(imported)
 
     def _imported_by_name(self, original: Function) -> Function:
         def imported_by_name(name: str, package: str | None = None) -> object:
-            module = original(name, package)
+            try:
+                module = original(name, package)
+            except BaseException as error:
+                _unseen(error)
+                raise
             if self._hearing:
                 with self._kept():
                     self._name(getattr(module, "__name__", name), _caller())
             return module
 
-        return imported_by_name
+        return _as_the_import_system(imported_by_name)
 
     def _name(self, name: str, frame: FrameType | None) -> None:
         """Credits the load of a module that a name gave, and of each package above it.
@@ -628,6 +643,32 @@ class Uses:
             if path is not None:
                 self._load(path, frame)
             name = name.rpartition(".")[0]
+
+
+def _unseen(error: BaseException) -> None:
+    """Takes the frame of the wrapper that `error` is leaving from its traceback.
+
+    Python puts a frame at the head of an error's traceback as the error
+    enters it, after whatever the error held, as one that is raised again
+    holds where it was raised before; so in the handler of a wrapper, around
+    its call of what it wraps, the head is the wrapper's own. A bare `raise`
+    adds no frame as it leaves, and the caller then puts its own before what
+    the wrapped function gave, as it does where nothing wraps it.
+    """
+    held = error.__traceback__
+    if held is not None:
+        error.__traceback__ = held.tb_next
+
+
+def _as_the_import_system(function: FunctionType) -> FunctionType:
+    """Returns `function`, its code named as a file of the import system's.
+
+    Python's warnings pass over the frames of the import system, by the name
+    of their file, to say which line imported a module: so a module that
+    warns of who imported it names the line that it names unheard.
+    """
+    function.__code__ = function.__code__.replace(co_filename="<frozen importlib._bootstrap>")
+    return function
 
 
 def _caller() -> FrameType | None:

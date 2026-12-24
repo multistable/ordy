@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 """The tests of `ordy.uses`: each makes its uses in this process, beneath a folder of its own."""
 
+import builtins
+import functools
 import gc
 import importlib.util
 import inspect
@@ -12,15 +14,17 @@ import sqlite3
 import subprocess
 import sys
 import time
+import traceback
 import warnings
 import weakref
 from collections.abc import Callable, Generator
 from concurrent.futures import ProcessPoolExecutor
 from contextlib import contextmanager
 from importlib.machinery import SourceFileLoader
+from multiprocessing.process import BaseProcess
 from pathlib import Path
 from types import FunctionType, ModuleType
-from typing import Final
+from typing import Final, NoReturn
 
 import pytest
 
@@ -1254,3 +1258,239 @@ def test_a_warning_names_the_line_that_it_named_before(tmp_path: Path) -> None:
         del sys.modules["old_"]
 
     assert [(Path(w.filename).name, w.lineno) for w in caught] == [("new_.py", 2)]
+
+
+MISSING: Final = "no_such_module_of_the_test"
+"""A module that no folder holds."""
+
+ABSENT: Final = "/no/such/path/of/the/test"
+"""A path that names nothing."""
+
+
+def called(holder: object, name: str, *args: object) -> object:
+    """Calls what `holder` holds under `name` as the call is made, with `args`."""
+    return getattr(holder, name)(*args)
+
+
+def closed() -> BaseProcess:
+    """Returns a process of `multiprocessing` that was closed before it started."""
+    process = multiprocessing.get_context("spawn").Process()
+    process.close()
+    return process
+
+
+def raised_by(call: Callable[[], object]) -> tuple[str, list[tuple[str, str, int | None]]]:
+    """Returns what `call` raises, its kind and words, and each frame of its traceback."""
+    try:
+        call()
+    # Whatever it raises is what is compared.
+    except Exception as error:  # noqa: BLE001
+        frames = traceback.extract_tb(error.__traceback__)
+        return f"{type(error).__name__}: {error}", [(f.filename, f.name, f.lineno) for f in frames]
+    pytest.fail("the call raised nothing")
+
+
+CASES: Final[dict[str, tuple[Callable[[], object], str]]] = {
+    "builtins.__import__": (lambda: called(builtins, "__import__", MISSING), "ModuleNotFoundError"),
+    "importlib.import_module": (
+        lambda: called(importlib, "import_module", MISSING),
+        "ModuleNotFoundError",
+    ),
+    "os.stat": (lambda: called(os, "stat", ABSENT), "FileNotFoundError"),
+    "os.lstat": (lambda: called(os, "lstat", ABSENT), "FileNotFoundError"),
+    "os.access": (lambda: called(os, "access", ABSENT, "read"), "TypeError"),
+    "subprocess.Popen._execute_child": (
+        lambda: called(subprocess, "Popen", [ABSENT]),
+        "FileNotFoundError",
+    ),
+    "subprocess._fork_exec": (lambda: called(subprocess, "_fork_exec"), "TypeError"),
+    "_posixsubprocess.fork_exec": (
+        lambda: called(importlib.import_module("_posixsubprocess"), "fork_exec"),
+        "TypeError",
+    ),
+    "os.posix_spawn": (lambda: called(os, "posix_spawn", ABSENT, ["x"], {}), "FileNotFoundError"),
+    "os.posix_spawnp": (
+        lambda: called(os, "posix_spawnp", "no-such-program", ["x"], {}),
+        "FileNotFoundError",
+    ),
+    "os.fork": (lambda: called(os, "fork", 1), "TypeError"),
+    "os.forkpty": (lambda: called(os, "forkpty", 1), "TypeError"),
+    "multiprocessing.process.BaseProcess.start": (
+        lambda: called(closed(), "start"),
+        "ValueError",
+    ),
+}
+"""Each function that the recorder wraps, by its holder's name and its own: a call that makes
+it raise, and the kind of what it raises."""
+
+
+@pytest.mark.parametrize(("call", "kind"), CASES.values(), ids=CASES.keys())
+def test_a_wrapped_function_raises_with_the_traceback_that_it_gives_unheard(
+    tmp_path: Path, call: Callable[[], object], kind: str
+) -> None:
+    """A function that the recorder wraps raises as it raises unheard, with the same traceback.
+
+    Scenario: each function that is wrapped is called so that it raises,
+    unheard and then under a test: an import of a module that is not there,
+    by name and by `import_module`; a look-up of a path that is not there; an
+    access asked in a mode that is no number; and a program or a process that
+    cannot start, or a function that starts one given what it does not take.
+
+    Expected behavior:
+    - each raises its kind;
+    - what is compared is the same in both: the kind and the words of the
+      error, and each frame of its traceback with its file and its line, so
+      that no frame of the recorder's is among them.
+    """
+    unheard = raised_by(call)
+    with heard(tmp_path):
+        recorded = raised_by(call)
+
+    assert recorded == unheard
+    assert recorded[0].startswith(f"{kind}: ")
+
+
+def held() -> dict[str, dict[str, object]]:
+    """Returns what each module that is loaded holds, and each class that one holds, by name."""
+    holders: dict[str, dict[str, object]] = {}
+    # What a program puts in `sys.modules` need not be a module, as the `None` that refuses one.
+    loaded: list[object] = list(sys.modules.values())
+    for module in loaded:
+        if isinstance(module, ModuleType):
+            names = dict(vars(module))
+            holders.setdefault(module.__name__, names)
+            for value in names.values():
+                if isinstance(value, type):
+                    holders.setdefault(
+                        f"{value.__module__}.{value.__qualname__}", dict(vars(value))
+                    )
+    return holders
+
+
+def test_each_function_that_the_recorder_wraps_is_a_case_of_the_test_of_tracebacks(
+    tmp_path: Path,
+) -> None:
+    """Each function that the recorder puts another in the place of has its case of a traceback.
+
+    Scenario: what each module that is loaded holds, and each class of one,
+    is read before the uses are heard and while they are.
+
+    Expected behavior:
+    - the names under which another stands while they are heard, each by its
+      holder's name and its own, are exactly the cases of the test of
+      tracebacks.
+    """
+    before = held()
+    with heard(tmp_path):
+        during = held()
+
+    wrapped = {
+        f"{holder}.{name}"
+        for holder, names in before.items()
+        for name, value in names.items()
+        if during.get(holder, names).get(name, value) is not value
+    }
+    assert wrapped == set(CASES)
+
+
+def test_a_starter_taken_while_heard_raises_once_stopped_as_python_s_own_raises(
+    tmp_path: Path,
+) -> None:
+    """A function that starts a program, taken while heard, raises once stopped as Python's own.
+
+    Scenario: `posix_spawn` is taken while the uses are heard, as `from os
+    import posix_spawn` takes it, and called once they are stopped, as is
+    Python's own, on a program that is not there.
+
+    Expected behavior:
+    - what was taken is not Python's own;
+    - both raise the same error, with the same frames: none of the recorder's.
+    """
+    with heard(tmp_path):
+        kept = os.posix_spawn
+
+    assert kept is not os.posix_spawn
+    own = os.posix_spawn
+    assert raised_by(functools.partial(kept, ABSENT, [ABSENT], {})) == raised_by(
+        functools.partial(own, ABSENT, [ABSENT], {})
+    )
+
+
+@pytest.mark.parametrize(
+    ("holder", "name"),
+    [(builtins, "__import__"), (importlib, "import_module")],
+    ids=["__import__", "import_module"],
+)
+def test_a_warning_of_a_module_that_is_imported_names_the_line_that_it_names_unheard(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, holder: object, name: str
+) -> None:
+    """A module that warns of who imported it names the same line, by either function that imports.
+
+    Scenario: a module warns as it is loaded, at the stack levels `2` and
+    `3`, and is imported by the function that the case names, unheard and
+    then under a test.
+
+    Expected behavior:
+    - both warnings are given, and each names the same file and line in both.
+    """
+    warns = "import warnings\nwarnings.warn('2', UserWarning, stacklevel=2)\n"
+    warns += "warnings.warn('3', UserWarning, stacklevel=3)\n"
+    (tmp_path / "warns_.py").write_text(warns, encoding="utf-8")
+    monkeypatch.setattr(sys, "path", [str(tmp_path), *sys.path])
+
+    def named() -> list[tuple[str, str, int]]:
+        # The module is loaded anew each time, and is gone once the test is.
+        monkeypatch.delitem(sys.modules, "warns_", raising=False)
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            called(holder, name, "warns_")
+        return [(str(warning.message), warning.filename, warning.lineno) for warning in caught]
+
+    unheard = named()
+    with heard(tmp_path):
+        recorded = named()
+
+    assert recorded == unheard
+    assert [message for message, _, _ in recorded] == ["2", "3"]
+
+
+def test_an_error_raised_again_through_an_import_keeps_the_traceback_that_it_held(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An error raised again as a module is imported keeps its traceback, with no frame of ours.
+
+    Scenario: an error is raised and caught, and a module raises that same
+    error as `__import__` imports it, unheard and then under a test, each
+    time with an error of its own.
+
+    Expected behavior:
+    - both give the same frames, at the same lines: the module's, and then the
+      two of the error's first raise.
+    """
+
+    def fails() -> NoReturn:
+        raise ValueError(MISSING)
+
+    def caught() -> ValueError:
+        try:
+            fails()
+        except ValueError as error:
+            return error
+
+    (tmp_path / "again_.py").write_text(
+        "from keeper_ import saved\nraise saved\n", encoding="utf-8"
+    )
+    monkeypatch.setattr(sys, "path", [str(tmp_path), *sys.path])
+
+    def again() -> tuple[str, list[tuple[str, str, int | None]]]:
+        keeper = ModuleType("keeper_")
+        keeper.__dict__["saved"] = caught()
+        monkeypatch.setitem(sys.modules, "keeper_", keeper)
+        return raised_by(lambda: called(builtins, "__import__", "again_"))
+
+    unheard = again()
+    with heard(tmp_path):
+        recorded = again()
+
+    assert recorded == unheard
+    assert [name for _, name, _ in recorded[1][-3:]] == ["<module>", "caught", "fails"]
