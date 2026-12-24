@@ -35,7 +35,8 @@ A minor may also hold:
 - behaviour in preview made stable;
 - the removal of a deprecated thing, once it has kept working through one release at least after the release that first warned;
 - a format's next version as the default;
-- the end of support for a version of Python that has reached its end of life.
+- the end of support for a version of Python that has reached its end of life;
+- a system dropped, or its oldest version raised.
 
 So a fix that makes ordy stricter is never a patch: an adopter who admits patches alone never sees CI turn red, or a test go unrun, because of a fix.
 
@@ -155,7 +156,13 @@ Only the latest release receives fixes. `SECURITY.md`, at the repository's root,
 
 ordy supports every version of CPython that has not reached its end of life. Building it from source needs the Rust compiler that `rust-version` names in the root `Cargo.toml`, or a later one.
 
-Each release is built for these systems, none older than its floor: Linux on x86-64 and arm64, with glibc 2.17 or later (`manylinux_2_17`) or musl 1.2 or later (`musllinux_1_2`); macOS 11.0 or later on arm64, and 10.12 or later on x86-64; Windows 10 or later, on x64 and arm64. The program's archives for Linux are linked statically against musl, and run on either. No floor has moved: a floor that rises is a minor, as the end of support for a version of Python is, and whether these systems are a surface of the table above is settled before the first release that is no alpha.
+Each release is built for these systems:
+
+- Linux, on x86-64 and arm64: glibc 2.17 (`manylinux_2_17`) or musl 1.2 (`musllinux_1_2`), or later;
+- macOS: 11.0 or later on arm64, 10.12 or later on x86-64;
+- Windows, on x64 and arm64: 10 or later.
+
+The program's archives for Linux are linked statically against musl, and run on either. A system is dropped, or its oldest version raised, only in a minor release.
 
 ## A bad release
 
