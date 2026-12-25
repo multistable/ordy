@@ -1,8 +1,13 @@
 # ordy-api
 
-The Python package of ordy: `import ordy` opens the import graph of a repository's files, read-only, and answers the questions of ordy's commands about it, `why`, `reach`, `dependents` and `select`. `ordy.grimp` gives grimp 3.20's graph of a codebase's modules over the same program, under grimp's names. The distribution also installs two plugins of pytest: `ordy.recorder`, which records which test used which path of a repository, and `ordy.selection`, which runs, of the test files that a decision chose among, those that it owes.
+ordy's Python package: a repository's import graph for your own code, and two plugins for pytest.
 
-For the command line, the rules and their check, install the program, [`ordy`](https://pypi.org/project/ordy/).
+- **`import ordy`** opens the graph, read-only, and answers the questions of `ordy why`, `reach`, `dependents` and `query` (its `select`).
+- **`ordy.grimp`** answers grimp 3.20's read-only queries, under grimp's names.
+- **`ordy.recorder`**, a pytest plugin, records which test used which path of the repository.
+- **`ordy.selection`**, a pytest plugin, leaves out the test files that a decision of `ordy impact` does not owe.
+
+It installs the program [`ordy`](https://pypi.org/project/ordy/) too, of its own version, which checks rules and asks these questions in a terminal.
 
 ## Install
 
@@ -10,11 +15,11 @@ For the command line, the rules and their check, install the program, [`ordy`](h
 pip install ordy-api
 ```
 
-It needs Python 3.11 or later. It installs the program `ordy` of its own version, which builds the graph that the package opens.
+It needs CPython 3.11 or later.
 
 ## An example
 
-In a repository whose `app.py` imports `shop.cart` on its line 1, `shop/cart.py` the package `httpx` on its line 1, and `my-scripts/run.py` `app`:
+In a git repository, run at its top, whose `app.py` imports `shop.cart` on its line 1, `shop/cart.py` the package `httpx` on its line 1, and `my-scripts/run.py` `app`:
 
 ```pycon
 >>> import ordy
@@ -29,7 +34,7 @@ In a repository whose `app.py` imports `shop.cart` on its line 1, `shop/cart.py`
 
 ## What is promised
 
-The program and the Python package carry one version. Each of the package's surfaces, `import ordy`, `ordy.grimp`, `ordy.recorder` and `ordy.selection`, is in **preview**: it may change or go in any release. None of them is **stable** yet, which would mean that what the versioning page states holds for it.
+The program and the Python package carry one version. Each of the package's surfaces, `import ordy`, `ordy.grimp`, `ordy.recorder` and `ordy.selection`, is in **preview**: it may change or go in any release.
 
 ## Links
 

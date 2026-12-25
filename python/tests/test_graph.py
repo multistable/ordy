@@ -1251,12 +1251,15 @@ def test_the_files_of_a_module_are_those_that_bear_its_name(opened: Opened) -> N
 
 
 @pytest.mark.parametrize(
-    ("place", "statements"),
-    [(("docs", "spec", "python.md"), 8), (("python", "README.md"), 5)],
+    ("place", "opening", "statements"),
+    [
+        (("docs", "spec", "python.md"), "In a repository", 8),
+        (("python", "README.md"), "In a git repository, run at its top,", 5),
+    ],
     ids=["python.md", "README.md"],
 )
 def test_the_page_s_example_runs_as_it_is_written(
-    opened: Opened, place: tuple[str, ...], statements: int
+    opened: Opened, place: tuple[str, ...], opening: str, statements: int
 ) -> None:
     """The example of `docs/spec/python.md`, and the package's page's, run as each is written.
 
@@ -1266,6 +1269,8 @@ def test_the_page_s_example_runs_as_it_is_written(
     order.
 
     Expected behavior:
+    - each page sets its example up with the sentence that says the tree
+      committed here, so that the two cannot part;
     - `python.md` holds eight statements, the package's page five, and each
       prints what its page shows.
     """
@@ -1283,4 +1288,9 @@ def test_the_page_s_example_runs_as_it_is_written(
 
     ran = doctest.DocTestRunner(verbose=False).run(example, out=said.append)
 
+    tree = (
+        "whose `app.py` imports `shop.cart` on its line 1, `shop/cart.py` the package"
+        " `httpx` on its line 1, and `my-scripts/run.py` `app`:"
+    )
+    assert f"{opening} {tree}" in text
     assert ("".join(said), ran.failed, ran.attempted) == ("", 0, statements)
