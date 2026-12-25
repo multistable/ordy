@@ -156,6 +156,15 @@ const OF_A_CHANGE: &[(&str, &str)] = &[
     ),
 ];
 
+/// The keys of the details of `nothing_to_freeze`.
+const OF_WHAT_IS_LEFT_OUT: &[(&str, &str)] = &[
+    FOLDER,
+    (
+        "left_out",
+        "What was left out and why, in the shape of `left_out` in `frozen.v0`: `total`, how many were; under its own `left_out` the first of them, in the order of the files and the lines that declare them, ten at most and as many as the line's bound lets, each with its `id`, `file`, `line` and `why`; `count`, how many those are; and `truncated`, whether they are fewer than `total`.",
+    ),
+];
+
 /// The keys of the details of `already_declared`.
 const OF_A_DECLARATION: &[(&str, &str)] = &[
     (
@@ -332,7 +341,8 @@ impl Reason {
             Self::InvalidPath => OF_A_PATH,
             Self::NoContractFile => OF_NO_CONTRACT_FILE,
             Self::InvalidContractFile => OF_A_CONTRACT_FILE,
-            Self::TwoConfigurations | Self::NoConfiguration | Self::NothingToFreeze => &[FOLDER],
+            Self::TwoConfigurations | Self::NoConfiguration => &[FOLDER],
+            Self::NothingToFreeze => OF_WHAT_IS_LEFT_OUT,
             Self::InvalidConfiguration => OF_A_CONFIGURATION,
             Self::UnknownKey => OF_A_KEY,
             Self::UnreadChange => OF_A_CHANGE,

@@ -9,6 +9,7 @@ use crate::{ECHO, LINE, NextAction, Outcome, Output, Quoting, Reason, Refusal, e
 
 use longest::{longest, own};
 
+mod listed;
 mod longest;
 
 /// A text of 128 characters is carried whole, and a longer one as its first 128 characters and `…`.
@@ -451,7 +452,7 @@ fn every_reason_s_refusal_keeps_its_bound_whatever_its_texts_hold() {
         let texts = refusal
             .details()
             .iter()
-            .filter(|(key, _)| !own(reason).contains(&key.as_str()) && *key != "truncated");
+            .filter(|(key, value)| !own(reason).contains(&key.as_str()) && value.is_string());
         for (key, value) in texts {
             let given = kept.details().get(key).unwrap();
             if key == "why"

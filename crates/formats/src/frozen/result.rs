@@ -4,6 +4,7 @@
 use serde_json::{Value, json};
 
 use crate::Shown;
+use crate::output::cut;
 use crate::record::shown_value;
 
 /// The version of the format of `rules freeze`'s result.
@@ -57,12 +58,22 @@ impl Frozen {
 
 impl ListedRule {
     /// Returns what is listed as a line carries it.
-    fn value(&self) -> Value {
+    pub(crate) fn value(&self) -> Value {
         json!({
             "id": self.id,
             "file": self.file,
             "line": self.line,
             "why": self.why,
         })
+    }
+
+    /// Returns what is listed with each of its texts cut to its first `most` characters.
+    pub(crate) fn cut(&self, most: usize) -> Self {
+        Self {
+            id: cut(&self.id, most),
+            file: cut(&self.file, most),
+            line: self.line,
+            why: cut(&self.why, most),
+        }
     }
 }

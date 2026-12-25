@@ -264,7 +264,7 @@ fn a_contract_on_a_folder_finds_what_no_module_of_the_root_packages_is() {
 /// Scenario: `app`, a package of source files whose folder `gen` has no `__init__.py`, with the package `gen/deep` below it, and whose file `plugins/plug.py` an import names `plug`; nothing imports anything. Rules by hand, each on the universe `//app` and on none: from `app/a.py` to `lib`, to the files `x.py` two folders down, to `app/gen`'s package below it beside `lib` and `app/data`, and to `app/plugins/plug.py` beside those two; from `app` and from `app` without its two folders to `lib`.
 ///
 /// Expected behavior:
-/// - each that holds a file of `gen` or `plugins` is listed narrowed once, naming the set, and `app/gen` or `app/plugins/plug.py`, and no folder below;
+/// - each that holds a file of `gen` or `plugins` is listed narrowed once, in one sentence that names the set, and `app/gen` or `app/plugins/plug.py`, and no folder below: of a first set the contract misses an import out of it, and of a second it may miss an import into it;
 /// - the others are not listed narrowed.
 #[test]
 fn a_rule_that_holds_files_that_no_contract_reads_is_listed_narrowed() {
@@ -281,25 +281,31 @@ fn a_rule_that_holds_files_that_no_contract_reads_is_listed_narrowed() {
     ];
     let snapshot = tree(&files, &[]);
     let graph = Graph::<Head>::of(&snapshot);
-    let gen_second = Some(["second", "`app/gen`"]);
+    let sentence = |set: &str, path: &str, misses: &str| {
+        format!(
+            "Its {set} set holds `{path}`, which import-linter does not read in its package, as a folder with no `__init__.py`, so that its contract {misses}."
+        )
+    };
+    let first = |path: &str| Some(sentence("first", path, "misses an import out of it"));
+    let second = |path: &str| Some(sentence("second", path, "may miss an import into it"));
     for (from, to, wanted) in [
         ("//app/a.py", "//lib", None),
-        ("//app/a.py", "//app/*/deep/x.py", gen_second),
+        ("//app/a.py", "//app/*/deep/x.py", second("app/gen")),
         (
             "//app/a.py",
             "//lib union (//app/data union //app/gen/deep)",
-            gen_second,
+            second("app/gen"),
         ),
         (
             "//app/a.py",
             "//lib union //app/plugins/plug.py union //app/data",
-            Some(["second", "`app/plugins/plug.py`"]),
+            second("app/plugins/plug.py"),
         ),
-        ("//app", "//lib", Some(["first", "`app/gen`"])),
+        ("//app", "//lib", first("app/gen")),
         (
             "//app except //app/gen",
             "//lib",
-            Some(["first", "`app/plugins/plug.py`"]),
+            first("app/plugins/plug.py"),
         ),
         (
             "//app except (//app/gen union //app/plugins)",
@@ -318,15 +324,9 @@ fn a_rule_that_holds_files_that_no_contract_reads_is_listed_narrowed() {
             let narrowed = frozen.listed.iter().filter(|one| {
                 one.listing == Listing::Narrowed && one.why.contains("does not read in its package")
             });
-            let narrowed: Vec<&str> = narrowed.map(|one| one.why.as_str()).collect();
-            let named = |why: &&str| {
-                wanted.is_some_and(|words| words.iter().all(|word| why.contains(word)))
-            };
-            assert_eq!(
-                (narrowed.len(), narrowed.iter().all(named)),
-                (usize::from(wanted.is_some()), true),
-                "{from} {to} {universe:?}: {narrowed:?}"
-            );
+            let narrowed: Vec<&String> = narrowed.map(|one| &one.why).collect();
+            let wanted: Vec<&String> = wanted.iter().collect();
+            assert_eq!(narrowed, wanted, "{from} {to} {universe:?}");
         }
     }
 }
