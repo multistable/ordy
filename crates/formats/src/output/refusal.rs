@@ -81,6 +81,14 @@ impl Listed {
         }
     }
 
+    /// Returns whether the list gives way before any text does: what was left out, whose every item says why, which a text cut to a stump does not.
+    const fn leads(&self) -> bool {
+        match self {
+            Self::Files { .. } => false,
+            Self::LeftOut(_) => true,
+        }
+    }
+
     /// Returns the list with its last item left out; `None` where it names one alone, or none, so that it is never emptied.
     fn fewer(&self) -> Option<Self> {
         match self {
@@ -177,6 +185,11 @@ impl Refusal {
     pub(crate) fn fewer(&self) -> Option<Self> {
         let fewer = self.listed.as_ref()?.fewer()?;
         Some(self.clone().listing(fewer))
+    }
+
+    /// Returns whether the refusal's details hold a list that gives way before any text does (8.7 of `docs/spec/output.md`).
+    pub(crate) fn list_leads(&self) -> bool {
+        self.listed.as_ref().is_some_and(Listed::leads)
     }
 
     /// Returns the code, which sets the exit class.

@@ -25,24 +25,30 @@ fn text(key: &str, line: u32, text: &str) -> Entry {
     }
 }
 
-/// Returns the document of a shop whose `a` never reaches its `b`: one forbid, `apart`, at line 1.
-fn apart() -> Table {
-    let forbid = Table {
+/// Returns the document that holds `tables`, each the one table of its key, at line 1.
+fn holding(tables: Vec<(&str, Table)>) -> Table {
+    let entries = tables.into_iter().map(|(key, table)| Entry {
+        key: key.to_owned(),
         line: 1,
-        entries: vec![
-            text("id", 2, "apart"),
-            text("from", 3, "shop/a.py"),
-            text("to", 4, "shop/b.py"),
-        ],
-    };
+        value: Value::List(vec![(1, Value::Table(table))]),
+    });
     Table {
         line: 1,
-        entries: vec![Entry {
-            key: "forbid".to_owned(),
-            line: 1,
-            value: Value::List(vec![(1, Value::Table(forbid))]),
-        }],
+        entries: entries.collect(),
     }
+}
+
+/// Returns the forbid `id` from `from` to `to`.
+fn forbid(id: &str, from: &str, to: &str) -> Table {
+    Table {
+        line: 1,
+        entries: vec![text("id", 2, id), text("from", 3, from), text("to", 4, to)],
+    }
+}
+
+/// Returns the document of a shop whose `a` never reaches its `b`: one forbid, `apart`, at line 1.
+fn apart() -> Table {
+    holding(vec![("forbid", forbid("apart", "shop/a.py", "shop/b.py"))])
 }
 
 /// Returns the facts of a file that the grammar admits whole and that imports nothing.
@@ -224,14 +230,7 @@ fn a_folder_whose_rules_freeze_to_no_contract_is_refused() {
             },
         ],
     };
-    let open = Table {
-        line: 1,
-        entries: vec![Entry {
-            key: "units".to_owned(),
-            line: 1,
-            value: Value::List(vec![(1, Value::Table(units))]),
-        }],
-    };
+    let open = holding(vec![("units", units)]);
     let mut reported = apart();
     if let Some(Entry {
         value: Value::List(forbids),
@@ -258,4 +257,78 @@ fn a_folder_whose_rules_freeze_to_no_contract_is_refused() {
     let apart = ("apart".to_owned(), compat::Listing::LeftOut);
     let shop = "shop".to_owned();
     assert_eq!(told, [(shop.clone(), Vec::new()), (shop, vec![apart])]);
+}
+
+/// What declares a rule that a check judges nowhere is listed left out, so that no list says that nothing was: a local file in a folder that is no unit, by its folder, and a template's rule that no unit has, by its id.
+///
+/// Scenario: a shop whose one declaration is a local file, `shop/ordy.toml`, of one forbid, where no `[[units]]` makes `shop` a unit; the same beside an `ordy.toml` that holds the forbid `apart`; and an `ordy.toml` whose template `leaf` gives the forbid `inner`, applied by a `[[units]]` whose match, `gone`, names nothing.
+///
+/// Expected behavior:
+/// - the first is refused `NothingToFreeze`, and the second freezes `apart` alone; each lists `shop` left out, at line 1 of `shop/ordy.toml`, as a folder that is no unit;
+/// - the third is refused so, with `inner` left out, as a rule that its template gives to no unit.
+#[test]
+fn a_rule_that_a_check_judges_nowhere_is_listed_left_out() {
+    let local = "# the shop's own\n";
+    let own = holding(vec![("forbid", forbid("inner", "a.py", "b.py"))]);
+    let mut template = own.clone();
+    template.entries.push(Entry {
+        key: "open".to_owned(),
+        line: 1,
+        value: Value::Boolean(true),
+    });
+    let units = Table {
+        line: 1,
+        entries: vec![text("match", 1, "gone"), text("template", 1, "leaf")],
+    };
+    let mut applied = holding(vec![("units", units)]);
+    applied.entries.push(Entry {
+        key: "templates".to_owned(),
+        line: 1,
+        value: Value::Table(Table {
+            line: 1,
+            entries: vec![Entry {
+                key: "leaf".to_owned(),
+                line: 1,
+                value: Value::Table(template),
+            }],
+        }),
+    });
+    let read = |document: Table, files: &[(&str, &str)]| {
+        let projects = MemoryProjects::new()
+            .with_document(OWN.as_bytes(), &[], Ok(Some(document)))
+            .with_document(local.as_bytes(), &[], Ok(Some(own.clone())));
+        read_by(projects, files, "flat.ini")
+    };
+
+    let answered = [
+        read(apart(), &[("shop/ordy.toml", local)]),
+        read(apart(), &[("ordy.toml", OWN), ("shop/ordy.toml", local)]),
+        read(applied, &[("ordy.toml", OWN)]),
+    ];
+
+    let told = answered.map(|answered| {
+        let (contracts, listed) = match answered {
+            Ok(frozen) => (frozen.contracts, frozen.listed),
+            Err(Unfrozen::NothingToFreeze { listed, .. }) => (0, listed),
+            Err(other) => panic!("{other:?}"),
+        };
+        let left = listed
+            .into_iter()
+            .filter(|one| one.listing == compat::Listing::LeftOut);
+        let left = left.map(|one| (one.id, one.place.file, one.place.line, one.why));
+        (contracts, left.collect::<Vec<_>>())
+    });
+    let left =
+        |id: &str, file: &str, why: &str| vec![(id.to_owned(), file.to_owned(), 1, why.to_owned())];
+    let no_unit = left(
+        "shop",
+        "shop/ordy.toml",
+        "It stands in a folder that is no unit, so a check judges nothing that it declares, and refuses it `not_a_unit`.",
+    );
+    let no_instance = left(
+        "inner",
+        "ordy.toml",
+        "Its template gives it to no unit, since no unit that applies the template stands in the tree, so a check judges it nowhere.",
+    );
+    assert_eq!(told, [(0, no_unit.clone()), (1, no_unit), (0, no_instance)]);
 }

@@ -6,7 +6,7 @@ use crate::output::bound::cut;
 use crate::{ListedRule, Quoting, Reason, Refusal, Shown};
 
 /// Returns the first hundred of `total` rules left out, each of whose texts is `text`.
-pub(super) fn left_out(total: u64, text: &str) -> Shown<ListedRule> {
+fn left_out(total: u64, text: &str) -> Shown<ListedRule> {
     let rule = ListedRule {
         id: text.to_owned(),
         file: text.to_owned(),

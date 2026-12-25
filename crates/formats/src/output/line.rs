@@ -179,12 +179,14 @@ impl Output {
     ///
     /// A refusal's line, with its line feed, holds at most [`LINE`] bytes,
     /// each counted as the line writes it: where it would hold more, the
-    /// texts of its `args` give way first, then those of its details and of
-    /// its `command` where it names no leaf, each text that the caller, the
-    /// tree or the system gave and each that the program's words quote, then
-    /// the tail of the list that its details hold, down to its first name,
-    /// then its next actions, each whole, from the last; the program's own
-    /// words stay whole (8.4 and 8.7 to 8.9 of `docs/spec/output.md`).
+    /// tail of what `nothing_to_freeze` left out gives way before any text,
+    /// down to its first item; then the texts of its `args`, then those of
+    /// its details and of its `command` where it names no leaf, each text
+    /// that the caller, the tree or the system gave and each that the
+    /// program's words quote, then the tail of the files of
+    /// `unread_change`, down to the first, then its next actions, each
+    /// whole, from the last; the program's own words stay whole (8.4 and
+    /// 8.7 to 8.9 of `docs/spec/output.md`).
     #[must_use]
     pub fn line(&self) -> String {
         match &self.outcome {
@@ -212,6 +214,16 @@ impl Output {
             return line;
         }
         let mut output = self.clone();
+        while refusal.list_leads() && output.fewer() {
+            let line = output.written();
+            if fits(&line) {
+                return line;
+            }
+        }
+        let Outcome::Refusal { refusal, .. } = &output.outcome else {
+            return line;
+        };
+        let refusal = refusal.clone();
         for step in 1.. {
             output.cut_args(halved(ECHO, step));
             let line = output.written();

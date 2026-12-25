@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use declarations::{Declarations, Placed, Resolved, resolve};
+use declarations::{Declarations, Placed, Resolved, Says, resolve};
 use graph::{Graph, Point, Role};
 use rules::{Declaration, Form, Place};
 
@@ -31,6 +31,16 @@ struct Drafts {
     /// Whether a rule asks that the file include external packages.
     outward: bool,
 }
+
+/// Why nothing of a local file whose folder is no unit has a flat form.
+const NO_UNIT: &str = "It stands in a folder that is no unit, so a check judges nothing that it declares, and refuses it `not_a_unit`.";
+
+/// Why the grants of a local file have no flat form.
+const GRANTS: &str =
+    "What its unit may name outside it, and what of it others may name, has no flat form.";
+
+/// Why a template's rule that no unit has has no flat form.
+const NO_INSTANCE: &str = "Its template gives it to no unit, since no unit that applies the template stands in the tree, so a check judges it nowhere.";
 
 /// Returns where `declaration` stands; the top's first line where no file
 /// holds it.
@@ -112,8 +122,9 @@ impl Drafts {
 
     /// Drafts the contracts of the `[[units]]` of `declarations`, which
     /// `resolved` makes on the head whose names are `names`, and lists what
-    /// has no flat form: what a closed unit may name, and a local file's
-    /// grants.
+    /// has no flat form: what a closed unit may name, a local file's
+    /// grants, all of a local file whose folder is no unit, and a
+    /// template's rule that no unit has.
     fn units(&mut self, names: &Names, resolved: &Resolved, declarations: &Declarations) {
         let ids: Vec<String> = resolved
             .rules
@@ -154,17 +165,36 @@ impl Drafts {
             }
             self.contracts.push((contract, settings));
         }
-        for local in declarations
-            .locals
-            .iter()
-            .filter(|local| !local.reads.is_empty() || !local.publishes.is_empty())
-        {
+        let mut left = |place: Place, id: &str, why: &str| {
             self.listed.push(Listed {
-                place: local.place(),
+                place,
                 listing: Listing::LeftOut,
-                id: local.folder.clone(),
-                why: "What its unit may name outside it, and what of it others may name, has no flat form.".to_owned(),
+                id: id.to_owned(),
+                why: why.to_owned(),
             });
+        };
+        for local in &declarations.locals {
+            let place = local.place();
+            let no_unit = resolved
+                .found
+                .iter()
+                .any(|found| matches!(found.says, Says::NotAUnit(_)) && found.place == place);
+            if no_unit {
+                left(place, &local.folder, NO_UNIT);
+            } else if !local.reads.is_empty() || !local.publishes.is_empty() {
+                left(place, &local.folder, GRANTS);
+            }
+        }
+        for template in &declarations.templates {
+            for given in &template.given {
+                let made = resolved
+                    .given
+                    .iter()
+                    .any(|one| one.template == template.name && one.id == given.id);
+                if !made {
+                    left(given.place.clone(), &given.id, NO_INSTANCE);
+                }
+            }
         }
     }
 }
