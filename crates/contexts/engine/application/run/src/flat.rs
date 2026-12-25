@@ -37,6 +37,8 @@ pub enum Unfrozen {
     NothingToFreeze {
         /// The folder asked of.
         folder: String,
+        /// What is left out of it, with why, in the order of the places.
+        listed: Vec<Listed>,
     },
     /// A file of the tree stands where the flat file would be made.
     OutputExists {

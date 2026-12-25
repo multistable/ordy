@@ -87,6 +87,7 @@ where
         if frozen.contracts.is_empty() {
             return Err(Unfrozen::NothingToFreeze {
                 folder: folder.to_owned(),
+                listed: frozen.listed,
             });
         }
         Ok(Frozen {

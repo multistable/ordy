@@ -101,6 +101,7 @@ pub(crate) fn planted(engine: InMemory) -> InMemory {
             "moved",
             Unfrozen::NothingToFreeze {
                 folder: "moved".to_owned(),
+                listed: frozen(FLAT, Vec::new()).listed,
             },
         ),
     ];
@@ -144,20 +145,25 @@ fn golden(case: &str, form: Form) -> PathBuf {
 
 /// Every answer of the leaf `rules freeze` is its golden, in the form of the line and in its rendering, and a result exits `0` whatever it listed.
 ///
-/// Scenario: on the program's tree, four lines are answered as they are and with `--human`: `rules freeze --out flat.ini`, whose freezing lists a rule of each part; of `shop`, which declares nothing; with `--out app.py`, which stands; and `describe rules freeze`.
+/// Scenario: on the program's tree, five lines are answered as they are and with `--human`: `rules freeze --out flat.ini`, whose freezing lists a rule of each part; of `shop`, which declares nothing; of `moved`, each of whose rules is left out; with `--out app.py`, which stands; and `describe rules freeze`.
 ///
 /// Expected behavior:
 /// - the line is the golden under `goldens/freeze/json/`, and the rendering the golden under `goldens/freeze/human/`, to the byte;
-/// - the exit is `0` for the result and the description, `3` for `no_configuration` and `4` for `output_exists`.
+/// - the exit is `0` for the result and the description, `3` for `no_configuration` and `nothing_to_freeze`, and `4` for `output_exists`.
 #[test]
 fn every_answer_of_the_leaf_freeze_is_its_golden_and_a_result_exits_zero() {
     let program = crate::profile::program();
     let overwrite = std::env::var("GOLDENS").is_ok_and(|value| value == "overwrite");
-    let cases: [(&str, &[&str], u8); 4] = [
+    let cases: [(&str, &[&str], u8); 5] = [
         ("frozen", &["rules", "freeze", "--out", FLAT], 0),
         (
             "no-configuration",
             &["rules", "freeze", "shop", "--out", FLAT],
+            3,
+        ),
+        (
+            "nothing-to-freeze",
+            &["rules", "freeze", "moved", "--out", FLAT],
             3,
         ),
         ("output-exists", &["rules", "freeze", "--out", "app.py"], 4),

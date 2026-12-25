@@ -45,6 +45,21 @@ fn spelled(frozen: &Frozen, version: &str) -> formats::Frozen {
     }
 }
 
+/// How many of what was left out a refusal names at most.
+const SHOWN_LEFT_OUT: usize = 10;
+
+/// Returns what a refusal says of `listed` where nothing freezes: how many were left out, and the first of them, each with why, its id and its file cut as a caller's text is.
+fn left_out(listed: &[Listed]) -> Shown<ListedRule> {
+    let all = of(listed, Listing::LeftOut);
+    let first = all.items().iter().take(SHOWN_LEFT_OUT);
+    let named = first.map(|item| ListedRule {
+        id: echo(&item.id),
+        file: echo(&item.file),
+        ..item.clone()
+    });
+    Shown::naming(all.total(), named.collect())
+}
+
 /// Returns the refusal of a freezing of the folder `folder`, as it was asked.
 fn refused(folder: &str, unfrozen: Unfrozen) -> Refused {
     match unfrozen {
@@ -52,8 +67,9 @@ fn refused(folder: &str, unfrozen: Unfrozen) -> Refused {
         Unfrozen::NoConfiguration { .. } => {
             Refused::alone(Refusal::no_configuration(&echo(folder)))
         }
-        Unfrozen::NothingToFreeze { .. } => {
-            Refused::alone(Refusal::nothing_to_freeze(&echo(folder)))
+        Unfrozen::NothingToFreeze { listed, .. } => {
+            let refusal = Refusal::nothing_to_freeze(&echo(folder), left_out(&listed));
+            Refused::alone(refusal)
         }
         Unfrozen::OutputExists { file } => Refused::alone(Refusal::output_exists(&echo(&file))),
     }

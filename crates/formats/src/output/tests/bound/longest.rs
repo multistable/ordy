@@ -3,7 +3,18 @@
 
 use super::quoting;
 use crate::output::bound::cut;
-use crate::{Quoting, Reason, Refusal};
+use crate::{ListedRule, Quoting, Reason, Refusal, Shown};
+
+/// Returns the first hundred of `total` rules left out, each of whose texts is `text`.
+fn left_out(total: u64, text: &str) -> Shown<ListedRule> {
+    let rule = ListedRule {
+        id: text.to_owned(),
+        file: text.to_owned(),
+        line: u32::MAX,
+        why: text.to_owned(),
+    };
+    Shown::naming(total, vec![rule; 100])
+}
 
 /// Returns the refusal of `reason` with each text that it carries `text`, uncut, each text that its words quote `text`, and each word of the program at its longest.
 pub(super) fn longest(reason: Reason, text: &str) -> Refusal {
@@ -61,7 +72,7 @@ pub(super) fn longest(reason: Reason, text: &str) -> Refusal {
         Reason::AlreadyDeclared => Refusal::already_declared(t, u32::MAX, t),
         Reason::OutputExists => Refusal::output_exists(t),
         Reason::NoConfiguration => Refusal::no_configuration(t),
-        Reason::NothingToFreeze => Refusal::nothing_to_freeze(t),
+        Reason::NothingToFreeze => Refusal::nothing_to_freeze(t, left_out(100, t)),
     }
 }
 
