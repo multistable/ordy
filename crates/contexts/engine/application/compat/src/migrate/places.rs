@@ -9,7 +9,7 @@ use graph::{Graph, Kind, Point, Role, Selector};
 
 use crate::migrate::sets::Written;
 use crate::modules::Scope;
-use crate::table::{Reader, Through, through_basedirs, unseen};
+use crate::table::{Lookup, Reader, Through, through_basedirs};
 
 pub(super) use standing::Standing;
 
@@ -47,6 +47,8 @@ pub(super) struct Places {
     through: BTreeMap<String, Through>,
     /// The files by the names that the graph gives them.
     named: standing::Named,
+    /// What the names of the codebase load.
+    lookup: Lookup,
 }
 
 /// Returns whether `path` stands below the folder `folder`.
@@ -143,6 +145,7 @@ impl Places {
             tests,
             through: BTreeMap::new(),
             named: standing::Named::of(graph),
+            lookup: Lookup::of(graph),
         };
         places.walk(roots);
         places
@@ -266,25 +269,16 @@ impl Places {
     }
 
     /// Returns the module `name` inside one of `roots`, which compat's walk
-    /// does not name, written in `scope` by the path of what the tree holds
-    /// of it: none where it holds nothing of it, or, in `Scope::Module`, no
-    /// file of the package's own.
+    /// does not name, written in `scope` by the path of what an import of it
+    /// loads, as a check warns of it; none where one loads nothing.
     pub(super) fn unseen(&self, roots: &[String], name: &str, scope: Scope) -> Option<Written> {
-        let folders = roots.iter().map(|root| (root, self.folders(root)));
-        let folders: Vec<(&String, Vec<String>)> = folders.collect();
-        let tops = folders.iter().flat_map(|(root, folders)| {
-            let folders = folders.iter();
-            folders.map(|folder| (root.as_str(), folder.as_str()))
+        let folders = roots.iter().flat_map(|root| {
+            let folders = self.folders(root).into_iter();
+            folders.map(|folder| (root.clone(), folder))
         });
-        let named = |path: String| match scope {
-            Scope::Module if !self.files.contains(&path) => {
-                let own = format!("{path}/__init__.py");
-                self.files.contains(&own).then_some(own)
-            }
-            Scope::Package | Scope::Module => Some(path),
-        };
-        let held = unseen(&self.files, tops, name).into_iter();
-        let paths: Vec<String> = held.filter_map(|held| named(held.path)).collect();
+        let tops: Vec<(String, String)> = folders.collect();
+        let held = self.lookup.unseen(&tops, name, scope).into_iter();
+        let paths: Vec<String> = held.map(|held| held.path).collect();
         (!paths.is_empty()).then(|| Written {
             texts: paths
                 .iter()

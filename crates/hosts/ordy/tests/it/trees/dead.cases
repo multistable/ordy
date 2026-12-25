@@ -35,9 +35,74 @@ file .importlinter
 |     app.moved
 contract folder kept
 ignored 0
-warning `app.plugin` forbids nothing: import-linter does not see its 3 files, since `app/plugin` and `app/plugin/impl` have no `__init__.py`. Add one to each: import-linter 2.16 and later refuse this contract.
+warning `app.plugin` forbids nothing: import-linter does not see it, since `app/plugin` and `app/plugin/impl` have no `__init__.py`. Add one to each: import-linter 2.16 and later refuse the whole file for this name, and judge none of its contracts.
 contract module kept
 ignored 0
-warning `app.rag.notion` forbids nothing: import-linter does not see its file, since `app/rag` has no `__init__.py`. Add one there: import-linter 2.16 and later refuse this contract.
-warning `app.moved` forbids nothing: no `.py` file that git lists goes by that name. Take it out, or name what took its place: import-linter 2.16 and later refuse this contract.
+warning `app.rag.notion` forbids nothing: import-linter does not see it, since `app/rag` has no `__init__.py`. Add one there: import-linter 2.16 and later refuse the whole file for this name, and judge none of its contracts.
+warning `app.moved` forbids nothing here: an import of it loads no file that git lists, and ordy reads no other. If it is gone, take it out, or name what took its place.
+end
+
+case forbidden-that-an-import-does-not-load
+path .
+file app/__init__.py
+file app/web.py
+| from app import gen, x
+file app/gen.py
+file app/x.py
+file app/x/y.py
+file app/my-kit/cut.py
+file app/bare/kit.py
+file .gitignore
+| /app/gen.py
+file .importlinter
+| [importlinter]
+| root_package = app
+|
+| [importlinter:contract:beside]
+| name = beside
+| type = forbidden
+| source_modules =
+|     app.web
+| forbidden_modules =
+|     app.x.y
+|
+| [importlinter:contract:dashed]
+| name = dashed
+| type = forbidden
+| source_modules =
+|     app.web
+| forbidden_modules =
+|     app.my-kit
+|
+| [importlinter:contract:own]
+| name = own
+| type = forbidden
+| source_modules =
+|     app.web
+| forbidden_modules =
+|     app.bare
+| as_packages = False
+|
+| [importlinter:contract:ignored]
+| name = ignored
+| type = forbidden
+| source_modules =
+|     app.web
+| forbidden_modules =
+|     app.gen
+contract beside kept
+ignored 0
+warning `app.x.y` forbids nothing here: an import of it loads no file that git lists, and ordy reads no other. If it is gone, take it out, or name what took its place.
+contract dashed kept
+ignored 0
+warning `app.my-kit` forbids nothing here: an import of it loads no file that git lists, and ordy reads no other. If it is gone, take it out, or name what took its place.
+contract own kept
+ignored 0
+warning `app.bare` forbids nothing here: an import of it loads no file that git lists, and ordy reads no other. If it is gone, take it out, or name what took its place.
+contract ignored broken
+pair app.web app.gen 1
+ignored 0
+warning `app.gen` forbids nothing here: an import of it loads no file that git lists, and ordy reads no other. If it is gone, take it out, or name what took its place.
+differs kept
+because git ignores `app/gen.py`, so that the check, which reads the files that git lists, holds no such module (3.5 of compat.md), where import-linter finds it on the disk
 end

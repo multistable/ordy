@@ -22,8 +22,8 @@ Warnings
 The dead contract
 -----------------
 
-- `shop.kit` forbids nothing: import-linter does not see its 2 files.
-- `shop.gone` forbids nothing: no file goes by that name.
+- `shop.kit` forbids nothing: import-linter does not see it, since `shop/kit` has no `__init__.py`.
+- `shop.gone` forbids nothing here: an import of it loads no file that git lists.
 
 The layered contract
 --------------------

@@ -118,9 +118,9 @@ pub enum NotWrittenCause {
     OneKind,
     /// An optional layer stands on no module.
     OptionalAbsent,
-    /// A forbidden module is one that the tree holds no file of.
+    /// A forbidden module is one by which an import loads no file of the tree.
     ForbidsNothing,
-    /// A forbidden module whose files import-linter does not see, which the rule names by its path, so that it is stricter.
+    /// A forbidden module that an import loads and import-linter does not see, which the rule names by its path, so that it is stricter.
     UnseenModule,
     /// A pattern names no module, so no rule can be written of it.
     MatchesNoModule,

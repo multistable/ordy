@@ -17,4 +17,4 @@ pub use finder::Unbuilt;
 pub(crate) use finder::{Table, walked};
 pub use packages::Packages;
 pub(crate) use resolve::Reader;
-pub(crate) use unseen::{Unseen, unseen};
+pub(crate) use unseen::{Lookup, Unseen};

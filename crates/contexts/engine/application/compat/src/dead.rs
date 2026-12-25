@@ -1,55 +1,41 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The forbidden modules of a check that forbid nothing, since import-linter sees no module of their name: each told in the warnings of its contract, whose verdict stays, with why it is dead and what to do about it (4.2 of `docs/spec/compat.md`).
 
-use std::collections::BTreeSet;
-
 use graph::{Graph, Role};
 
 use crate::contract::{Contract, Form};
+use crate::modules::Scope;
 use crate::report::{Report, Verdict};
-use crate::table::{Table, Unseen, unseen};
+use crate::table::{Lookup, Table, Unseen};
 use crate::translate::within;
 
-/// What comes of a name that import-linter does not see, in the versions
-/// that refuse one: the end of each warning.
-const REFUSED: &str = "import-linter 2.16 and later refuse this contract.";
-
-/// Returns the warning of the forbidden module `name`, of which the tree
-/// holds `held` in one folder of its root package.
+/// Returns the warning of the forbidden module `name`, which an import
+/// loads and import-linter does not see, as `held` says of one folder of its
+/// root package.
 fn unread(name: &str, held: &Unseen) -> String {
-    let files = match held.files {
-        1 => "its file".to_owned(),
-        many => format!("its {many} files"),
-    };
-    let (bare, add) = match held.bare.as_slice() {
-        [] => {
-            return format!(
-                "`{name}` forbids nothing: import-linter reads no file in `{}`. Take it out: {REFUSED}",
-                held.path
-            );
-        }
-        [one] => (format!("`{one}` has"), "one there"),
-        [one, other] => (format!("`{one}` and `{other}` have"), "one to each"),
-        [highest, below @ ..] => (
+    let highest = &held.highest;
+    let (bare, add) = match held.below.as_slice() {
+        [] => (format!("`{highest}` has"), "one there"),
+        [other] => (format!("`{highest}` and `{other}` have"), "one to each"),
+        below => (
             format!("`{highest}` and {} folders below it have", below.len()),
             "one to each",
         ),
     };
     format!(
-        "`{name}` forbids nothing: import-linter does not see {files}, since {bare} no `__init__.py`. Add {add}: {REFUSED}"
+        "`{name}` forbids nothing: import-linter does not see it, since {bare} no `__init__.py`. Add {add}: import-linter 2.16 and later refuse the whole file for this name, and judge none of its contracts."
     )
 }
 
-/// Returns the warnings of the forbidden module `name`, which `table` does
-/// not hold: one for each folder of its root package that holds something of
-/// it among `files`, the paths of the tree, or one where none does.
-fn told<R: Role>(table: &Table<R>, files: &BTreeSet<String>, name: &str) -> Vec<String> {
-    let tops = table.tops.iter();
-    let tops = tops.map(|(root, folder)| (root.as_str(), folder.as_str()));
-    let held = unseen(files, tops, name);
+/// Returns the warnings of the forbidden module `name`, read in `scope`,
+/// which grimp does not name: one for each of `tops`, its root package's
+/// folders, that holds a file of it that an import loads, as `lookup` says,
+/// or one where none does.
+fn told(lookup: &Lookup, tops: &[(String, String)], name: &str, scope: Scope) -> Vec<String> {
+    let held = lookup.unseen(tops, name, scope);
     if held.is_empty() {
         return vec![format!(
-            "`{name}` forbids nothing: no `.py` file that git lists goes by that name. Take it out, or name what took its place: {REFUSED}"
+            "`{name}` forbids nothing here: an import of it loads no file that git lists, and ordy reads no other. If it is gone, take it out, or name what took its place."
         )];
     }
     held.iter().map(|held| unread(name, held)).collect()
@@ -66,7 +52,7 @@ pub(crate) fn warned<R: Role>(
     report: &mut Report,
 ) {
     let rooted = |name: &str| table.tops.iter().any(|(root, _)| within(name, root));
-    let mut files: Option<BTreeSet<String>> = None;
+    let mut lookup = None;
     for (contract, checked) in contracts.iter().zip(&mut report.contracts) {
         let (Form::Forbidden(form), Verdict::Kept | Verdict::Broken) =
             (&contract.form, &checked.verdict)
@@ -75,14 +61,11 @@ pub(crate) fn warned<R: Role>(
         };
         for target in &form.targets {
             let name = &target.0;
-            if target.is_wild() || !rooted(name) || table.holds(name) {
-                continue;
+            if !target.is_wild() && rooted(name) && !table.holds(name) {
+                let lookup = lookup.get_or_insert_with(|| Lookup::of(graph));
+                let told = told(lookup, &table.tops, name, form.scope);
+                checked.warnings.extend(told);
             }
-            let files = files.get_or_insert_with(|| {
-                let paths = graph.files().filter_map(|file| graph.path(file));
-                paths.map(str::to_owned).collect()
-            });
-            checked.warnings.extend(told(table, files, name));
         }
     }
 }

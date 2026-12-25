@@ -299,9 +299,9 @@ fn avoiding(to: &Written) -> Option<Vec<String>> {
 /// where a pair of patterns overlaps in no one module, the modules grouped
 /// as the tree holds them, as [`tangled`] writes them. A forbidden module
 /// inside the root packages that compat does not see is written by the path
-/// of what the tree holds of it, and listed, since the rule is then stricter
-/// than the contract; one that the tree does not hold cannot be written, and
-/// is left; and a contract whose pairs of a module inside another no
+/// of what an import of it loads, and listed, since the rule is then stricter
+/// than the contract; one by which an import loads nothing cannot be written,
+/// and is left; and a contract whose pairs of a module inside another no
 /// one rule writes is not migrated, as [`INNER`] says.
 pub(super) fn forbidden<R: Role>(
     drafting: &Drafting<'_, '_, '_, R>,

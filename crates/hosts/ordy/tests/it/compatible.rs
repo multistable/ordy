@@ -12,6 +12,7 @@
 //! each `warning` that the program gives, which 2.15 gives for an ignored
 //! import alone, and `differs` with the program's verdict and `because`; and `end`.
 
+mod dead;
 mod owed;
 
 use std::path::Path;
@@ -452,6 +453,6 @@ fn every_recorded_tree_is_answered_as_import_linter_answered_it() {
             .collect()
     });
 
-    assert_eq!(recorded.len(), 110);
+    assert_eq!(recorded.len(), 111);
     assert!(found.is_empty(), "{found:#?}");
 }

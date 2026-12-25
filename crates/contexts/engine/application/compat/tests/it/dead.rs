@@ -7,7 +7,10 @@ use ordy_compat::{Given, Verdict, check, options};
 
 use super::migrated::tree;
 
-/// Returns the verdict and the warnings of a contract that keeps `source` from `forbidden`, below a session of the root package `root` on the tree of `snapshot`, whose roots stand in `folders`.
+/// A file of a tree: its path and, where an import statement can name it, its module.
+type File = (&'static str, Option<&'static str>);
+
+/// Returns the verdict and the warnings of a contract, with `more` in it, that keeps `source` from `forbidden`, of the root package `root` on the tree of `snapshot`, whose roots stand in `folders`.
 #[expect(
     clippy::unwrap_used,
     reason = "a contract that a test writes and that does not read fails the test, as an assertion does"
@@ -16,10 +19,11 @@ fn told(
     snapshot: &Snapshot,
     folders: &[&str],
     (root, source, forbidden): (&str, &str, &[&str]),
+    more: &str,
 ) -> (Verdict, Vec<String>) {
     let forbidden = forbidden.join("\n    ");
     let file = format!(
-        "[importlinter]\nroot_package = {root}\ninclude_external_packages = True\n\n[importlinter:contract:one]\nname = One\ntype = forbidden\nsource_modules = {source}\nforbidden_modules =\n    {forbidden}\n"
+        "[importlinter]\nroot_package = {root}\ninclude_external_packages = True\n\n[importlinter:contract:one]\nname = One\ntype = forbidden\nsource_modules = {source}\nforbidden_modules =\n    {forbidden}\n{more}"
     );
     let graph: Graph<'_, Head> = Graph::of(snapshot);
     let folders: Vec<String> = folders.iter().map(|folder| (*folder).to_owned()).collect();
@@ -29,22 +33,14 @@ fn told(
     (checked.verdict, checked.warnings)
 }
 
-/// Returns the tree of the package `api/app`, whose modules `a` and `b` stand beside `more`, each a path below `api` and its module, where `a` imports each of `imported`.
-fn app(more: &[(&str, &str)], imported: &[&str]) -> Snapshot {
+/// Returns the tree of the package `api/app`, whose modules `a` and `b` stand beside `more`, where `a` imports each of `imported`.
+fn app(more: &[File], imported: &[&str]) -> Snapshot {
     let own = [
-        ("app/__init__.py", "app"),
-        ("app/a.py", "app.a"),
-        ("app/b.py", "app.b"),
+        ("api/app/__init__.py", Some("app")),
+        ("api/app/a.py", Some("app.a")),
+        ("api/app/b.py", Some("app.b")),
     ];
-    let files: Vec<(String, &str)> = own
-        .iter()
-        .chain(more)
-        .map(|(path, module)| (format!("api/{path}"), *module))
-        .collect();
-    let files: Vec<(&str, Option<&str>)> = files
-        .iter()
-        .map(|(path, module)| (path.as_str(), Some(*module)))
-        .collect();
+    let files: Vec<File> = own.iter().chain(more).copied().collect();
     let imports: Vec<_> = imported
         .iter()
         .map(|to| ("api/app/a.py", *to, AtImport))
@@ -52,148 +48,144 @@ fn app(more: &[(&str, &str)], imported: &[&str]) -> Snapshot {
     tree(&files, &imports)
 }
 
-/// The files of `app.plugin`, a folder with no `__init__.py` that holds one with it, `models`, and three without, `impl`, `tools` and `tools/web`; and `app.rag.notion`, a module's file in a folder with none.
-const BARE: [(&str, &str); 7] = [
-    ("app/plugin/base.py", "app.plugin.base"),
-    ("app/plugin/impl/base.py", "app.plugin.impl.base"),
-    ("app/plugin/impl/http.py", "app.plugin.impl.http"),
-    ("app/plugin/models/__init__.py", "app.plugin.models"),
-    ("app/plugin/tools/web/page.py", "app.plugin.tools.web.page"),
-    ("app/rag/notion.py", "app.rag.notion"),
-    ("app/rag/other.py", "app.rag.other"),
+/// Returns the verdict and the warnings of a contract that keeps `app.a` from `forbidden` on the tree of `snapshot`, which [`app`] makes.
+fn of_a(snapshot: &Snapshot, forbidden: &[&str]) -> (Verdict, Vec<String>) {
+    told(snapshot, &["api"], ("app", "app.a", forbidden), "")
+}
+
+/// The files of `app.plugin`, a folder with no `__init__.py` that holds one with it, `models`, three without, `impl`, `tools` and `tools/web`, and one whose files no import names, `my-kit`; and `app.rag.notion`, a module's file in a folder with none.
+const BARE: [File; 8] = [
+    ("api/app/plugin/base.py", Some("app.plugin.base")),
+    ("api/app/plugin/impl/base.py", Some("app.plugin.impl.base")),
+    ("api/app/plugin/impl/http.py", Some("app.plugin.impl.http")),
+    (
+        "api/app/plugin/models/__init__.py",
+        Some("app.plugin.models"),
+    ),
+    ("api/app/plugin/my-kit/cut.py", None),
+    (
+        "api/app/plugin/tools/web/page.py",
+        Some("app.plugin.tools.web.page"),
+    ),
+    ("api/app/rag/notion.py", Some("app.rag.notion")),
+    ("api/app/rag/other.py", Some("app.rag.other")),
 ];
 
-/// What each warning ends with.
-const REFUSED: &str = "import-linter 2.16 and later refuse this contract.";
+/// Returns the warning of `name`, which import-linter does not see since `folders` lack an `__init__.py`, to add as `add` says.
+fn unseen(name: &str, folders: &str, add: &str) -> String {
+    format!(
+        "`{name}` forbids nothing: import-linter does not see it, since {folders} no `__init__.py`. Add {add}: import-linter 2.16 and later refuse the whole file for this name, and judge none of its contracts."
+    )
+}
 
-/// A forbidden name whose files stand in a folder that import-linter does not enter is told with every folder that lacks an `__init__.py`, above the name and below it, and its contract keeps 2.15's verdict, whether or not an import of the name stands.
+/// Returns the warning of `name`, by which an import loads nothing.
+fn gone(name: &str) -> String {
+    format!(
+        "`{name}` forbids nothing here: an import of it loads no file that git lists, and ordy reads no other. If it is gone, take it out, or name what took its place."
+    )
+}
+
+/// A forbidden name that an import loads from a folder that import-linter does not enter is told with every folder that lacks an `__init__.py`, above the name and below it, and its contract keeps 2.15's verdict, whether or not an import of the name stands.
 ///
 /// Scenario: on [`BARE`], each of `app.plugin`, `app.plugin.impl`, `app.plugin.models` and `app.rag.notion` forbidden to `app.a`, which imports nothing; then `app.plugin` and `app.rag.notion` with an import of each by `app.a`; and with one of `app.b`, forbidden too.
 ///
 /// Expected behavior:
-/// - `app.plugin` is told with its five files, its own folder and the three below it; `app.plugin.impl` with its two files and the two folders; `app.plugin.models`, which has an `__init__.py`, and `app.rag.notion` with their one file and the folder above;
+/// - `app.plugin` is told with its own folder and the three below it, `my-kit` not among them; `app.plugin.impl` with the two folders; `app.plugin.models`, which has an `__init__.py`, and `app.rag.notion` with the folder above;
 /// - each contract is kept, and so it is once `app.a` imports what it forbids, with the same warnings;
 /// - the one that also forbids `app.b` is broken by that import alone, with its warning.
 #[test]
 fn a_forbidden_name_in_a_folder_with_no_init_is_told_with_each_folder_that_lacks_one() {
     let still = app(&BARE, &[]);
-    let one = |snapshot: &Snapshot, forbidden: &[&str]| {
-        told(snapshot, &["api"], ("app", "app.a", forbidden))
-    };
-    let plugin = format!(
-        "`app.plugin` forbids nothing: import-linter does not see its 5 files, since `api/app/plugin` and 3 folders below it have no `__init__.py`. Add one to each: {REFUSED}"
+    let plugin = unseen(
+        "app.plugin",
+        "`api/app/plugin` and 3 folders below it have",
+        "one to each",
     );
-    let notion = format!(
-        "`app.rag.notion` forbids nothing: import-linter does not see its file, since `api/app/rag` has no `__init__.py`. Add one there: {REFUSED}"
+    let implementation = unseen(
+        "app.plugin.impl",
+        "`api/app/plugin` and `api/app/plugin/impl` have",
+        "one to each",
     );
+    let models = unseen("app.plugin.models", "`api/app/plugin` has", "one there");
+    let notion = unseen("app.rag.notion", "`api/app/rag` has", "one there");
 
-    assert_eq!(
-        one(&still, &["app.plugin"]),
-        (Verdict::Kept, vec![plugin.clone()])
-    );
-    assert_eq!(
-        one(&still, &["app.plugin.impl"]),
-        (
-            Verdict::Kept,
-            vec![format!(
-                "`app.plugin.impl` forbids nothing: import-linter does not see its 2 files, since `api/app/plugin` and `api/app/plugin/impl` have no `__init__.py`. Add one to each: {REFUSED}"
-            )]
-        )
-    );
-    assert_eq!(
-        one(&still, &["app.plugin.models"]),
-        (
-            Verdict::Kept,
-            vec![format!(
-                "`app.plugin.models` forbids nothing: import-linter does not see its file, since `api/app/plugin` has no `__init__.py`. Add one there: {REFUSED}"
-            )]
-        )
-    );
-    assert_eq!(
-        one(&still, &["app.rag.notion"]),
-        (Verdict::Kept, vec![notion.clone()])
-    );
+    let cases = [
+        ("app.plugin", &plugin),
+        ("app.plugin.impl", &implementation),
+        ("app.plugin.models", &models),
+        ("app.rag.notion", &notion),
+    ];
+    for (name, warning) in cases {
+        let kept = (Verdict::Kept, vec![warning.clone()]);
+        assert_eq!(of_a(&still, &[name]), kept);
+    }
 
-    let imported = app(&BARE, &["api/app/plugin/base.py", "api/app/rag/notion.py"]);
+    let imported = [BARE[0].0, BARE[6].0];
     assert_eq!(
-        one(&imported, &["app.plugin", "app.rag.notion"]),
+        of_a(&app(&BARE, &imported), &["app.plugin", "app.rag.notion"]),
         (Verdict::Kept, vec![plugin, notion.clone()])
     );
-    let broken = app(&BARE, &["api/app/b.py"]);
     assert_eq!(
-        one(&broken, &["app.b", "app.rag.notion"]),
+        of_a(&app(&BARE, &["api/app/b.py"]), &["app.b", "app.rag.notion"]),
         (Verdict::Broken, vec![notion])
     );
 }
 
-/// A forbidden name that nothing of the tree goes by is told as one to take out, and a name that import-linter sees, that is outside the root packages or that is a pattern is told nothing of.
+/// A forbidden name by which an import loads no file is told as one that may be gone, whatever stands at its place, and a name that import-linter sees, that is outside the root packages or that is a pattern is told nothing of.
 ///
-/// Scenario: on [`BARE`], `app.a` kept from `app.gone`, from `app.plugin.gone`, below a folder that import-linter does not enter, and from `app.a.gone`, below a module; from `app.my-kit`, a folder whose name is no identifier; and from `app.b`, `requests`, which nothing imports, and `app.gone.*`.
+/// Scenario: on [`BARE`], `app.a` kept from `app.gone`, from `app.plugin.gone`, below a folder that import-linter does not enter, from `app.a.gone`, below a module, and from `app.plugin.my-kit`, whose file no import names; from `app.x.y`, of the file `app/x/y.py` beside the module `app/x.py`, which Python loads in place of the folder; and from `app.b`, `requests`, which nothing imports, and `app.gone.*`.
 ///
 /// Expected behavior:
-/// - each of the first three is told as a name that no file goes by, and the fourth as a folder in which import-linter reads no file;
+/// - each of the first five is told so, and none is told to add an `__init__.py`;
 /// - the last contract gives no warning, and each is kept.
 #[test]
-fn a_forbidden_name_that_nothing_goes_by_is_told_as_one_to_take_out() {
-    let kit = [("app/my-kit/cut.py", "app.my-kit.cut")];
-    let files: Vec<(&str, &str)> = BARE.iter().chain(&kit).copied().collect();
+fn a_forbidden_name_by_which_an_import_loads_nothing_is_told_as_one_that_may_be_gone() {
+    let beside = [("api/app/x.py", Some("app.x")), ("api/app/x/y.py", None)];
+    let files: Vec<File> = BARE.iter().chain(&beside).copied().collect();
     let still = app(&files, &[]);
-    let one = |forbidden: &[&str]| told(&still, &["api"], ("app", "app.a", forbidden));
-    let gone = |name: &str| {
-        format!(
-            "`{name}` forbids nothing: no `.py` file that git lists goes by that name. Take it out, or name what took its place: {REFUSED}"
-        )
-    };
 
-    let names = ["app.gone", "app.plugin.gone", "app.a.gone"];
-    let told = names.map(gone);
-    assert_eq!(one(&names), (Verdict::Kept, told.to_vec()));
+    let names = [
+        "app.gone",
+        "app.plugin.gone",
+        "app.a.gone",
+        "app.plugin.my-kit",
+        "app.x.y",
+    ];
     assert_eq!(
-        one(&["app.my-kit"]),
-        (
-            Verdict::Kept,
-            vec![format!(
-                "`app.my-kit` forbids nothing: import-linter reads no file in `api/app/my-kit`. Take it out: {REFUSED}"
-            )]
-        )
+        of_a(&still, &names),
+        (Verdict::Kept, names.map(gone).to_vec())
     );
     assert_eq!(
-        one(&["app.b", "requests", "app.gone.*"]),
+        of_a(&still, &["app.b", "requests", "app.gone.*"]),
         (Verdict::Kept, Vec::new())
     );
 }
 
-/// Where a file and a folder go by one forbidden name, what Python loads by it is told: the file, unless the folder has an `__init__.py`.
+/// A contract that does not read its modules as packages means a package's own file alone, and so does its warning.
 ///
-/// Scenario: in `app/both`, which has no `__init__.py`, `m.py` beside the folder `m` with none, which holds two files, and `p.py` beside the package `p`, which holds two with its own; `app.a` kept from each.
+/// Scenario: on [`BARE`], `app.a` kept with `as_packages = False` from `app.plugin`, a folder with no file of its own, and from `app.plugin.models` and `app.rag.notion`, which each have one.
 ///
 /// Expected behavior:
-/// - `app.both.m` is told with its one file, and `app.both.p` with the two of its folder, each with the folder `app/both` alone.
+/// - `app.plugin` is told as a name by which an import loads no file;
+/// - each other is told with the folder above, as where the contract reads packages.
 #[test]
-fn of_a_file_and_a_folder_of_one_dead_name_the_one_that_python_loads_is_told() {
-    let files = [
-        ("app/both/m.py", "app.both.m"),
-        ("app/both/m/n.py", "app.both.m.n"),
-        ("app/both/m/o.py", "app.both.m.o"),
-        ("app/both/p.py", "app.both.p"),
-        ("app/both/p/__init__.py", "app.both.p"),
-        ("app/both/p/q.py", "app.both.p.q"),
-    ];
+fn a_contract_on_modules_alone_is_warned_of_their_own_files_alone() {
+    let names = ["app.plugin", "app.plugin.models", "app.rag.notion"];
 
     let (_, warnings) = told(
-        &app(&files, &[]),
+        &app(&BARE, &[]),
         &["api"],
-        ("app", "app.a", &["app.both.m", "app.both.p"]),
+        ("app", "app.a", &names),
+        "as_packages = False\n",
     );
 
-    let one = |name: &str, files: &str| {
-        format!(
-            "`{name}` forbids nothing: import-linter does not see its {files}, since `api/app/both` has no `__init__.py`. Add one there: {REFUSED}"
-        )
-    };
     assert_eq!(
         warnings,
-        [one("app.both.m", "file"), one("app.both.p", "2 files")]
+        [
+            gone("app.plugin"),
+            unseen("app.plugin.models", "`api/app/plugin` has", "one there"),
+            unseen("app.rag.notion", "`api/app/rag` has", "one there"),
+        ]
     );
 }
 
@@ -213,23 +205,22 @@ fn a_dead_name_is_told_in_each_folder_of_its_root_package_and_of_a_judged_contra
         ("two/ns/mid/deep/__init__.py", None),
         ("two/ns/mid/deep/bare/y.py", Some("ns.mid.deep.bare.y")),
     ];
+    let name = "ns.mid.deep.bare";
 
     let (_, warnings) = told(
         &tree(&files, &[]),
         &["one", "two"],
-        ("ns", "ns.top", &["ns.mid.deep.bare"]),
+        ("ns", "ns.top", &[name]),
+        "",
     );
     let unjudged = told(
         &app(&BARE, &[]),
         &["api"],
         ("app", "app.away", &["app.gone"]),
+        "",
     );
 
-    let folder = |at: &str| {
-        format!(
-            "`ns.mid.deep.bare` forbids nothing: import-linter does not see its file, since `{at}/ns/mid/deep/bare` has no `__init__.py`. Add one there: {REFUSED}"
-        )
-    };
+    let folder = |at: &str| unseen(name, &format!("`{at}/ns/mid/deep/bare` has"), "one there");
     assert_eq!(warnings, [folder("one"), folder("two")]);
     assert_eq!(
         unjudged,

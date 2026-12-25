@@ -65,8 +65,8 @@ pub(super) fn broken() -> Checked {
 pub(super) fn warned() -> Checked {
     let mut dead = contract("dead", "forbidden", Verdict::Kept);
     dead.warnings = vec![
-        "`shop.kit` forbids nothing: import-linter does not see its 2 files.".to_owned(),
-        "`shop.gone` forbids nothing: no file goes by that name.".to_owned(),
+        "`shop.kit` forbids nothing: import-linter does not see it, since `shop/kit` has no `__init__.py`.".to_owned(),
+        "`shop.gone` forbids nothing here: an import of it loads no file that git lists.".to_owned(),
     ];
     let mut layers = contract("layered", "layers", Verdict::Broken);
     layers.warnings = vec!["No matches for ignored import shop.a -> shop.b.".to_owned()];

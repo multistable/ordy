@@ -97,7 +97,7 @@ pub(super) fn outside<R: Role>(drafting: &Drafting<'_, '_, '_, R>, name: &str) -
 /// Returns the module `name` written in `scope`: by the paths of its
 /// files, where a root package holds it; as `Places::beyond` writes it,
 /// where it is an external package ([`outside`]); as `Places::unseen` writes
-/// it, where compat does not see what the tree holds of it; else none.
+/// it, where an import loads it and compat does not see it; else none.
 pub(super) fn written<R: Role>(
     drafting: &Drafting<'_, '_, '_, R>,
     name: &str,

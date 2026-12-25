@@ -2,4 +2,4 @@
 kind = "fixed"
 breaks = false
 surfaces = ["ordy rules migrate", "migration.v0"]
-text = "`ordy rules migrate` names by its path a forbidden module whose files import-linter does not see, as in a folder with no `__init__.py`, and lists it under the new cause `unseen_module`: so its rule refuses an import that the contract let through, and may owe some that stand. It left the name out as `forbids_nothing`, which now says only that the tree holds no file of the module; if you have migrated already, look there for a name whose folder stands, and add its path to the rule."
+text = "`ordy rules migrate` names by its path a forbidden module that an import loads and import-linter does not see, as in a folder with no `__init__.py`, and lists it under the new cause `unseen_module`: so its rule refuses an import that the contract let through, and may owe some that stand. It left the name out as `forbids_nothing`, which now says only that an import of the module loads no file of the tree; if you have migrated already, look there for a name whose folder stands, and add its path to the rule."
