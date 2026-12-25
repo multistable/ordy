@@ -2,7 +2,7 @@
 //! The spelling of a check in the compatible reading: the engine's report of import-linter's contracts, in the published language (section 5 of `docs/spec/compat.md`).
 
 use compat::{Checked as Contract, Report, Verdict};
-use formats::{Compatible, Cycle, Judged, Judgment, PROGRAM, Pair, Revision};
+use formats::{Compatible, Cycle, Judged, Judgment, PROGRAM, Pair, Revision, Unseen};
 
 use super::refused::Refused;
 use crate::compatible::Checked;
@@ -52,6 +52,7 @@ fn spelled(checked: &Checked, version: &str, revision: Option<&str>) -> Compatib
         dependencies,
         contracts,
         twice,
+        unseen,
     } = &checked.report;
     Compatible {
         producer: format!("{PROGRAM} {version}"),
@@ -63,6 +64,10 @@ fn spelled(checked: &Checked, version: &str, revision: Option<&str>) -> Compatib
         dependencies: *dependencies,
         judged: contracts.iter().map(judged).collect(),
         twice: twice.clone(),
+        unseen: Unseen {
+            files: unseen.files,
+            folders: unseen.folders.clone(),
+        },
     }
 }
 

@@ -4,6 +4,7 @@
 
 case forbidden-in-folders-with-no-init
 path .
+unseen 4 app/plugin app/plugin/impl app/rag
 file app/__init__.py
 file app/web.py
 | from app.plugin.impl import base
@@ -44,6 +45,7 @@ end
 
 case forbidden-that-an-import-does-not-load
 path .
+unseen 1 app/bare
 file app/__init__.py
 file app/web.py
 | from app import gen, x
@@ -105,4 +107,31 @@ ignored 0
 warning `app.gen` forbids nothing here: an import of it loads no file that git lists, and ordy reads no other. If it is gone, take it out, or name what took its place.
 differs kept
 because git ignores `app/gen.py`, so that the check, which reads the files that git lists, holds no such module (3.5 of compat.md), where import-linter finds it on the disk
+end
+
+case forbidden-below-a-root-package-inside-another
+path .
+unseen 1 app/ns/deep/bare
+file app/__init__.py
+file app/web.py
+| from app.ns.deep.bare import x
+file app/ns/deep/__init__.py
+file app/ns/deep/bare/x.py
+file .importlinter
+| [importlinter]
+| root_packages =
+|     app
+|     app.ns
+|
+| [importlinter:contract:nested]
+| name = nested
+| type = forbidden
+| source_modules =
+|     app.web
+| forbidden_modules =
+|     app.ns.deep.bare
+| allow_indirect_imports = True
+contract nested kept
+ignored 0
+warning `app.ns.deep.bare` forbids nothing: import-linter does not see it, since `app/ns/deep/bare` has no `__init__.py`. Add one there: import-linter 2.16 and later refuse the whole file for this name, and judge none of its contracts.
 end

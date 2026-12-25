@@ -2,7 +2,7 @@
 //! The checks in the compatible reading that the stand-in answers: contracts kept, broken, not judged and warned of.
 
 use run::Checked;
-use run::compat::{Checked as Contract, Nominated, Pair, Report, Verdict};
+use run::compat::{Checked as Contract, Nominated, Pair, Report, Unseen, Verdict};
 
 /// Returns a contract `id` of the type `kind`, with the verdict `verdict` and nothing else.
 pub(super) fn contract(id: &str, kind: &str, verdict: Verdict) -> Contract {
@@ -28,11 +28,21 @@ pub(super) fn checked(contracts: Vec<Contract>, twice: &[&str]) -> Checked {
             dependencies: 9,
             contracts,
             twice: twice.iter().map(|id| (*id).to_owned()).collect(),
+            unseen: Unseen::default(),
         },
     }
 }
 
-/// Returns a check whose contracts are broken: a `layers` contract by one pair with one chain and two children that no layer declares, having left out an import, and an `acyclic_siblings` contract by one nominated import; and a custom one, not judged.
+/// Returns `checked`, whose `files` files import-linter does not see for want of an `__init__.py` in each of `folders`.
+fn with_unseen(mut checked: Checked, files: usize, folders: &[&str]) -> Checked {
+    checked.report.unseen = Unseen {
+        files,
+        folders: folders.iter().map(|folder| (*folder).to_owned()).collect(),
+    };
+    checked
+}
+
+/// Returns a check whose contracts are broken: a `layers` contract by one pair with one chain and two children that no layer declares, having left out an import, and an `acyclic_siblings` contract by one nominated import; and a custom one, not judged; with one file that import-linter does not see.
 pub(super) fn broken() -> Checked {
     let mut layers = contract("layered", "layers", Verdict::Broken);
     layers.ignored = 1;
@@ -55,13 +65,11 @@ pub(super) fn broken() -> Checked {
     });
     let custom =
         Verdict::NotJudged("its type, `shop.Custom`, is no type of import-linter's own".to_owned());
-    checked(
-        vec![layers, siblings, contract("mine", "shop.Custom", custom)],
-        &[],
-    )
+    let contracts = vec![layers, siblings, contract("mine", "shop.Custom", custom)];
+    with_unseen(checked(contracts, &[]), 1, &["shop/jobs"])
 }
 
-/// Returns a check whose contracts give warnings: a `forbidden` one that is kept, of two modules that it does not see, one that gives none, and a `layers` contract, broken by a pair, of an ignored import that matches nothing.
+/// Returns a check whose contracts give warnings: a `forbidden` one that is kept, of two modules that it does not see, one that gives none, and a `layers` contract, broken by a pair, of an ignored import that matches nothing; with files that import-linter does not see in more folders than a rendering lists.
 pub(super) fn warned() -> Checked {
     let mut dead = contract("dead", "forbidden", Verdict::Kept);
     dead.warnings = vec![
@@ -76,5 +84,19 @@ pub(super) fn warned() -> Checked {
         chains: vec![vec!["shop.db".to_owned(), "shop.web".to_owned()]],
     });
     let quiet = contract("quiet", "forbidden", Verdict::Kept);
-    checked(vec![dead, quiet, layers], &[])
+    let folders = [
+        "shop/api",
+        "shop/api/v1",
+        "shop/api/v2",
+        "shop/bills",
+        "shop/kit",
+        "shop/mail",
+        "shop/pay",
+        "shop/pay/cards",
+        "shop/search",
+        "shop/stock",
+        "shop/tax",
+        "shop/users",
+    ];
+    with_unseen(checked(vec![dead, quiet, layers], &[]), 31, &folders)
 }

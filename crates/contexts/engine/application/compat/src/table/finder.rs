@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! grimp 3.20's module table, read from the graph's files: the folders that each root package is found in on a path of the graph's roots, as `importlib.util.find_spec` finds them, and the modules that grimp's finder names in them (3.5 of `docs/spec/compat.md`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use graph::{FileId, Graph, Role, TOP};
+
+use crate::report::Unseen;
 
 /// What a dotted name is found to be on the path, as Python's path finder
 /// finds it.
@@ -53,12 +55,18 @@ impl fmt::Display for Unbuilt {
 }
 
 /// grimp's modules: each by its name, with the files that give it, none
-/// for a namespace package; and the name of each file that grimp reads.
+/// for a namespace package; the name of each file that grimp reads; and
+/// each that it leaves out for want of an `__init__.py`.
 pub(crate) struct Table<R: Role> {
     /// Each module, by its name, with the files that give it.
     pub(crate) modules: BTreeMap<String, Vec<FileId<R>>>,
     /// Each file that grimp reads, with its module's name.
     pub(crate) names: BTreeMap<FileId<R>, String>,
+    /// Each file that the walk of a root package leaves out, whether or not
+    /// another's reads it, with the folders for want of whose `__init__.py`
+    /// it does, highest first: those that hold none, inside a package, on
+    /// the way from the innermost such root package.
+    pub(crate) bare: BTreeMap<FileId<R>, Vec<String>>,
     /// Each root package with a folder that it is found in, in the order
     /// that they are walked.
     pub(crate) tops: Vec<(String, String)>,
@@ -179,7 +187,9 @@ impl<'bytes, R: Role> Paths<'bytes, R> {
     /// walk from it meets, and each folder above such a file that is
     /// outside every package with an `__init__.py`, a namespace package. A
     /// folder whose name is no identifier is not walked, nor is one with
-    /// no `__init__.py` inside such a package. A package's `__init__.py`
+    /// no `__init__.py` inside such a package, whose files `table` keeps
+    /// apart with the folders that hold none, unless a module takes the
+    /// name of one, which no import then enters. A package's `__init__.py`
     /// is not read where a file of the package's name with `.py` stands
     /// beside its folder: grimp reads that file for the package's module,
     /// which the walk meets below the root package and which is the root
@@ -195,6 +205,7 @@ impl<'bytes, R: Role> Paths<'bytes, R> {
             let mut portion = false;
             let mut namespaces = Vec::new();
             let mut walked = true;
+            let mut bare = Vec::new();
             for at in 0..=parts.len() {
                 if let Some(part) = at.checked_sub(1).and_then(|before| parts.get(before)) {
                     if !facts::identifier(part) {
@@ -205,8 +216,11 @@ impl<'bytes, R: Role> Paths<'bytes, R> {
                 }
                 let init = self.holds(&joined(&place, "__init__.py"));
                 if portion && !init {
-                    walked = false;
-                    break;
+                    if self.beside(&place).is_some() {
+                        walked = false;
+                        break;
+                    }
+                    bare.push(place.clone());
                 }
                 portion |= init;
                 if !portion {
@@ -234,6 +248,13 @@ impl<'bytes, R: Role> Paths<'bytes, R> {
             } else {
                 module = format!("{module}.{stem}");
             }
+            if !bare.is_empty() {
+                let held = table.bare.entry(file).or_default();
+                if held.is_empty() || bare.len() < held.len() {
+                    *held = bare;
+                }
+                continue;
+            }
             table.modules.entry(module.clone()).or_default().push(file);
             table.names.entry(file).or_insert(module);
             for taken in namespaces {
@@ -251,11 +272,7 @@ pub(crate) fn walked<'package, R: Role>(
     packages: impl Iterator<Item = (&'package str, &'package str)>,
 ) -> Table<R> {
     let paths = Paths::of(graph);
-    let mut table = Table {
-        modules: BTreeMap::new(),
-        names: BTreeMap::new(),
-        tops: Vec::new(),
-    };
+    let mut table = Table::empty();
     for (name, folder) in packages {
         paths.walk(name, folder, &mut table);
     }
@@ -263,6 +280,16 @@ pub(crate) fn walked<'package, R: Role>(
 }
 
 impl<R: Role> Table<R> {
+    /// Returns the table of no root package.
+    const fn empty() -> Self {
+        Self {
+            modules: BTreeMap::new(),
+            names: BTreeMap::new(),
+            bare: BTreeMap::new(),
+            tops: Vec::new(),
+        }
+    }
+
     /// Returns grimp's modules of the root packages `roots` on the path of
     /// the folders `folders`, in their order, from the files of `graph`.
     ///
@@ -284,11 +311,7 @@ impl<R: Role> Table<R> {
                 return Err(Unbuilt::Module(root.clone()));
             }
         }
-        let mut table = Self {
-            modules: BTreeMap::new(),
-            names: BTreeMap::new(),
-            tops: Vec::new(),
-        };
+        let mut table = Self::empty();
         for (root, spec) in roots.iter().zip(specs) {
             let portions = match spec {
                 None | Some((Spec::Module, _)) => return Err(Unbuilt::Missing(root.clone())),
@@ -301,6 +324,33 @@ impl<R: Role> Table<R> {
             }
         }
         Ok(table)
+    }
+
+    /// Returns whether a root package stands at `folder`, which has no
+    /// `__init__.py`, or right in it: with one here, import-linter could
+    /// refuse that root package, as one inside a regular package.
+    pub(crate) fn barred(&self, folder: &str) -> bool {
+        self.tops.iter().any(|(_, top)| {
+            let above = top.rsplit_once('/').map(|(above, _)| above);
+            top == folder || above == Some(folder)
+        })
+    }
+
+    /// Returns how many files no root package's walk reads for want of an
+    /// `__init__.py`, and each folder that holds none, one in each of which
+    /// has grimp read them all: none of a file below a folder that is
+    /// [`barred`](Self::barred).
+    pub(crate) fn unseen(&self) -> Unseen {
+        let left = |file, bare: &[String]| {
+            !self.names.contains_key(file) && !bare.iter().any(|folder| self.barred(folder))
+        };
+        let told = self.bare.iter().filter(|(file, bare)| left(file, bare));
+        let told: Vec<_> = told.map(|(_, bare)| bare).collect();
+        let folders: BTreeSet<&String> = told.iter().copied().flatten().collect();
+        Unseen {
+            files: told.len(),
+            folders: folders.into_iter().cloned().collect(),
+        }
     }
 
     /// Returns whether grimp holds the module `name`.

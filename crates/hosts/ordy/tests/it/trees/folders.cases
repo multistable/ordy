@@ -39,6 +39,7 @@ end
 
 case folder-without-init-inside-a-regular-package
 path .
+unseen 2 pkg/a/orphan
 file pkg/__init__.py
 file pkg/a/__init__.py
 file pkg/a/orphan/x.py
@@ -120,6 +121,7 @@ end
 
 case scripts-folder-without-init-in-a-package
 path .
+unseen 1 pkg/scripts
 file pkg/__init__.py
 file pkg/a.py
 file pkg/b.py
@@ -293,6 +295,7 @@ end
 
 case folder-without-init-importing-a-sibling
 path .
+unseen 1 pkg/a/orphan
 file .importlinter
 | [importlinter]
 | root_package = pkg

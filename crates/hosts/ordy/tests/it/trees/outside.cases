@@ -620,6 +620,7 @@ end
 case another-root-inside-the-root-package
 path .
 path pkg/vendor
+unseen 1 pkg/vendor
 file pkg/__init__.py
 file pkg/b.py
 file pkg/c.py

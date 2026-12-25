@@ -9,6 +9,7 @@ use super::{cases, migrated};
 ///
 /// Expected behavior:
 /// - on the first tree, whose folders with no `__init__.py` are imported, both contracts are migrated, and broken by their rules;
+/// - on the third, where a root package stands inside another, it is migrated too, and broken by its rule;
 /// - on the second, none is migrated of those that forbid a file beside a module of its folder's name, a folder whose name is no identifier, a folder that is no package with `as_packages = False`, and a module that git ignores;
 /// - the check finds no fault in what was written.
 #[test]
@@ -22,6 +23,7 @@ fn a_rule_on_a_module_that_import_linter_does_not_see_is_one_that_a_check_takes(
     let wanted = [
         vec!["folder broken".to_owned(), "module broken".to_owned()],
         nothing.to_vec(),
+        vec!["nested broken".to_owned()],
     ];
     assert_eq!(found.collect::<Vec<_>>(), wanted);
 }

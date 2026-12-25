@@ -3,7 +3,7 @@
 
 use serde_json::{Value, json};
 
-use crate::{COMPATIBLE_SCHEMA, Compatible, Cycle, Judged, Judgment, Pair, Revision};
+use crate::{COMPATIBLE_SCHEMA, Compatible, Cycle, Judged, Judgment, Pair, Revision, Unseen};
 
 /// Returns whether `value` meets the committed schema of the result.
 fn valid(value: &Value) -> bool {
@@ -36,6 +36,7 @@ fn checked(judged: Vec<Judged>, twice: &[&str]) -> Compatible {
         dependencies: 30,
         judged,
         twice: twice.iter().map(|id| (*id).to_owned()).collect(),
+        unseen: Unseen::default(),
     }
 }
 
@@ -142,4 +143,29 @@ fn a_check_is_kept_only_where_every_contract_is_kept_and_no_id_is_given_twice() 
     ];
 
     assert_eq!(kept_, [true, false, false, false]);
+}
+
+/// A result carries how many files import-linter does not see and the folders that lack an `__init__.py`, where it sees them all too, and neither changes whether the check is kept.
+///
+/// Scenario: the result of one contract kept, with nothing that import-linter does not see; and the same with three files in two folders.
+///
+/// Expected behavior:
+/// - the first carries no file and an empty list, and the second the three and its two folders, in their order;
+/// - both are kept, and each meets the committed schema.
+#[test]
+fn a_result_carries_what_import_linter_does_not_see_and_is_kept_all_the_same() {
+    let whole = checked(vec![judged("one", "forbidden", Judgment::Kept)], &[]);
+    let mut parted = whole.clone();
+    parted.unseen = Unseen {
+        files: 3,
+        folders: vec!["shop/api".to_owned(), "shop/api/v1".to_owned()],
+    };
+
+    let nothing = json!({ "files": 0, "folders": [] });
+    let three = json!({ "files": 3, "folders": ["shop/api", "shop/api/v1"] });
+    for (result, unseen) in [(whole, nothing), (parted, three)] {
+        assert_eq!(result.value()["unseen"], unseen);
+        assert!(result.kept());
+        assert!(valid(&result.value()));
+    }
 }

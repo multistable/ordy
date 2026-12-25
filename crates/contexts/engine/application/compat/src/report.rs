@@ -59,6 +59,17 @@ pub struct Checked {
     pub warnings: Vec<String>,
 }
 
+/// The files under the root packages that import-linter does not see for want
+/// of an `__init__.py`, and the folders that lack one, as 5.4 of
+/// `docs/spec/compat.md` counts them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Unseen {
+    /// How many files.
+    pub files: usize,
+    /// The folders, in the order of their paths.
+    pub folders: Vec<String>,
+}
+
 /// What the compatible reading answers of a contract file.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Report {
@@ -71,4 +82,7 @@ pub struct Report {
     /// Each id that two contracts or more are given, in order: a finding
     /// of the declarations.
     pub twice: Vec<String>,
+    /// What import-linter does not see of the root packages; nothing where
+    /// the graph's files are its modules already.
+    pub unseen: Unseen,
 }

@@ -407,6 +407,7 @@ end
 
 case container-that-is-not-there
 path .
+unseen 1 app/loose
 file app/__init__.py
 file app/web.py
 file app/loose/x.py

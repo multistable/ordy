@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use ::run::compat::{Checked as Contract, Report, Verdict};
+use ::run::compat::{Checked as Contract, Report, Unseen, Verdict};
 use ::run::judged::{
     BaseAsked, Judged, Judgement, Mode, RuleChanges, Split, Totals, Unjudged, Unresolved,
     Verdict as Judging,
@@ -36,6 +36,7 @@ fn contracted(file: &str, verdict: Verdict) -> Checked {
             dependencies: 0,
             contracts: vec![contract],
             twice: Vec::new(),
+            unseen: Unseen::default(),
         },
     }
 }

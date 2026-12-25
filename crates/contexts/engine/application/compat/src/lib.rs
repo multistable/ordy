@@ -52,5 +52,5 @@ pub use nominate::Nominated;
 pub use normal::{Normal, Normalized, normalized};
 pub use options::Options;
 pub use queries::{Dependency, Externals, Layer, ModuleGraph, Route, TypeChecking, Unqueried};
-pub use report::{Checked, Pair, Report, Verdict};
+pub use report::{Checked, Pair, Report, Unseen, Verdict};
 pub use table::{Packages, Unbuilt};

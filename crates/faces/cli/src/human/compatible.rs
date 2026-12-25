@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The rendering of a check in the compatible reading: import-linter's own report, its contracts each `KEPT`, `BROKEN` or `NOT JUDGED`, its counts, each contract's warnings, and each broken contract's pairs with their chains and the children that it leaves undeclared (5.3 of `docs/spec/compat.md`), made from the output alone.
+//! The rendering of a check in the compatible reading: import-linter's own report, its contracts each `KEPT`, `BROKEN` or `NOT JUDGED`, its counts, the files that import-linter does not see, each contract's warnings, and each broken contract's pairs with their chains and the children that it leaves undeclared (5.3 of `docs/spec/compat.md`), made from the output alone.
 
 use std::fmt::Write as _;
 
@@ -10,6 +10,9 @@ use serde_json::Value;
 fn text(value: &Value, key: &str) -> Option<String> {
     value.get(key).and_then(Value::as_str).map(plain)
 }
+
+/// How many of the folders that lack an `__init__.py` are listed.
+const FOLDERS: usize = 10;
 
 /// Returns the count at `key` of `value`, or nothing.
 fn count(value: &Value, key: &str) -> Option<u64> {
@@ -115,6 +118,43 @@ fn rule(word: &str) -> String {
     "-".repeat(word.len())
 }
 
+/// Writes to `rendering` how many files of the packages import-linter does not see, what that means and what to do about it, then the first [`FOLDERS`] folders to do it in; nothing where it sees them all.
+fn unseen(rendering: &mut String, result: &Value) -> Option<()> {
+    let unseen = result.get("unseen")?;
+    let files = count(unseen, "files")?;
+    if files == 0 {
+        return Some(());
+    }
+    let folders = items(unseen, "folders").count();
+    let (import, read) = if files == 1 {
+        ("it imports", "the file")
+    } else {
+        ("they import", "them")
+    };
+    let (have, each) = if folders == 1 {
+        ("has", "there")
+    } else {
+        ("have", "to each")
+    };
+    let _ = writeln!(
+        rendering,
+        "\nimport-linter does not see {} of your packages, so no contract checks what {import}: {} {have} no `__init__.py`. Add an empty one {each} and it reads {read}. A contract may then break, and an ignored import may match nothing, for which import-linter stops before it judges any contract.\n",
+        counted(files, "file"),
+        counted(folders as u64, "folder"),
+    );
+    for folder in items(unseen, "folders").take(FOLDERS) {
+        let _ = writeln!(rendering, "- {}", plain(folder.as_str()?));
+    }
+    let more = folders.saturating_sub(FOLDERS);
+    if more > 0 {
+        let _ = writeln!(
+            rendering,
+            "  and {more} more; without --human each is listed"
+        );
+    }
+    Some(())
+}
+
 /// Writes to `rendering` the warnings of each contract of a check's `result` that gives some, each below its contract's name, as import-linter lists them; nothing where none does.
 fn warned(rendering: &mut String, result: &Value) -> Option<()> {
     let warns = |contract: &&Value| items(contract, "warnings").next().is_some();
@@ -160,6 +200,7 @@ fn report(result: &Value) -> Option<String> {
         rendering,
         "\nContracts: {kept} kept, {broken_count} broken{not_judged}."
     );
+    unseen(&mut rendering, result)?;
     warned(&mut rendering, result)?;
     let broken_ones: Vec<&Value> = items(result, "contracts")
         .filter(|each| text(each, "verdict").as_deref() == Some("broken"))

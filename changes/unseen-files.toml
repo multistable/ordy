@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["ordy check", "compatible.v0", "ordy rules migrate"]
+text = "`ordy check --compat` says how many files of your packages import-linter does not see, and names the folders whose missing `__init__.py` is the reason: no contract checks what those files import. The result's new `unseen` holds both, and `--human` prints them after the counts, with what to do. No verdict and no exit changes. Where one root package stands inside another, the warning of a forbidden module that import-linter does not see is given once, and no longer says to add an `__init__.py` for which import-linter would refuse the file; and `ordy rules migrate` names such a module once in its rule, where it named it twice."

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The spelling of a check in the compatible reading: the revision that it names.
 
-use compat::Report;
+use compat::{Report, Unseen};
 use formats::Revision;
 
 use super::AT;
@@ -23,6 +23,7 @@ fn a_compatible_check_names_the_revision_that_it_was_asked_of_or_the_working_tre
         dependencies: 0,
         contracts: Vec::new(),
         twice: Vec::new(),
+        unseen: Unseen::default(),
     };
     let checked = Checked {
         file: ".importlinter".to_owned(),
