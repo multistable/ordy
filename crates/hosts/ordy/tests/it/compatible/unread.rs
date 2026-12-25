@@ -8,8 +8,8 @@ use serde_json::{Value, json};
 use crate::lines::git;
 use crate::profile::{Made, fresh, ran};
 
-/// Two contracts of the package `app`: the cache never imports the database, which `app/cache.py` breaks; and the same with that import ignored, which is kept.
-const CONTRACTS: &str = "[importlinter]\nroot_package = app\n\n[importlinter:contract:down]\nname = Down\ntype = forbidden\nsource_modules = app.cache\nforbidden_modules = app.db\n\n[importlinter:contract:owed]\nname = Owed\ntype = forbidden\nsource_modules = app.cache\nforbidden_modules = app.db\nignore_imports = app.cache -> app.db\n";
+/// Two contracts of the package `app`: the cache never imports the database, which `app/cache.py` breaks; and the same with that import ignored, which is kept, and with a forbidden module that is not there, which a check warns of.
+const CONTRACTS: &str = "[importlinter]\nroot_package = app\n\n[importlinter:contract:down]\nname = Down\ntype = forbidden\nsource_modules = app.cache\nforbidden_modules = app.db\n\n[importlinter:contract:owed]\nname = Owed\ntype = forbidden\nsource_modules = app.cache\nforbidden_modules =\n    app.db\n    app.gone\nignore_imports = app.cache -> app.db\n";
 
 /// The files of the package `app`, whose cache imports its database.
 const APP: [(&str, &[u8]); 3] = [
@@ -47,17 +47,19 @@ fn asked(name: &str, files: &[&[(&str, &[u8])]], lines: &[&str]) -> (Vec<(i32, V
     (answered, Made(vec![folder, home]))
 }
 
-/// Returns the exit of a check's answer, how many contracts it says are kept, broken and not judged, and each contract's verdict, its reason, how many pairs it has and how many imports it ignores.
+/// Returns the exit of a check's answer, how many contracts it says are kept, broken and not judged, and each contract's verdict, its reason, how many pairs it has, how many imports it ignores and how many warnings it gives.
 fn verdicts((exit, line): &(i32, Value)) -> Value {
     let result = &line["result"];
     let contracts = result["contracts"].as_array().cloned().unwrap_or_default();
     let contracts = contracts.iter().map(|contract| {
-        let pairs = contract["pairs"].as_array().map(Vec::len);
+        let many = |list: &str| contract[list].as_array().map(Vec::len);
+        let (pairs, warnings) = (many("pairs"), many("warnings"));
         json!([
             contract["verdict"],
             contract["why"],
             pairs,
-            contract["ignored"]
+            contract["ignored"],
+            warnings
         ])
     });
     let counts = ["kept", "broken", "not_judged"].map(|count| &result[count]);
@@ -66,12 +68,12 @@ fn verdicts((exit, line): &(i32, Value)) -> Value {
 
 /// A check judges no contract while a file that import-linter reads of the root package is not read whole, and says which file and why; a file that import-linter does not read changes nothing.
 ///
-/// Scenario: a repository holds the package `app`, whose cache imports its database, and two contracts, one that the import breaks and one that ignores it. `app/late.py` is then a file with a syntax error, one that declares `latin-1`, one that is not UTF-8, and one whose function holds a sum that nests past the cap; then `app/early.py` nests past the cap too, beside the syntax error; then the only such files stand where import-linter reads none: beside the package, in a folder of it with no `__init__.py`, and in a file whose name has two dots.
+/// Scenario: a repository holds the package `app`, whose cache imports its database, and two contracts, one that the import breaks and one that ignores it and names a module that is not there. `app/late.py` is then a file with a syntax error, one that declares `latin-1`, one that is not UTF-8, and one whose function holds a sum that nests past the cap; then `app/early.py` nests past the cap too, beside the syntax error; then the only such files stand where import-linter reads none: beside the package, in a folder of it with no `__init__.py`, and in a file whose name has two dots.
 ///
 /// Expected behavior:
-/// - each of the first five checks exits `1` with both contracts not judged, none kept and none broken, no pair and no ignored import, and the file and its cause as the reason of each;
+/// - each of the first five checks exits `1` with both contracts not judged, none kept and none broken, no pair, no ignored import and no warning, and the file and its cause as the reason of each;
 /// - where two files were not read whole, the reason counts them and names the first by path;
-/// - the last exits `1` with the one contract broken and the other kept.
+/// - the last exits `1` with the one contract broken and the other kept, with its warning.
 #[test]
 fn a_file_of_the_root_package_that_is_not_read_whole_leaves_no_contract_judged() {
     let contracts: (&str, &[u8]) = (".importlinter", CONTRACTS.as_bytes());
@@ -112,10 +114,10 @@ fn a_file_of_the_root_package_that_is_not_read_whole_leaves_no_contract_judged()
         "2 files were not read whole, the first: ordy could not read app/early.py whole: the statement at its line 1 nests deeper than ordy reads.",
     ];
     for (found, why) in found.iter().zip(unjudged) {
-        let contract = json!(["not_judged", why, 0, 0]);
+        let contract = json!(["not_judged", why, 0, 0, 0]);
         assert_eq!(*found, json!([1, [0, 0, 2], [contract, contract]]));
     }
-    let judged = json!([["broken", null, 1, 0], ["kept", null, 0, 1]]);
+    let judged = json!([["broken", null, 1, 0, 0], ["kept", null, 0, 1, 1]]);
     assert_eq!(found[5], json!([1, [1, 1, 0], judged]));
 }
 
