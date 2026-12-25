@@ -56,7 +56,7 @@ $ ordy check --compat
 
 From 0.1.3, `--compat` says how many files of your packages import-linter does not read, and names the folders: those with no `__init__.py`, inside a package. A contract can stay kept whatever the files there import. Add an empty `__init__.py` to each, and import-linter reads them. A contract may then break, and an ignored import may match nothing, for which import-linter stops before it judges any contract.
 
-From 0.2.0, `--compat` judges no contract while a file of your packages is not read whole: each is not judged, with the file and why, and the check exits `1`. import-linter stops at a syntax error too; it reads a file that declares another encoding than UTF-8, which ordy does not.
+From 0.2.0, `--compat` judges no contract while a file of your packages is not read whole: each is not judged, with the file and why, and the check exits `1`. import-linter stops at a syntax error too; it reads a file that declares `latin-1` or the like, which ordy reads only where the file holds ASCII alone.
 
 If the check stops with `Could not find package 'app' in your Python path`, your package stands in a folder that ordy didn't take for a root, as one that a `PYTHONPATH` in your CI names. Write that folder at the head of an `ordy.toml` at the repository's top, or in `[tool.ordy]` of `pyproject.toml`, as `roots = ["backend/app"]`. From 0.2.0, the refusal's `fix` gives the line when one folder is the whole answer, and otherwise asks you for each folder that your root packages are imported from.
 

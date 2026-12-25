@@ -11,7 +11,7 @@ fn files() -> Vec<Vec<u8>> {
         b"import billing.ledger\n\n\ndef total():\n    import billing.invoice\n    return billing.invoice\n"
             .to_vec(),
         b"import os\nx = (\n".to_vec(),
-        b"# coding: latin-1\nimport os\n".to_vec(),
+        b"# coding: latin-1\nname = '\xe9'\n".to_vec(),
         b"\xff\xfeimport os\n".to_vec(),
         b"\xef\xbb\xbfimport os\rimport sys\r".to_vec(),
         format!("x = {}0{}\n", "(".repeat(1_025), ")".repeat(1_025)).into_bytes(),

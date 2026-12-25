@@ -71,26 +71,28 @@ fn verdicts(exit: i32, line: &Value) -> Value {
 
 /// A check judges no contract while a file that import-linter reads of the root package is not read whole, and says which file and why; a file that import-linter does not read changes nothing.
 ///
-/// Scenario: a repository holds the package `app`, whose cache imports its database, and two contracts, one that the import breaks and one that ignores it and names a module that is not there. `app/late.py` is then a file with a syntax error, one that declares `latin-1`, one that is not UTF-8, and one whose function holds a sum that nests past the cap; then `app/early.py` nests past the cap too, beside the syntax error; then the only such files stand where import-linter reads none: beside the package, in a folder of it with no `__init__.py`, and in a file whose name has two dots.
+/// Scenario: a repository holds the package `app`, whose cache imports its database, and two contracts, one that the import breaks and one that ignores it and names a module that is not there. `app/late.py` is then a file with a syntax error, one that declares `latin-1`, one that is not UTF-8, and one whose function holds a sum that nests past the cap, above a syntax error; then `app/early.py` nests past the cap, beside the syntax error; then the only such files stand where import-linter reads none: beside the package, in a folder of it with no `__init__.py`, and in a file whose name has two dots; and `app/old.py` declares `latin-1` and holds ASCII alone.
 ///
 /// Expected behavior:
 /// - each of the first five checks exits `1` with both contracts not judged, none kept and none broken, no pair, no ignored import and no warning, and the file and its cause as the reason of each;
-/// - where two files were not read whole, the reason counts them and names the first by path;
+/// - where two files were not read whole, the reason counts them and names the first by path, and where one was refused and passes the cap too, it is one;
 /// - the last exits `1` with the one contract broken and the other kept, with its warning.
 #[test]
 fn a_file_of_the_root_package_that_is_not_read_whole_leaves_no_contract_judged() {
     let deep = format!("def f():\n    return 1{}\n", " + 1".repeat(5_000));
+    let both = format!("{deep}x = = 1\n");
     let late: [(&str, &[u8]); 4] = [
         ("app/late.py", b"def f(:\n"),
         ("app/late.py", b"# coding: latin-1\nname = '\xe9'\n"),
         ("app/late.py", b"name = '\xe9'\n"),
-        ("app/late.py", deep.as_bytes()),
+        ("app/late.py", both.as_bytes()),
     ];
     let early: (&str, &[u8]) = ("app/early.py", deep.as_bytes());
-    let away: [(&str, &[u8]); 3] = [
+    let away: [(&str, &[u8]); 4] = [
         ("tests/bad.py", b"def f(:\n"),
         ("app/plain/bad.py", b"def f(:\n"),
         ("app/a.b.py", b"def f(:\n"),
+        ("app/old.py", b"# coding: latin-1\nname = 'e'\n"),
     ];
     let trees = [
         &late[..1],
@@ -113,7 +115,7 @@ fn a_file_of_the_root_package_that_is_not_read_whole_leaves_no_contract_judged()
         "Syntax error in app/late.py, line 1: def f(:",
         "ordy could not read app/late.py: it declares the encoding latin-1, and ordy reads UTF-8 alone.",
         "ordy could not read app/late.py: it is not UTF-8 at its byte 8, counted from 0.",
-        "ordy could not read app/late.py whole: the statement at its line 1 nests deeper than ordy reads.",
+        "Syntax error in app/late.py, line 3: x = = 1",
         "2 files were not read whole, the first: ordy could not read app/early.py whole: the statement at its line 1 nests deeper than ordy reads.",
     ];
     for (found, why) in found.iter().zip(unjudged) {

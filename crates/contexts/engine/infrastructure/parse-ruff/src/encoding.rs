@@ -21,9 +21,35 @@ const UTF_8: [&str; 9] = [
     "utf8-sig",
 ];
 
+/// The names, written so too, under which a file may declare an encoding
+/// other than UTF-8 and still be read: Python's names for encodings that
+/// read each byte of ASCII as that character, so that a file of such bytes
+/// alone is the same text in each of them and in UTF-8. The list is short,
+/// and an encoding that is not on it, as `shift-jis`, is not read.
+const OVER_ASCII: [&str; 17] = [
+    "ascii",
+    "us-ascii",
+    "latin-1",
+    "latin1",
+    "iso-8859-1",
+    "iso8859-1",
+    "iso-8859-2",
+    "iso8859-2",
+    "iso-8859-15",
+    "iso8859-15",
+    "cp1250",
+    "cp1251",
+    "cp1252",
+    "windows-1250",
+    "windows-1251",
+    "windows-1252",
+    "koi8-r",
+];
+
 /// Returns the encoding that the file of `bytes` declares, as written,
-/// where it declares one that is not UTF-8: the text of such a file is not
-/// what its bytes read as UTF-8.
+/// where it declares one in which its text may not be what its bytes read
+/// as UTF-8: any but UTF-8, and but those of [`OVER_ASCII`] where every
+/// byte is ASCII.
 pub(crate) fn declared(bytes: &[u8]) -> Option<String> {
     let text = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
     let (first, rest) = line(text);
@@ -38,7 +64,8 @@ pub(crate) fn declared(bytes: &[u8]) -> Option<String> {
     let written = String::from_utf8_lossy(name).into_owned();
     let normal = written.to_ascii_lowercase().replace('_', "-");
     let utf_8 = UTF_8.contains(&normal.as_str()) || normal.starts_with("utf-8-");
-    (!utf_8).then_some(written)
+    let ascii = OVER_ASCII.contains(&normal.as_str()) && bytes.is_ascii();
+    (!utf_8 && !ascii).then_some(written)
 }
 
 /// Returns the first line of `text`, without its end, and what stands after
