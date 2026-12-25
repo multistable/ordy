@@ -6,7 +6,8 @@ use std::marker::PhantomData;
 
 use super::forest::Forest;
 use super::left::StubsLeft;
-use crate::id::{Head, Role};
+use crate::aligned::Carried;
+use crate::id::{Base, Head, Role};
 use crate::snapshot::{Entering, Sections, Snapshot, Towards};
 
 /// A frozen graph of the role `R`, read in place from the bytes of a
@@ -29,6 +30,9 @@ pub struct Graph<'bytes, R: Role> {
     pub(super) forest: Option<&'bytes Forest<R>>,
     /// The missing imports whose stub is left, where some are.
     pub(super) left: Option<&'bytes StubsLeft>,
+    /// The base's files that a change's moves carry to the head's paths,
+    /// where some are given.
+    pub(crate) carried: Option<&'bytes Carried>,
     /// The role whose ids the graph gives and takes.
     role: PhantomData<fn() -> R>,
 }
@@ -42,6 +46,7 @@ impl<'bytes, R: Role> Graph<'bytes, R> {
             snapshot,
             forest: None,
             left: None,
+            carried: None,
             role: PhantomData,
         }
     }
@@ -91,6 +96,21 @@ impl<'bytes> Graph<'bytes, Head> {
     pub const fn with_left(self, left: &'bytes StubsLeft) -> Self {
         Self {
             left: Some(left),
+            ..self
+        }
+    }
+}
+
+impl<'bytes> Graph<'bytes, Base> {
+    /// Returns the same base with what `carried` carries: a path or a glob
+    /// that names no file of it names the files that a change's moves carry
+    /// to the head's paths that it names, as 7.11 of `docs/spec/rules.md`
+    /// pairs them (7.1 there); one that names a file names what it names.
+    /// The snapshot is not changed, so a kept graph serves every head.
+    #[must_use]
+    pub const fn with_moves(self, carried: &'bytes Carried) -> Self {
+        Self {
+            carried: Some(carried),
             ..self
         }
     }

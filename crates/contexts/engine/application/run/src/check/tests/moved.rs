@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! A file that the change moves, paired with the base's across the moves that the trees tell (7.11 and 7.12 of `docs/spec/rules.md`; 2.10 of `docs/spec/check.md`).
+//! A file that the change moves, paired with the base's across the moves that the trees tell (7.11 and 7.12 of `docs/spec/rules.md`; 2.10 of `docs/spec/check.md`); in `renamed.rs`, a declared rule whose paths name a folder that the change renames, read on the base through the moves (7.1 there), and in `units.rs`, a unit's own rule and a template's.
 
 use ports::MemoryProjects;
 
 use super::{engine, history, judged};
+
+mod renamed;
+mod units;
 
 /// A base whose `a.py` and `b.py` load each other at import, `a.py` writing a missing import too.
 const BASE: [(&str, &str); 3] = [
