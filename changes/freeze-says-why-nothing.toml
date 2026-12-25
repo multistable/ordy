@@ -1,5 +1,0 @@
-# SPDX-License-Identifier: MIT OR Apache-2.0
-kind = "added"
-breaks = false
-surfaces = ["ordy rules freeze", "registry.v1"]
-text = "The refusal `nothing_to_freeze` of `ordy rules freeze` says why each rule was left out: beside the `folder`, its details hold `left_out`, in the shape that `left_out` has in the result of a freezing, the first ten at most, and only as many as the line holds with each reason whole. In both, `left_out` now names what a check judges nowhere: a local file in a folder that is no unit, by its folder, and a rule of a template that no unit has, by its id."

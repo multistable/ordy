@@ -1,5 +1,0 @@
-# SPDX-License-Identifier: MIT OR Apache-2.0
-kind = "fixed"
-breaks = false
-surfaces = ["ordy check", "ordy rules migrate"]
-text = "`ordy check --compat` does not judge a `layers` contract that is not exhaustive and one of whose containers is not there, `Container app.gone does not exist.`, where each of its layers is optional, as import-linter 2.15 and 2.18 refuse it: it said that the contract was kept, and exited 0. `ordy rules migrate` lists the contract as not migrated, with that reason."

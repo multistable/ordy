@@ -2,7 +2,7 @@
 [package]
 name = "ordy-run"
 description = "A run: it builds the graph asked, applies the domain's decisions, and spells the answers in the published language."
-version = "0.0.15"
+version = "0.0.16"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -47,7 +47,7 @@ spelling.workspace = true
 # needs stands in that crate, and none in this tree.
 [dev-dependencies]
 jsonschema = { version = "=0.62.0", default-features = false }
-model = { package = "ordy-model", path = "../../../../../tools/ordy-model", version = "0.0.15" }
+model = { package = "ordy-model", path = "../../../../../tools/ordy-model", version = "0.0.16" }
 parse-ruff.workspace = true
 peak_alloc = { version = "0.3.0", default-features = false }
 ports-suite.workspace = true

@@ -2,6 +2,22 @@
 
 Each release of ordy and what it changed on a surface, newest first. `cargo xtask gen` writes this file from the entries under `releases/`, and nobody edits it. [The versioning policy](docs/versioning.md) says what a version promises.
 
+## 0.1.2 - 2026-12-25
+
+### Added
+
+- `ordy check --compat` warns of a forbidden module that forbids nothing, in the `warnings` of its contract, which change neither its verdict nor the exit: one that an import loads and import-linter does not see, with the folders that need an `__init__.py`, for which import-linter 2.16 and later refuse the whole file; and one by which an import loads no file that git lists, which may be gone. With `--human` it prints the words of every warning, under `Warnings`, as import-linter does, where it printed how many there were. [`ordy check`]
+- The refusal `nothing_to_freeze` of `ordy rules freeze` says why each rule was left out: beside the `folder`, its details hold `left_out`, in the shape that `left_out` has in the result of a freezing, the first ten at most, and only as many as the line holds with each reason whole. In both, `left_out` now names what a check judges nowhere: a local file in a folder that is no unit, by its folder, and a rule of a template that no unit has, by its id. [`ordy rules freeze`, `registry.v1`]
+
+### Changed
+
+- The `fix` of the refusal `inside_repository` says how to name a contract file that stands below the repository's top, as `api/.importlinter`: ask about the top, and name the file with `--config`, by its path from the top. [`registry.v1`, `ordy check`, `ordy rules migrate`, `ordy rules freeze`, `ordy profile`, `ordy impact`, `ordy init`]
+
+### Fixed
+
+- `ordy check --compat` does not judge a `layers` contract that is not exhaustive and one of whose containers is not there, `Container app.gone does not exist.`, where each of its layers is optional, as import-linter 2.15 and 2.18 refuse it: it said that the contract was kept, and exited 0. `ordy rules migrate` lists the contract as not migrated, with that reason. [`ordy check`, `ordy rules migrate`]
+- `ordy rules migrate` names by its path a forbidden module that an import loads and import-linter does not see, as in a folder with no `__init__.py`, and lists it under the new cause `unseen_module`: so its rule refuses an import that the contract let through, and may owe some that stand. It left the name out as `forbids_nothing`, which now says only that an import of the module loads no file of the tree; if you migrated with an earlier version, run `ordy check --compat` on your import-linter file, and where it says of a module that import-linter does not see it, migrate again: move your `ordy.toml` files away, and where your rules sit in `[tool.ordy]` of `pyproject.toml`, take out of it all but `format_version`, `decline` and its `impact` table, which may stay; run `ordy rules migrate`, and carry over what you had changed in what you moved or took out. [`ordy rules migrate`, `migration.v0`]
+
 ## 0.1.1 - 2026-12-24
 
 ### Fixed
