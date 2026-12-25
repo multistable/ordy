@@ -89,6 +89,33 @@ fn a_forbidden_folder_that_import_linter_does_not_enter_is_forbidden_by_its_path
     }
 }
 
+/// A rule names a module that import-linter does not see once, where two root packages, one inside the other, hold it.
+///
+/// Scenario: the package `app`, whose folder `ns` has no `__init__.py`, with the package `ns/deep` and the module `ns/deep/bare/x`, in a folder with none; `app.a` kept from `app.ns.deep.bare`, with the root packages `app` and `app.ns`.
+///
+/// Expected behavior:
+/// - the contract is migrated, with the name listed `unseen_module` once;
+/// - its rule names the folder once.
+#[test]
+fn a_rule_names_once_what_two_root_packages_hold() {
+    let files = [
+        ("app/__init__.py", Some("app")),
+        ("app/a.py", Some("app.a")),
+        ("app/ns/deep/__init__.py", Some("app.ns.deep")),
+        ("app/ns/deep/bare/x.py", Some("app.ns.deep.bare.x")),
+    ];
+    let name = "app.ns.deep.bare";
+    let file = forbids(&[name], "");
+    let file = file.replace("root_package = app", "root_packages =\n    app\n    app.ns");
+
+    let (_, native, migration) = judged(&tree(&files, &[]), &["."], &file);
+
+    assert_eq!(native, [Some(false)]);
+    assert_eq!(left(&migration), [(Cause::UnseenModule, name)]);
+    let rules = written(&migration, "app/ordy.toml");
+    assert_eq!(rules.matches("//app/ns/deep/bare").count(), 1, "{rules}");
+}
+
 /// A rule keeps in its universe the files that it names by their path, whatever else it leaves out there, and does not avoid them: so a breach by them that stands is one that the rule finds.
 ///
 /// Scenario: `app.a` kept from `app.bare` and `app.b`, where `app.a` imports `app.bare.y`, which imports `app.b`; and kept from `app.bare.x` and `app.b`, with the same imports, so that the contract, which sees neither `app.bare.y` nor its import, is kept, and judging that file finds a breach on `app.b`; then with an import of `app.bare.x` too.

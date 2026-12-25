@@ -6,15 +6,17 @@ use graph::{Graph, Role};
 use crate::contract::{Contract, Form};
 use crate::modules::Scope;
 use crate::report::{Report, Verdict};
-use crate::table::{Lookup, Table, Unseen};
+use crate::table::{Held, Lookup, Table};
 use crate::translate::within;
 
 /// Returns the warning of the forbidden module `name`, which an import
 /// loads and import-linter does not see, as `held` says of one folder of its
-/// root package.
-fn unread(name: &str, held: &Unseen) -> String {
-    let highest = &held.highest;
-    let (bare, add) = match held.below.as_slice() {
+/// root package; none where every folder on the way has its `__init__.py`.
+/// What it says to do never has import-linter refuse a root package of
+/// `table`.
+fn unread<R: Role>(table: &Table<R>, name: &str, held: &Held) -> Option<String> {
+    let (highest, below) = held.bare.split_first()?;
+    let (bare, add) = match below {
         [] => (format!("`{highest}` has"), "one there"),
         [other] => (format!("`{highest}` and `{other}` have"), "one to each"),
         below => (
@@ -22,23 +24,33 @@ fn unread(name: &str, held: &Unseen) -> String {
             "one to each",
         ),
     };
-    format!(
-        "`{name}` forbids nothing: import-linter does not see it, since {bare} no `__init__.py`. Add {add}: import-linter 2.16 and later refuse the whole file for this name, and judge none of its contracts."
-    )
+    let mend = table.barred(&held.bare).map_or_else(
+        || format!("Add {add}"),
+        |(folder, package, root)| {
+            format!(
+                "Make `{package}` a root package, and add no `__init__.py` to `{folder}`, which would put the root package `{root}` inside a package"
+            )
+        },
+    );
+    Some(format!(
+        "`{name}` forbids nothing: import-linter does not see it, since {bare} no `__init__.py`. {mend}: import-linter 2.16 and later refuse the whole file for this name, and judge none of its contracts."
+    ))
 }
 
 /// Returns the warnings of the forbidden module `name`, read in `scope`,
-/// which grimp does not name: one for each of `tops`, its root package's
-/// folders, that holds a file of it that an import loads, as `lookup` says,
+/// which grimp does not name: one for each of its root package's folders in
+/// `table` that holds a file of it that an import loads, as `lookup` says,
 /// or one where none does.
-fn told(lookup: &Lookup, tops: &[(String, String)], name: &str, scope: Scope) -> Vec<String> {
-    let held = lookup.unseen(tops, name, scope);
+fn told<R: Role>(table: &Table<R>, lookup: &Lookup, name: &str, scope: Scope) -> Vec<String> {
+    let held = lookup.unseen(&table.tops, name, scope);
     if held.is_empty() {
         return vec![format!(
             "`{name}` forbids nothing here: an import of it loads no file that git lists, and ordy reads no other. If it is gone, take it out, or name what took its place."
         )];
     }
-    held.iter().map(|held| unread(name, held)).collect()
+    held.iter()
+        .filter_map(|held| unread(table, name, held))
+        .collect()
 }
 
 /// Gives each contract of `report` that is judged, one for each of
@@ -62,8 +74,8 @@ pub(crate) fn warned<R: Role>(
         for target in &form.targets {
             let name = &target.0;
             if !target.is_wild() && rooted(name) && !table.holds(name) {
-                let lookup = lookup.get_or_insert_with(|| Lookup::of(graph));
-                let told = told(lookup, &table.tops, name, form.scope);
+                let lookup = lookup.get_or_insert_with(|| Lookup::of(graph, table));
+                let told = told(table, lookup, name, form.scope);
                 checked.warnings.extend(told);
             }
         }

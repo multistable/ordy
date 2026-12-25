@@ -25,6 +25,19 @@ pub struct Compatible {
     pub judged: Vec<Judged>,
     /// Each id that more than one contract is given, in the order of ids.
     pub twice: Vec<String>,
+    /// The files under the root packages that import-linter does not see.
+    pub unseen: Unseen,
+}
+
+/// The files under the root packages that import-linter does not see for
+/// want of an `__init__.py`, so that no contract checks what they import.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Unseen {
+    /// How many there are.
+    pub files: usize,
+    /// The folders that lack one, in the order of their paths: with one in
+    /// each, import-linter sees every file counted.
+    pub folders: Vec<String>,
 }
 
 /// One contract as it was judged.
@@ -137,6 +150,9 @@ impl Compatible {
         let judged: Vec<Value> = self.judged.iter().map(Judged::value).collect();
         fields.insert("contracts".to_owned(), Value::Array(judged));
         fields.insert("twice".to_owned(), json!(self.twice));
+        let Unseen { files, folders } = &self.unseen;
+        let unseen = json!({ "files": files, "folders": folders });
+        fields.insert("unseen".to_owned(), unseen);
         Value::Object(fields)
     }
 }

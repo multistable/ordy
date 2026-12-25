@@ -14,7 +14,7 @@ use crate::dead::warned;
 use crate::modules::Modules;
 use crate::nominate::Imports;
 use crate::options::Options;
-use crate::report::{Checked, Pair, Report, Verdict};
+use crate::report::{Checked, Pair, Report, Unseen, Verdict};
 use crate::table::{Reader, Table, built};
 use crate::translate::{Paired, Session, Side, Translated, overlap, translated, within};
 
@@ -46,6 +46,7 @@ pub fn check<R: Role>(
     let contracts = contracts(options);
     let mut report = reported(&Graph::<Head>::of(&snapshot), options, &contracts, spread)?;
     warned(graph, &table, &contracts, &mut report);
+    report.unseen = table.unseen();
     Ok(report)
 }
 
@@ -448,5 +449,6 @@ pub(crate) fn checked<R: Role>(
         dependencies: whole.count(),
         contracts,
         twice,
+        unseen: Unseen::default(),
     }
 }

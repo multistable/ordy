@@ -145,7 +145,7 @@ impl Places {
             tests,
             through: BTreeMap::new(),
             named: standing::Named::of(graph),
-            lookup: Lookup::of(graph),
+            lookup: Lookup::default(),
         };
         places.walk(roots);
         places
@@ -171,6 +171,7 @@ impl Places {
             .filter_map(|(file, name)| Some((name.clone(), graph.path(*file)?.to_owned())));
         let mut places = Self::of(graph, modules, reader.roots);
         places.through = through_basedirs(graph, reader, point);
+        places.lookup = Lookup::of(graph, reader.table);
         places
     }
 

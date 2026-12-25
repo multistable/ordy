@@ -84,7 +84,7 @@ mod rule_file;
 mod version;
 
 pub use compatible::{
-    COMPATIBLE_SCHEMA, COMPATIBLE_VERSION, Compatible, Cycle, Judged, Judgment, Pair,
+    COMPATIBLE_SCHEMA, COMPATIBLE_VERSION, Compatible, Cycle, Judged, Judgment, Pair, Unseen,
     compatible_schema,
 };
 pub use decision::{

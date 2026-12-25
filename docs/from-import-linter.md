@@ -54,6 +54,8 @@ $ ordy check --compat
 {"format_version":1,"ok":true,"command":"ordy check","args":{"compat":true},"result":{…,"file":".importlinter","files":5,"dependencies":3,"kept":2,"broken":0,"not_judged":0,"contracts":[…]…}
 ```
 
+import-linter does not read a folder with no `__init__.py` inside a package, so a contract can stay kept whatever the files there import. Where you have such files, `--compat` says how many, and names the folders. Add an empty `__init__.py` to each, and import-linter reads them. A contract may then break, and an ignored import may match nothing, for which import-linter stops before it judges any contract.
+
 A contract of a type you wrote yourself, one that `contract_types` names, is never run: it is not judged, with that reason, and the check exits `1`.
 
 ## 3. Into ordy's own rules

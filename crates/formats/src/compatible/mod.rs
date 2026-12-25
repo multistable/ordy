@@ -9,5 +9,5 @@ mod schema;
 #[cfg(test)]
 mod tests;
 
-pub use result::{COMPATIBLE_VERSION, Compatible, Cycle, Judged, Judgment, Pair};
+pub use result::{COMPATIBLE_VERSION, Compatible, Cycle, Judged, Judgment, Pair, Unseen};
 pub use schema::{COMPATIBLE_SCHEMA, compatible_schema};

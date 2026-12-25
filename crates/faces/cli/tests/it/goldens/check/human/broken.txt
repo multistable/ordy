@@ -15,6 +15,10 @@ The mine contract NOT JUDGED: its type, `shop.Custom`, is no type of import-lint
 
 Contracts: 0 kept, 2 broken, 1 not judged.
 
+import-linter does not see 1 file of your packages, so no contract checks what it imports: 1 folder has no `__init__.py`. Add an empty one there and it reads the file. A contract may then break, and an ignored import may match nothing, which can stop import-linter.
+
+- shop/jobs
+
 
 ----------------
 Broken contracts

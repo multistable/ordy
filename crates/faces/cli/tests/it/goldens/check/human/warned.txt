@@ -15,6 +15,20 @@ The layered contract BROKEN (1 warning)
 
 Contracts: 2 kept, 1 broken.
 
+import-linter does not see 31 files of your packages, so no contract checks what they import: 12 folders have no `__init__.py`. Add an empty one to each and it reads them. A contract may then break, and an ignored import may match nothing, which can stop import-linter.
+
+- shop/api
+- shop/api/v1
+- shop/api/v2
+- shop/bills
+- shop/kit
+- shop/mail
+- shop/pay
+- shop/pay/cards
+- shop/search
+- shop/stock
+  and 2 more; without --human each is listed
+
 --------
 Warnings
 --------

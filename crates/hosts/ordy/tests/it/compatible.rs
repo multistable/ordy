@@ -3,7 +3,9 @@
 //!
 //! A case is a block of lines: `case` and its name; `path`, each folder on
 //! Python's path when 2.15 ran, which the tree's projects give the program
-//! as its roots; `config`, the file that `--config` names; `file` and its
+//! as its roots; `config`, the file that `--config` names; `unseen`, how many
+//! files import-linter does not see for want of an `__init__.py` and each folder
+//! that lacks one, where there are any; `file` and its
 //! path, then its lines, each after `|`, and `noeol` where its last line
 //! ends with no line feed; then `refused` and 2.15's words, or each
 //! contract: `contract`, its id and its verdict, `why` where it was not
@@ -70,6 +72,8 @@ struct Case {
     name: String,
     /// The file that `--config` names.
     config: Option<String>,
+    /// How many files import-linter does not see, and the folders that lack an `__init__.py`.
+    unseen: Vec<String>,
     /// Its files, each with its text.
     files: Vec<(String, String)>,
     /// 2.15's words, where it refused the whole run.
@@ -88,6 +92,7 @@ fn cases(text: &str) -> Vec<Case> {
         match (word, contract) {
             ("case", _) => rest.clone_into(&mut case.name),
             ("config", _) => case.config = Some(rest.to_owned()),
+            ("unseen", _) => case.unseen = rest.split(' ').map(str::to_owned).collect(),
             ("file", _) => case.files.push((rest.to_owned(), String::new())),
             ("|", _) => {
                 if let Some((_, text)) = case.files.last_mut() {
@@ -268,9 +273,27 @@ fn differences(case: &Case, printed: &str) -> Vec<String> {
         )];
     }
     let compared = case.contracts.iter().zip(&judged);
-    compared
-        .filter_map(|(answer, judged)| compared_with(answer, judged))
-        .collect()
+    let compared = compared.filter_map(|(answer, judged)| compared_with(answer, judged));
+    compared.chain(unseen(case, &result["unseen"])).collect()
+}
+
+/// Returns how what the program says that import-linter does not see, `said`, differs from what `case` records, as a line; none where it says the same.
+fn unseen(case: &Case, said: &serde_json::Value) -> Option<String> {
+    let files = said["files"].as_u64().filter(|files| *files > 0);
+    let folders = said["folders"].as_array().into_iter().flatten();
+    let folders = folders.map(|folder| folder.as_str().unwrap_or_default().to_owned());
+    let said: Vec<String> = files
+        .map(|files| files.to_string())
+        .into_iter()
+        .chain(folders)
+        .collect();
+    (said != case.unseen).then(|| {
+        format!(
+            "unseen {}, and the case states {:?}",
+            said.join(" "),
+            case.unseen
+        )
+    })
 }
 
 /// Returns how the program's answer of a contract, `judged`, differs from 2.15's, `answer`, as a line; none where it answers as 2.15 did, or with the verdict that the case states where it states that the two differ.
@@ -453,6 +476,6 @@ fn every_recorded_tree_is_answered_as_import_linter_answered_it() {
             .collect()
     });
 
-    assert_eq!(recorded.len(), 111);
+    assert_eq!(recorded.len(), 113);
     assert!(found.is_empty(), "{found:#?}");
 }

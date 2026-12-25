@@ -188,7 +188,7 @@ fn a_value_added_to_a_set_that_may_grow_meets_the_release() {
                 "verdict": "waived", "ignored": 0,
                 "warnings": [], "pairs": [], "cycles": [], "undeclared": []
             }],
-            "twice": []
+            "twice": [], "unseen": { "files": 0, "folders": [] }
         },
         "next_actions": []
     });

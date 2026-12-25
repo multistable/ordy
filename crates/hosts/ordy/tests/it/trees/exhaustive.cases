@@ -4,6 +4,7 @@
 
 case exhaustive-children-of-each-kind
 path .
+unseen 1 pkg/loose
 file pkg/__init__.py
 file pkg/high.py
 | from pkg import low
@@ -37,6 +38,7 @@ end
 
 case exhaustive-ignores
 path .
+unseen 1 pkg/loose
 file pkg/__init__.py
 file pkg/high.py
 | from pkg import low
@@ -333,6 +335,7 @@ end
 
 case exhaustive-package-whose-init-git-ignores
 path .
+unseen 1 pkg/sub
 file pkg/__init__.py
 file pkg/high.py
 file pkg/low.py
