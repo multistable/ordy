@@ -156,65 +156,56 @@ const NESTED: [&str; 6] = [
     "src/app/ns/x.py",
 ];
 
-/// The package `src/app` whose folder `ns` has no `__init__.py`, with the folder `ns/kit`, that has none either, and `ns/x.py`, a module beside it.
-const SPACES: [&str; 4] = [
-    "src/app/__init__.py",
-    "src/app/a.py",
-    "src/app/ns/kit/y.py",
-    "src/app/ns/x.py",
-];
-
-/// Where a root package stands inside another, a check never names a folder to which an `__init__.py` would make import-linter refuse one, and warns once of a forbidden module, by the innermost root package that holds it.
+/// Where a root package stands inside another, a check never names a folder to which an `__init__.py` could make import-linter refuse one, and warns once of a forbidden module, by the innermost root package that holds it, whatever name another reads it by.
 ///
-/// Scenario: the tree of [`NESTED`], with `app.ns.deep.bare` forbidden: with the root packages `app` and `app.ns`, in either order, then `app` alone; and with `app.ns.x` forbidden and the root packages `app` and `app.ns.deep`, where an `__init__.py` in `ns` would put the second inside a package. Then the tree of [`SPACES`], with `app.ns.x` forbidden and the root packages `app` and `app.ns.kit`, which has no `__init__.py` and may stand inside a package. Each is checked again as what it says is done.
+/// Scenario: the tree of [`NESTED`], with `app.ns.deep.bare` forbidden: with the root packages `app` and `app.ns`, in either order, then `app` alone; and with `app.ns.x` forbidden: with the root packages `app` and `app.ns.deep`, where an `__init__.py` in `ns` would put the second inside a package, then with `app` and `ns`, found in `src/app`, a second folder of the path, by which import-linter sees the file as `ns.x`, in either order; and with `app.ns.deep` forbidden and the root packages `app` and `app.ns.deep.bare`, which has no `__init__.py` and stands right in a package. Each is checked again with an `__init__.py` in each folder named.
 ///
 /// Expected behavior:
 /// - with `app.ns`, one file is counted, in `ns/deep/bare`, and the one warning names that folder, in either order;
 /// - with `app` alone, the four files of `ns` are counted, in `ns` and in `ns/deep/bare`, and both are named;
-/// - with `app.ns.deep`, `ns` is not named and its file `x` not counted, and the warning says to make `app.ns` a root package and to give `ns` no file;
-/// - with `app.ns.kit`, `x` is counted and `ns` named;
-/// - as each says is done, import-linter takes the file, and nothing is left to count or to warn of.
+/// - with `app.ns.deep` and with `ns`, `ns` is not named and its file `x` not counted, and the warning says that `ns` has no `__init__.py`, with nothing to do;
+/// - with `app.ns.deep.bare`, the three files that it does not hold are counted, in `ns`, and the warning says that both folders have none, with nothing to do;
+/// - checked again, import-linter takes the file and nothing is left to count, nor to warn of but where `ns` was not named.
 #[test]
 fn what_a_check_says_of_a_root_package_inside_another_never_has_it_refused() {
-    let end = "import-linter 2.16 and later refuse the whole file for this name, and judge none of its contracts.";
-    let told = |name: &str, lack: &str, mend: &str| {
+    let told = |name: &str, lack: &str| {
         format!(
-            "`{name}` forbids nothing: import-linter does not see it, since {lack} no `__init__.py`. {mend}: {end}"
+            "`{name}` forbids nothing: import-linter does not see it, since {lack}: import-linter 2.16 and later refuse the whole file for this name, and judge none of its contracts."
         )
     };
     let (name, x) = ("app.ns.deep.bare", "app.ns.x");
-    let one = told(name, "`src/app/ns/deep/bare` has", "Add one there");
-    let two = told(
-        name,
-        "`src/app/ns` and `src/app/ns/deep/bare` have",
-        "Add one to each",
-    );
-    let barred = told(
-        x,
-        "`src/app/ns` has",
-        "Make `app.ns` a root package, and add no `__init__.py` to `src/app/ns`, which would put the root package `app.ns.deep` inside a package",
-    );
-    let there = told(x, "`src/app/ns` has", "Add one there");
+    let one = "`src/app/ns/deep/bare` has no `__init__.py`. Add one there";
+    let two = "`src/app/ns` and `src/app/ns/deep/bare` have no `__init__.py`. Add one to each";
+    let barred = "`src/app/ns` has no `__init__.py`";
+    let neither = "`src/app/ns` and `src/app/ns/deep/bare` have no `__init__.py`";
     let within = unseen(1, &["src/app/ns/deep/bare"]);
+    let above = unseen(3, &["src/app/ns"]);
     let both = unseen(4, &["src/app/ns", "src/app/ns/deep/bare"]);
-    let above = unseen(1, &["src/app/ns"]);
 
     let cases = [
-        (&NESTED[..], "app app.ns", name, &within, one.clone(), ""),
-        (&NESTED, "app.ns app", name, &within, one, ""),
-        (&NESTED, "app", name, &both, two, ""),
-        (&NESTED, "app app.ns.deep", x, &within, barred, " app.ns"),
-        (&SPACES, "app app.ns.kit", x, &above, there, ""),
+        ("app app.ns", name, &within, one),
+        ("app.ns app", name, &within, one),
+        ("app", name, &both, two),
+        ("app app.ns.deep", x, &within, barred),
+        ("app ns", x, &within, barred),
+        ("ns app", x, &within, barred),
+        ("app app.ns.deep.bare", "app.ns.deep", &above, neither),
     ];
-    for (paths, roots, forbidden, counted, warning, more) in cases {
-        let of = |folders: &[String], roots: &str| {
-            let roots: Vec<&str> = roots.split(' ').collect();
-            let report = checked(&files(paths, folders), &["src"], &roots, forbidden).unwrap();
+    for (roots, forbidden, counted, lack) in cases {
+        let roots: Vec<&str> = roots.split(' ').collect();
+        let of = |folders: &[String]| {
+            let path = ["src", "src/app"];
+            let report = checked(&files(&NESTED, folders), &path, &roots, forbidden).unwrap();
             (report.unseen, report.contracts[0].warnings.clone())
         };
+        let warning = vec![told(forbidden, lack)];
+        let left = if lack == barred {
+            warning.clone()
+        } else {
+            Vec::new()
+        };
 
-        assert_eq!(of(&[], roots), (counted.clone(), vec![warning]));
-        let done = of(&counted.folders, &format!("{roots}{more}"));
-        assert_eq!(done, (Unseen::default(), Vec::new()));
+        assert_eq!(of(&[]), (counted.clone(), warning), "{roots:?}");
+        assert_eq!(of(&counted.folders), (Unseen::default(), left), "{roots:?}");
     }
 }

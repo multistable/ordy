@@ -14,13 +14,16 @@ use crate::modules::Scope;
 pub(crate) struct Held {
     /// The package's folder, or the module's own file, from the top.
     pub(crate) path: String,
-    /// The folders that hold no `__init__.py` inside a package on the way to
-    /// the files that an import loads, in the order of their paths.
-    pub(crate) bare: Vec<String>,
+    /// The highest folder that holds no `__init__.py` inside a package, on
+    /// the way to the files that an import loads.
+    pub(crate) highest: String,
+    /// Each other such folder, all below it, in the order of their paths.
+    pub(crate) below: Vec<String>,
 }
 
 /// What the names of a codebase load, by the lookup of its graph, of the
-/// files that grimp's finder leaves out for want of an `__init__.py`.
+/// files that grimp's finder leaves out of a root package for want of an
+/// `__init__.py`.
 #[derive(Debug, Default)]
 pub(crate) struct Lookup {
     /// Each such file that an import of each dotted name loads, by its path,
@@ -72,8 +75,11 @@ impl Lookup {
             let held = files.iter();
             let held = held.filter(|(path, _)| **path == module || path.starts_with(&inside));
             let bare: BTreeSet<&String> = held.flat_map(|(_, bare)| bare).collect();
-            (!bare.is_empty() && met.insert(folder.clone())).then(|| Held {
-                bare: bare.into_iter().cloned().collect(),
+            let mut bare = bare.into_iter().cloned();
+            let highest = bare.next().filter(|_| met.insert(folder.clone()))?;
+            Some(Held {
+                highest,
+                below: bare.collect(),
                 path: match scope {
                     _ if files.contains_key(&module) => module,
                     Scope::Package => folder,

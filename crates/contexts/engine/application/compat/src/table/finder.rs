@@ -62,10 +62,10 @@ pub(crate) struct Table<R: Role> {
     pub(crate) modules: BTreeMap<String, Vec<FileId<R>>>,
     /// Each file that grimp reads, with its module's name.
     pub(crate) names: BTreeMap<FileId<R>, String>,
-    /// Each file that no root package's walk reads and that one would with
-    /// an `__init__.py` in each of the folders given, highest first: those
-    /// that hold none, inside a package, on the way from the innermost
-    /// root package that holds the file.
+    /// Each file that the walk of a root package leaves out, whether or not
+    /// another's reads it, with the folders for want of whose `__init__.py`
+    /// it does, highest first: those that hold none, inside a package, on
+    /// the way from the innermost such root package.
     pub(crate) bare: BTreeMap<FileId<R>, Vec<String>>,
     /// Each root package with a folder that it is found in, in the order
     /// that they are walked.
@@ -249,15 +249,12 @@ impl<'bytes, R: Role> Paths<'bytes, R> {
                 module = format!("{module}.{stem}");
             }
             if !bare.is_empty() {
-                if !table.names.contains_key(&file) {
-                    let held = table.bare.entry(file).or_default();
-                    if held.is_empty() || bare.len() < held.len() {
-                        *held = bare;
-                    }
+                let held = table.bare.entry(file).or_default();
+                if held.is_empty() || bare.len() < held.len() {
+                    *held = bare;
                 }
                 continue;
             }
-            table.bare.remove(&file);
             table.modules.entry(module.clone()).or_default().push(file);
             table.names.entry(file).or_insert(module);
             for taken in namespaces {
@@ -329,31 +326,26 @@ impl<R: Role> Table<R> {
         Ok(table)
     }
 
-    /// Returns the first of `folders`, each with no `__init__.py`, that must
-    /// be given none, with its module's name and the root package right
-    /// below it that has one: inside a package, import-linter refuses that
-    /// root package, and with it the whole file.
-    pub(crate) fn barred<'t>(
-        &'t self,
-        folders: &'t [String],
-    ) -> Option<(&'t str, &'t str, &'t str)> {
-        let given = |root| self.modules.get(root).is_some_and(|own| !own.is_empty());
-        folders.iter().find_map(|folder| {
-            let (root, _) = self.tops.iter().find(|(root, top)| {
-                let above = top.rsplit_once('/').map(|(above, _)| above);
-                above == Some(folder) && given(root)
-            })?;
-            Some((folder.as_str(), root.rsplit_once('.')?.0, root.as_str()))
+    /// Returns whether a root package stands at `folder`, which has no
+    /// `__init__.py`, or right in it: with one here, import-linter could
+    /// refuse that root package, as one inside a regular package.
+    pub(crate) fn barred(&self, folder: &str) -> bool {
+        self.tops.iter().any(|(_, top)| {
+            let above = top.rsplit_once('/').map(|(above, _)| above);
+            top == folder || above == Some(folder)
         })
     }
 
-    /// Returns how many files grimp leaves out for want of an `__init__.py`,
-    /// and each folder that holds none, one in each of which has it read
-    /// them all: none of a file below a folder that is
+    /// Returns how many files no root package's walk reads for want of an
+    /// `__init__.py`, and each folder that holds none, one in each of which
+    /// has grimp read them all: none of a file below a folder that is
     /// [`barred`](Self::barred).
     pub(crate) fn unseen(&self) -> Unseen {
-        let told = self.bare.values();
-        let told: Vec<_> = told.filter(|bare| self.barred(bare).is_none()).collect();
+        let left = |file, bare: &[String]| {
+            !self.names.contains_key(file) && !bare.iter().any(|folder| self.barred(folder))
+        };
+        let told = self.bare.iter().filter(|(file, bare)| left(file, bare));
+        let told: Vec<_> = told.map(|(_, bare)| bare).collect();
         let folders: BTreeSet<&String> = told.iter().copied().flatten().collect();
         Unseen {
             files: told.len(),

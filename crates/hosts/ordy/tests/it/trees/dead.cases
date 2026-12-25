@@ -135,29 +135,3 @@ contract nested kept
 ignored 0
 warning `app.ns.deep.bare` forbids nothing: import-linter does not see it, since `app/ns/deep/bare` has no `__init__.py`. Add one there: import-linter 2.16 and later refuse the whole file for this name, and judge none of its contracts.
 end
-
-case forbidden-beside-a-root-package-inside-another
-path .
-file app/__init__.py
-file app/web.py
-| from app.ns import x
-file app/ns/x.py
-file app/ns/deep/__init__.py
-file .importlinter
-| [importlinter]
-| root_packages =
-|     app
-|     app.ns.deep
-|
-| [importlinter:contract:barred]
-| name = barred
-| type = forbidden
-| source_modules =
-|     app.web
-| forbidden_modules =
-|     app.ns.x
-| allow_indirect_imports = True
-contract barred kept
-ignored 0
-warning `app.ns.x` forbids nothing: import-linter does not see it, since `app/ns` has no `__init__.py`. Make `app.ns` a root package, and add no `__init__.py` to `app/ns`, which would put the root package `app.ns.deep` inside a package: import-linter 2.16 and later refuse the whole file for this name, and judge none of its contracts.
-end

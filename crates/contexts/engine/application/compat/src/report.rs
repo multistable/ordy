@@ -60,14 +60,13 @@ pub struct Checked {
 }
 
 /// The files under the root packages that import-linter does not see for want
-/// of an `__init__.py`, so that no contract checks what they import (5.4 of
-/// `docs/spec/compat.md`).
+/// of an `__init__.py`, and the folders that lack one, as 5.4 of
+/// `docs/spec/compat.md` counts them.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Unseen {
-    /// How many there are.
+    /// How many files.
     pub files: usize,
-    /// The folders that lack one, in the order of their paths: with one in
-    /// each, import-linter sees every file counted.
+    /// The folders, in the order of their paths.
     pub folders: Vec<String>,
 }
 

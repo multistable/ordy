@@ -25,18 +25,18 @@ pub struct Compatible {
     pub judged: Vec<Judged>,
     /// Each id that more than one contract is given, in the order of ids.
     pub twice: Vec<String>,
-    /// The files under the root packages that import-linter does not see.
+    /// What import-linter does not see of the root packages.
     pub unseen: Unseen,
 }
 
-/// The files under the root packages that import-linter does not see for
-/// want of an `__init__.py`, so that no contract checks what they import.
+/// The files under the root packages that import-linter does not see for want
+/// of an `__init__.py`, and the folders that lack one, as 5.4 of
+/// `docs/spec/compat.md` counts them.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Unseen {
-    /// How many there are.
+    /// How many files.
     pub files: usize,
-    /// The folders that lack one, in the order of their paths: with one in
-    /// each, import-linter sees every file counted.
+    /// The folders, in the order of their paths.
     pub folders: Vec<String>,
 }
 

@@ -38,7 +38,7 @@ pub fn compatible_schema() -> Value {
         "$schema": DIALECT,
         "$id": format!("compatible.v{COMPATIBLE_VERSION}"),
         "title": "Compatible",
-        "description": "What `check` returns in the compatible reading: what wrote it, which state of the files it read, the file of import-linter's contracts that it read, how many files and dependencies the graph holds, how many contracts are kept, broken and not judged, each contract with its verdict, its pairs and their chains, the imports nominated to break its cycles, the children of its containers that no layer declares and how many imports its ignored imports left out, each id given twice, and the files under the root packages that import-linter does not see. Version 0.",
+        "description": "What `check` returns in the compatible reading: what wrote it, which state of the files it read, the file of import-linter's contracts that it read, how many files and dependencies the graph holds, how many contracts are kept, broken and not judged, each contract with its verdict, its pairs and their chains, the imports nominated to break its cycles, the children of its containers that no layer declares and how many imports its ignored imports left out, each id given twice, and what import-linter does not see of the root packages. Version 0.",
         "type": "object",
         "properties": {
             "format_version": { "const": COMPATIBLE_VERSION },
@@ -75,7 +75,7 @@ pub fn compatible_schema() -> Value {
                 "required": ["id", "name", "type", "verdict", "ignored", "warnings", "pairs", "cycles", "undeclared"]
             },
             "Unseen": {
-                "description": "The files under the root packages that import-linter does not see for want of an `__init__.py`, so that no contract checks what they import: how many there are, and the folders that lack one, in the order of their paths. With one in each of those folders, import-linter sees every file counted.",
+                "description": "The files under the root packages that import-linter does not see for want of an `__init__.py`, and the folders that lack one, as 5.4 of `docs/spec/compat.md` counts them.",
                 "type": "object",
                 "properties": {
                     "files": count(),

@@ -138,7 +138,7 @@ fn unseen(rendering: &mut String, result: &Value) -> Option<()> {
     };
     let _ = writeln!(
         rendering,
-        "\nimport-linter does not see {} of your packages, so no contract checks what {import}: {} {have} no `__init__.py`. Add an empty one {each} and it reads {read}. A contract may then break, and an ignored import may match nothing, which can stop import-linter.\n",
+        "\nimport-linter does not see {} of your packages, so no contract checks what {import}: {} {have} no `__init__.py`. Add an empty one {each} and it reads {read}. A contract may then break, and an ignored import may match nothing, for which import-linter stops before it judges any contract.\n",
         counted(files, "file"),
         counted(folders as u64, "folder"),
     );

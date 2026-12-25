@@ -11,12 +11,11 @@ use crate::translate::within;
 
 /// Returns the warning of the forbidden module `name`, which an import
 /// loads and import-linter does not see, as `held` says of one folder of its
-/// root package; none where every folder on the way has its `__init__.py`.
-/// What it says to do never has import-linter refuse a root package of
-/// `table`.
-fn unread<R: Role>(table: &Table<R>, name: &str, held: &Held) -> Option<String> {
-    let (highest, below) = held.bare.split_first()?;
-    let (bare, add) = match below {
+/// root package, with nothing to do where an `__init__.py` in one could have
+/// import-linter refuse a root package of `table`.
+fn unread<R: Role>(table: &Table<R>, name: &str, held: &Held) -> String {
+    let highest = &held.highest;
+    let (bare, add) = match held.below.as_slice() {
         [] => (format!("`{highest}` has"), "one there"),
         [other] => (format!("`{highest}` and `{other}` have"), "one to each"),
         below => (
@@ -24,17 +23,14 @@ fn unread<R: Role>(table: &Table<R>, name: &str, held: &Held) -> Option<String> 
             "one to each",
         ),
     };
-    let mend = table.barred(&held.bare).map_or_else(
-        || format!("Add {add}"),
-        |(folder, package, root)| {
-            format!(
-                "Make `{package}` a root package, and add no `__init__.py` to `{folder}`, which would put the root package `{root}` inside a package"
-            )
-        },
-    );
-    Some(format!(
-        "`{name}` forbids nothing: import-linter does not see it, since {bare} no `__init__.py`. {mend}: import-linter 2.16 and later refuse the whole file for this name, and judge none of its contracts."
-    ))
+    let mend = if table.barred(highest) || held.below.iter().any(|one| table.barred(one)) {
+        String::new()
+    } else {
+        format!(". Add {add}")
+    };
+    format!(
+        "`{name}` forbids nothing: import-linter does not see it, since {bare} no `__init__.py`{mend}: import-linter 2.16 and later refuse the whole file for this name, and judge none of its contracts."
+    )
 }
 
 /// Returns the warnings of the forbidden module `name`, read in `scope`,
@@ -48,9 +44,7 @@ fn told<R: Role>(table: &Table<R>, lookup: &Lookup, name: &str, scope: Scope) ->
             "`{name}` forbids nothing here: an import of it loads no file that git lists, and ordy reads no other. If it is gone, take it out, or name what took its place."
         )];
     }
-    held.iter()
-        .filter_map(|held| unread(table, name, held))
-        .collect()
+    held.iter().map(|held| unread(table, name, held)).collect()
 }
 
 /// Gives each contract of `report` that is judged, one for each of

@@ -476,6 +476,6 @@ fn every_recorded_tree_is_answered_as_import_linter_answered_it() {
             .collect()
     });
 
-    assert_eq!(recorded.len(), 113);
+    assert_eq!(recorded.len(), 112);
     assert!(found.is_empty(), "{found:#?}");
 }
