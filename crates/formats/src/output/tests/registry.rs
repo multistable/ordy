@@ -300,6 +300,30 @@ fn each_constructor_gives_its_reason_s_code_texts_and_declared_keys() {
     }
 }
 
+/// A refusal's fix names the roots that find every root package, and stays the registry's own where they are none, hold a character that a shell or a sentence could read, or are too long.
+///
+/// Scenario: the refusal of a file of contracts is given the root `backend/app`; `.` and `lib`; none; `my app`; `a"b`; one of 128 characters; and one of 129.
+///
+/// Expected behavior:
+/// - the first two fixes hold `roots = ["backend/app"]` and `roots = [".", "lib"]`, and that of 128 characters its own;
+/// - each other fix is the registry's own.
+#[test]
+fn a_fix_names_the_roots_that_find_every_root_package_where_they_are_safe_to_quote() {
+    let fix = |roots: &[&str]| {
+        let roots: Vec<String> = roots.iter().map(|root| (*root).to_owned()).collect();
+        let refusal = Refusal::invalid_contract_file("a", "b").naming_roots(&roots);
+        refusal.fix().to_owned()
+    };
+    let (most, more) = ("a".repeat(128), "a".repeat(129));
+
+    assert!(fix(&["backend/app"]).contains("`roots = [\"backend/app\"]`"));
+    assert!(fix(&[".", "lib"]).contains("`roots = [\".\", \"lib\"]`"));
+    assert!(fix(&[&most]).contains(&most));
+    for own in [&[][..], &["my app"], &["a\"b"], &[&more]] {
+        assert_eq!(fix(own), Reason::InvalidContractFile.fix(), "{own:?}");
+    }
+}
+
 /// Every text of the registry is a full sentence that says none of the words a message never says, and no fix repeats its message.
 ///
 /// Scenario: the message, the fix and the meaning of each key of every reason, and the meaning of every code and every exit class, are read.

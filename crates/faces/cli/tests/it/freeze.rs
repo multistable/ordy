@@ -65,7 +65,7 @@ fn made(file: &str, text: &str) -> Text {
     }
 }
 
-/// Returns `engine`, answering the freezings that the leaf's example and refusing lines ask: the current folder's rules freeze into `flat.ini` as [`frozen`] gives them, with no file to make; `app.py` stands; `app.py/flat.ini` is made beneath a file that does not stand here; `shop` declares nothing, and so does the current folder asked for `none.ini`; `moved` declares no rule that a contract says; `doubled` holds two configurations, `miskeyed`'s holds a key that no version knows, and `jumbled`'s is no TOML.
+/// Returns `engine`, answering the freezings that the leaf's example and refusing lines ask: the current folder's rules freeze into `flat.ini` as [`frozen`] gives them, with no file to make; `app.py` stands; `app.py/flat.ini` is made beneath a file that does not stand here; `shop` declares nothing, and so does the current folder asked for `none.ini`; `moved` declares no rule that a contract says; `unfrozen` holds a file that the grammar refuses; `doubled` holds two configurations, `miskeyed`'s holds a key that no version knows, and `jumbled`'s is no TOML.
 pub(crate) fn planted(engine: InMemory) -> InMemory {
     let refused = [
         (
@@ -95,6 +95,13 @@ pub(crate) fn planted(engine: InMemory) -> InMemory {
             "shop",
             Unfrozen::NoConfiguration {
                 folder: "shop".to_owned(),
+            },
+        ),
+        (
+            "unfrozen",
+            Unfrozen::UnreadFile {
+                file: "lib/bad.py".to_owned(),
+                why: "Syntax error in lib/bad.py, line 1: def (".to_owned(),
             },
         ),
         (

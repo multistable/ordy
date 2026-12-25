@@ -101,6 +101,7 @@ fn planted() -> Tree {
     let unread = Unchecked::Unread {
         file: "odd.cfg".to_owned(),
         why: "File contains no section headers.".to_owned(),
+        roots: Vec::new(),
     };
     let kept_rule = || rule(Some(Judging::Kept), (0, 0), (0, 0));
     let broken = |new, owed| Ok(judged("c2", rule(Some(Judging::Broken), new, owed)));

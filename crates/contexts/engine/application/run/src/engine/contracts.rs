@@ -25,6 +25,15 @@ pub(super) use unread::UnreadFile;
 /// A file of contracts by its path, and what they are judged on: the graph, its roots' folders, in the order that stands for Python's path, and the file's options.
 type JudgedOn<'a, 'bytes> = (&'a str, &'a Graph<'bytes, Head>, &'a [String], &'a Options);
 
+/// Returns why import-linter stops before it judges a contract, `why`, with the roots that find a root package that those of `on` do not.
+fn stopped((file, graph, folders, options): JudgedOn<'_, '_>, why: String) -> Unchecked {
+    Unchecked::Unread {
+        file: file.to_owned(),
+        why,
+        roots: compat::roots_that_find(graph, folders, options).unwrap_or_default(),
+    }
+}
+
 impl<W, P, J, C, R> Building<W, P, J, C, R>
 where
     W: WorkingTrees,
@@ -118,12 +127,8 @@ where
             .collect();
         let graph = Graph::<Head>::of(&snapshot);
         let on = (file.as_str(), &graph, folders.as_slice(), &options);
-        let report = compat::check(&graph, &folders, &options, self.readers()).map_err(|why| {
-            Unchecked::Unread {
-                file: file.clone(),
-                why,
-            }
-        })?;
+        let report = compat::check(&graph, &folders, &options, self.readers())
+            .map_err(|why| stopped(on, why))?;
         let report = match self.unread_of((tree, &said), on)? {
             Some(unread) => report.unjudged(&unread.why),
             None => report,
@@ -171,10 +176,7 @@ where
             return Err(Unchecked::UnreadFile { file, why }.into());
         }
         let migration =
-            compat::migrate(&graph, &folders, &given).map_err(|why| Unchecked::Unread {
-                file: file.clone(),
-                why,
-            })?;
+            compat::migrate(&graph, &folders, &given).map_err(|why| stopped(on, why))?;
         let head = (folder, &graph);
         let texts = super::migrating::texts((tree, listed), projects, head, &migration)?;
         Ok(Migrated {
@@ -192,15 +194,13 @@ where
     fn unread_of<T: Tree + Sync>(
         &self,
         (tree, said): (&T, &Said),
-        (file, graph, folders, options): JudgedOn<'_, '_>,
+        on: JudgedOn<'_, '_>,
     ) -> Result<Option<UnreadFile>, Unchecked> {
         if said.not_admitted.is_empty() && said.capped.is_empty() {
             return Ok(None);
         }
-        let files = compat::read_files(graph, folders, options).map_err(|why| {
-            let file = file.to_owned();
-            Unchecked::Unread { file, why }
-        })?;
+        let (_, graph, folders, options) = on;
+        let files = compat::read_files(graph, folders, options).map_err(|why| stopped(on, why))?;
         Ok(self.unread_file((tree, said), |path| files.contains(path)))
     }
 
@@ -281,6 +281,7 @@ pub(super) fn contracts(
         let unread = |why: String| Unchecked::Unread {
             file: (*name).to_owned(),
             why,
+            roots: Vec::new(),
         };
         let given = if Path::new(name)
             .extension()

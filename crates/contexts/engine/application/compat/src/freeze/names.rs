@@ -220,6 +220,14 @@ impl Names {
         roots.contains(top) && self.modules.contains(module)
     }
 
+    /// Returns the path of each file that import-linter reads of the root
+    /// packages `roots`.
+    pub(super) fn read_of(&self, roots: &BTreeSet<String>) -> BTreeSet<String> {
+        let read = self.files.iter();
+        let read = read.filter(|(_, module)| self.reads(module, roots));
+        read.map(|(path, _)| path.clone()).collect()
+    }
+
     /// Returns whether import-linter reads a module that `written`, a module
     /// or an expression, names.
     pub(super) fn matches(&self, written: &str) -> bool {

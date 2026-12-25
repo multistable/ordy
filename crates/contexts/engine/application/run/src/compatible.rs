@@ -32,6 +32,8 @@ pub enum Unchecked {
         file: String,
         /// Why, in import-linter's words where it has them.
         why: String,
+        /// The codebase's roots under which every root package is found, where one is missing and one folder more finds it; none otherwise.
+        roots: Vec<String>,
     },
     /// A file whose imports a migration is written from was not read whole.
     UnreadFile {

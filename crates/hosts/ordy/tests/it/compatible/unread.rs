@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! What a check and a migration say over a file that was not read whole (5.5 of `docs/spec/compat.md`).
+//! What a check, a migration and a freezing say over a file that was not read whole, and over a root package that one folder finds (2.7 and 5.5 of `docs/spec/compat.md`).
 
 use serde_json::{Value, json};
 
@@ -9,6 +9,9 @@ use crate::profile::{Made, fresh, ran};
 /// Two contracts of the package `app`: the cache never imports the database, which `app/cache.py` breaks; and the same with that import ignored, which is kept, and with a forbidden module that is not there, which a check warns of.
 const CONTRACTS: &str = "[importlinter]\nroot_package = app\n\n[importlinter:contract:down]\nname = Down\ntype = forbidden\nsource_modules = app.cache\nforbidden_modules = app.db\n\n[importlinter:contract:owed]\nname = Owed\ntype = forbidden\nsource_modules = app.cache\nforbidden_modules =\n    app.db\n    app.gone\nignore_imports = app.cache -> app.db\n";
 
+/// The rule of the first of them, in ordy's own words.
+const RULE: &str = "[[forbid]]\nid = \"down\"\nfrom = \"//app/cache.py\"\nto = \"//app/db.py\"\nwhy = \"The cache stands alone.\"\n";
+
 /// The files of the package `app`, whose cache imports its database, and its contracts.
 const APP: [(&str, &[u8]); 4] = [
     ("app/__init__.py", b""),
@@ -17,10 +20,10 @@ const APP: [(&str, &[u8]); 4] = [
     (".importlinter", CONTRACTS.as_bytes()),
 ];
 
-/// Returns the exit and the line that the program answers to `line` in a new repository, named `name`, that holds the package and `files`; and the folder, removed once what is returned with it is dropped.
-fn asked(name: &str, files: &[(&str, &[u8])], line: &str) -> std::io::Result<(i32, Value, Made)> {
+/// Returns a new repository, named `name`, that holds `files`, and the home of its user: both removed once it is dropped.
+fn placed(name: &str, files: &[&[(&str, &[u8])]]) -> std::io::Result<Made> {
     let (folder, home) = fresh(name)?;
-    for (path, bytes) in [&APP, files].concat() {
+    for (path, bytes) in files.concat() {
         let file = folder.join(path);
         if let Some(above) = file.parent() {
             std::fs::create_dir_all(above)?;
@@ -28,16 +31,20 @@ fn asked(name: &str, files: &[(&str, &[u8])], line: &str) -> std::io::Result<(i3
         std::fs::write(file, bytes)?;
     }
     assert!(git(&folder, &home, &["init", "-q"])?);
+    Ok(Made(vec![folder, home]))
+}
+
+/// Returns the exit and the line that the program answers to `line` in the repository `made`.
+fn said(made: &Made, line: &str) -> std::io::Result<(i32, Value)> {
     let words: Vec<&str> = line.split(' ').collect();
     let printed = ran(
         env!("CARGO_BIN_EXE_ordy"),
         &words,
-        &folder,
-        &[("HOME", &home)],
+        &made.0[0],
+        &[("HOME", &made.0[1])],
     )?;
     let answered = serde_json::from_slice(&printed.stdout)?;
-    let exit = printed.status.code().unwrap_or(-1);
-    Ok((exit, answered, Made(vec![folder, home])))
+    Ok((printed.status.code().unwrap_or(-1), answered))
 }
 
 /// Returns the exit of a check's answer, how many contracts it says are kept, broken and not judged, and each contract's verdict, its reason, how many pairs it has, how many imports it ignores and how many warnings it gives.
@@ -93,7 +100,8 @@ fn a_file_of_the_root_package_that_is_not_read_whole_leaves_no_contract_judged()
 
     let found = trees.iter().enumerate().map(|(at, besides)| {
         let name = format!("compatible-unread-{at}");
-        let (exit, line, _made) = asked(&name, besides, "check --compat").unwrap();
+        let made = placed(&name, &[&APP, besides]).unwrap();
+        let (exit, line) = said(&made, "check --compat").unwrap();
         verdicts(exit, &line)
     });
     let found: Vec<Value> = found.collect();
@@ -123,7 +131,8 @@ fn a_file_of_the_root_package_that_is_not_read_whole_leaves_no_contract_judged()
 fn a_migration_refuses_a_file_of_the_root_package_that_is_not_read_whole() {
     let bad: (&str, &[u8]) = ("app/late.py", b"def f(:\n");
 
-    let (exit, line, made) = asked("compatible-unread-move", &[bad], "rules migrate").unwrap();
+    let made = placed("compatible-unread-move", &[&APP, &[bad]]).unwrap();
+    let (exit, line) = said(&made, "rules migrate").unwrap();
 
     let why = "Syntax error in app/late.py, line 1: def f(:";
     let refused = json!({"file": "app/late.py", "why": why});
@@ -131,4 +140,68 @@ fn a_migration_refuses_a_file_of_the_root_package_that_is_not_read_whole() {
     assert_eq!((exit, &error["reason"]), (6, &json!("unread_file")));
     assert_eq!(error["details"], refused);
     assert!(!made.0[0].join("ordy.toml").exists());
+}
+
+/// A freezing writes nothing from a graph that may lack an import of a root package.
+///
+/// Scenario: the same package, beside a rule on it, holds a syntax error in `app/late.py`, and one in `tests/bad.py`; a freezing is asked for, and again once `app/late.py` is mended.
+///
+/// Expected behavior:
+/// - the first is refused `unread_file` and exits `6`, naming `app/late.py` and its syntax error, and leaves no `flat.ini`;
+/// - the second exits `0` and makes it.
+#[test]
+fn a_freezing_refuses_a_file_of_a_root_package_that_is_not_read_whole() {
+    let files: [(&str, &[u8]); 3] = [
+        ("app/late.py", b"def f(:\n"),
+        ("tests/bad.py", b"def f(:\n"),
+        ("ordy.toml", RULE.as_bytes()),
+    ];
+    let made = placed("compatible-unread-freeze", &[&APP, &files]).unwrap();
+    let flat = made.0[0].join("flat.ini");
+
+    let (exit, line) = said(&made, "rules freeze --out flat.ini").unwrap();
+    let left = flat.exists();
+    std::fs::write(made.0[0].join("app/late.py"), "").unwrap();
+    let mended = said(&made, "rules freeze --out flat.ini").unwrap();
+
+    let why = "Syntax error in app/late.py, line 1: def f(:";
+    let error = &line["error"];
+    assert_eq!((exit, &error["reason"]), (6, &json!("unread_file")));
+    assert_eq!(error["details"], json!({"file": "app/late.py", "why": why}));
+    assert!(!left);
+    assert_eq!(mended.0, 0, "{mended:?}");
+    assert!(flat.exists());
+}
+
+/// A root package that no root finds is found once the line that the refusal's fix gives is written, by a check and by a migration.
+///
+/// Scenario: a repository holds a project at its top and the package `app` in `backend/src`, with the two contracts at its top; a check is asked for, the text between the first two backquotes of its fix is written as `ordy.toml`, and the check and a migration are asked for.
+///
+/// Expected behavior:
+/// - the check is refused `invalid_contract_file` in import-linter's words, its fix naming the line `roots = ["backend/src"]`;
+/// - then the check judges both contracts, and the migration writes.
+#[test]
+fn a_package_that_no_root_finds_is_found_once_the_line_of_the_fix_is_written() {
+    let files: [(&str, &[u8]); 5] = [
+        ("pyproject.toml", b"[project]\nname = \"shop\"\n"),
+        (".importlinter", CONTRACTS.as_bytes()),
+        ("backend/src/app/__init__.py", b""),
+        ("backend/src/app/cache.py", b"import app.db\n"),
+        ("backend/src/app/db.py", b""),
+    ];
+    let made = placed("compatible-found", &[&files]).unwrap();
+
+    let (exit, line) = said(&made, "check --compat").unwrap();
+    let fix = line["fix"].as_str().unwrap_or_default();
+    let written = fix.split('`').nth(1).unwrap_or_default();
+    std::fs::write(made.0[0].join("ordy.toml"), format!("{written}\n")).unwrap();
+    let (judging, judged) = said(&made, "check --compat").unwrap();
+    let moved = said(&made, "rules migrate").unwrap();
+
+    let why = "Could not find package 'app' in your Python path.";
+    assert_eq!((exit, &line["error"]["details"]["why"]), (6, &json!(why)));
+    assert_eq!(written, "roots = [\"backend/src\"]", "{fix}");
+    let both = json!([["broken", null, 1, 0, 0], ["kept", null, 0, 1, 1]]);
+    assert_eq!(verdicts(judging, &judged), json!([1, [1, 1, 0], both]));
+    assert_eq!(moved.0, 0, "{moved:?}");
 }

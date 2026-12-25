@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The files that may be among grimp's modules of a check's root packages, held to the module table that the finder makes of trees drawn from a few folders and names, on paths of roots in several orders (3.5 and 2.11 of `docs/spec/compat.md`).
+//! The files that may be among grimp's modules of a check's root packages, held to the module table that the finder makes of trees drawn from a few folders and names, on paths of roots in several orders; and the roots that find a root package that none does (2.7, 2.11 and 3.5 of `docs/spec/compat.md`).
 
 use graph::{Builder, Graph, Head, Kind, Snapshot};
 
-use super::{Packages, Table};
+use super::{Packages, Table, roots_that_find};
+use crate::{Given, options};
 
 /// The folders that a drawn tree's files stand in, the top among them.
 const FOLDERS: [&str; 9] = [
@@ -85,4 +86,46 @@ fn every_module_that_the_finder_names_stands_in_a_file_that_the_folders_may_hold
     assert_eq!(held, [true, true, true]);
     let held = ["a/bc/m.py", "ab/m.py", "a.py"].map(|path| dotted.may_hold(path));
     assert_eq!(held, [false, false, false]);
+}
+
+/// A root package that no root finds is found by one folder more, alone where it finds every root package, and is told of none where two folders would do or none does.
+///
+/// Scenario: trees of the package `app`, and of `app` with `lib`, stand in one folder, in two, or in none, and are asked, under the roots given, for the roots that find `app`, or `app` with `lib`.
+///
+/// Expected behavior:
+/// - `app` in `backend/src` is found by `backend/src` alone, and at the top by `.`;
+/// - `app` in `backend` beside `lib` at the top is found by `.` and then `backend`;
+/// - no roots are given where two folders hold `app`, where the one that holds it is a package itself, where only a module `app.py` stands, where the roots given find it, or where they find a module `app.py` in its place.
+#[test]
+fn the_roots_that_find_every_root_package_are_given_where_one_folder_does() {
+    let found = |files: &[&str], folders: &[&str], packages: &[&str]| {
+        let owned = |texts: &[&str]| texts.iter().map(|text| (*text).to_owned()).collect();
+        let files: Vec<String> = owned(files);
+        let folders: Vec<String> = owned(folders);
+        let snapshot = graph_of(&files);
+        let file = format!(
+            "[importlinter]\nroot_packages =\n    {}\n\n[importlinter:contract:any]\nname = any\n",
+            packages.join("\n    ")
+        );
+        let read = options(&Given::Ini(file)).unwrap().unwrap();
+        roots_that_find(&Graph::<Head>::of(&snapshot), &folders, &read)
+    };
+    let given = |roots: &[&str]| Some(roots.iter().map(|root| (*root).to_owned()).collect());
+
+    let below = ["backend/src/app/__init__.py", "backend/src/app/a.py"];
+    assert_eq!(found(&below, &["."], &["app"]), given(&["backend/src"]));
+    assert_eq!(found(&["app/a.py"], &["src"], &["app"]), given(&["."]));
+    let nested = ["app/pyproject.py", "app/app/__init__.py"];
+    assert_eq!(found(&nested, &["src"], &["app.app"]), given(&["."]));
+    let beside = ["backend/app/__init__.py", "lib/__init__.py"];
+    let both = found(&beside, &["."], &["app", "lib"]);
+    assert_eq!(both, given(&[".", "backend"]));
+
+    let twice = ["one/app/__init__.py", "two/app/__init__.py"];
+    assert_eq!(found(&twice, &["."], &["app"]), None);
+    let inside = ["pkg/__init__.py", "pkg/app/__init__.py"];
+    assert_eq!(found(&inside, &["."], &["app"]), None);
+    assert_eq!(found(&["src/app.py"], &["."], &["app"]), None);
+    assert_eq!(found(&["app/a.py"], &["."], &["app"]), None);
+    assert_eq!(found(&["app.py", "lib/app/a.py"], &["."], &["app"]), None);
 }

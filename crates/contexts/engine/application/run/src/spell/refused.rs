@@ -73,8 +73,8 @@ impl Refused {
             Unchecked::NoFile { file, .. } => {
                 Refusal::no_contract_file(&echo(folder), &echo(&file))
             }
-            Unchecked::Unread { file, why } => {
-                Refusal::invalid_contract_file(&echo(&file), &echo(&why))
+            Unchecked::Unread { file, why, roots } => {
+                Refusal::invalid_contract_file(&echo(&file), &echo(&why)).naming_roots(&roots)
             }
             Unchecked::UnreadFile { file, why } => Refusal::unread_file(&echo(&file), &echo(&why)),
         };

@@ -11,8 +11,9 @@ use crate::{Code, ListedRule, Quoting, Reason, Shown};
 ///
 /// A refusal is made by the constructor of its reason, such as
 /// [`Refusal::unknown_option`], which takes the values that its details
-/// carry, so that its message and its fix are the registry's own text and
-/// its details hold the keys that the reason declares. One read from a line
+/// carry, so that its message is the registry's own text, and so is its fix,
+/// save where [`Refusal::naming_roots`] gives it one, and its details hold
+/// the keys that the reason declares. One read from a line
 /// holds what the line carried, and its reason may be one that this version
 /// does not know.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -466,6 +467,20 @@ impl Refusal {
     #[must_use]
     pub fn invalid_contract_file(file: &str, why: &str) -> Self {
         Self::of(Reason::InvalidContractFile, &[file, why])
+    }
+
+    /// Returns the refusal with the fix that names `roots`, the codebase's roots under which every root package of the contracts is found; as it is where there are none, where one holds a character that is no letter or digit of ASCII, `/`, `.`, `_` or `-`, or where they pass [`ECHO`] characters together, so that the fix quotes no other text of the tree and its line keeps its bound.
+    #[must_use]
+    pub fn naming_roots(mut self, roots: &[String]) -> Self {
+        let plain = |letter: char| letter.is_ascii_alphanumeric() || "/._-".contains(letter);
+        let named = roots.join("\", \"");
+        let safe = roots.iter().all(|root| root.chars().all(plain));
+        if safe && !roots.is_empty() && named.len() <= ECHO {
+            self.fix = format!(
+                "Write `roots = [\"{named}\"]` at the head of the configuration at the repository's top, an `ordy.toml` where none stands, and ask again: every root package is found so."
+            );
+        }
+        self
     }
 
     /// Returns the refusal of a command that writes from the imports of `file`, a file that was not read whole, for the reason `why`.
