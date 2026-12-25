@@ -20,6 +20,7 @@ mod outside;
 mod placed;
 mod rows;
 mod standing;
+mod unseen;
 
 /// A file of a tree: its path, and its module where it has one.
 type File = (&'static str, Option<&'static str>);
@@ -35,7 +36,7 @@ type Import = (&'static str, &'static str, Loads);
     clippy::unwrap_used,
     reason = "a tree that a test draws and that does not build fails the test, as an assertion does"
 )]
-fn tree(files: &[(&str, Option<&str>)], imports: &[(&str, &str, Loads)]) -> Snapshot {
+pub(super) fn tree(files: &[(&str, Option<&str>)], imports: &[(&str, &str, Loads)]) -> Snapshot {
     let mut builder = Builder::default();
     for (path, module) in files {
         let test = path

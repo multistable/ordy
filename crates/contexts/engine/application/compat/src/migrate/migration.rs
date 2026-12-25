@@ -118,9 +118,13 @@ pub enum Cause {
     /// An optional layer, or an item of `exhaustive_ignores`, that the head
     /// does not hold.
     OptionalAbsent,
-    /// A forbidden module inside the root packages that the head does not
-    /// hold, or one that no selector spells: it cannot be written ahead.
+    /// A forbidden module inside the root packages of which the head holds no
+    /// file, or one that no selector spells: it cannot be written ahead.
     ForbidsNothing,
+    /// A forbidden module whose files import-linter does not see, as in a
+    /// folder with no `__init__.py`, which the rule names by its path, so
+    /// that it is stricter than the contract, which forbids nothing by it.
+    UnseenModule,
     /// A container whose unit holds a test file, which its layers' rules do
     /// not judge and import-linter does.
     TestsNotJudged,
@@ -159,6 +163,7 @@ impl Cause {
             Self::EmptyGeneration => "empty_generation",
             Self::OptionalAbsent => "optional_absent",
             Self::ForbidsNothing => "forbids_nothing",
+            Self::UnseenModule => "unseen_module",
             Self::TestsNotJudged => "tests_not_judged",
             Self::LeftOut => "left_out",
         }

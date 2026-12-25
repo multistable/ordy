@@ -10,6 +10,7 @@ use rules::{Breach, Forbidden, Forbids, Form, Judgment, Member, Proof, judge_all
 
 use crate::chains::apart;
 use crate::contract::{Contract, made};
+use crate::dead::warned;
 use crate::modules::Modules;
 use crate::nominate::Imports;
 use crate::options::Options;
@@ -42,7 +43,10 @@ pub fn check<R: Role>(
         external: options.says("include_external_packages"),
     };
     let snapshot = built(graph, &reader)?;
-    check_modules(&Graph::<Head>::of(&snapshot), options, spread)
+    let contracts = contracts(options);
+    let mut report = reported(&Graph::<Head>::of(&snapshot), options, &contracts, spread)?;
+    warned(graph, &table, &contracts, &mut report);
+    Ok(report)
 }
 
 /// Returns the contracts of `options` checked on `graph`, whose files are
@@ -58,18 +62,34 @@ pub fn check_modules<R: Role>(
     options: &Options,
     spread: &impl Spread,
 ) -> Result<Report, String> {
+    reported(graph, options, &contracts(options), spread)
+}
+
+/// Returns the contracts that `options` declare, each made.
+fn contracts(options: &Options) -> Vec<Contract> {
+    let custom = options.custom();
+    let declared = options.contracts.iter();
+    declared.map(|declared| made(declared, &custom)).collect()
+}
+
+/// Returns `contracts`, those of `options`, checked on `graph`, as
+/// [`check_modules`] checks them.
+///
+/// # Errors
+///
+/// As [`check_modules`].
+fn reported<R: Role>(
+    graph: &Graph<'_, R>,
+    options: &Options,
+    contracts: &[Contract],
+    spread: &impl Spread,
+) -> Result<Report, String> {
     let roots = options.roots();
     let point = options.point();
     let modules = Modules::of(graph, &roots, point);
     let external = options.says("include_external_packages");
     let session = Session::of(&modules, roots, (external, point))?;
-    let custom = options.custom();
-    let contracts: Vec<Contract> = options
-        .contracts
-        .iter()
-        .map(|declared| made(declared, &custom))
-        .collect();
-    Ok(checked(&modules, &session, &contracts, spread))
+    Ok(checked(&modules, &session, contracts, spread))
 }
 
 /// Returns the modules on `side` that `node` is of.

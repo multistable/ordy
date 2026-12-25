@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Forbidden modules that import-linter does not see, so that a contract forbids nothing by them: 2.15 keeps it in silence, and the check keeps it with a warning.
+# Each tree with import-linter 2.15's answers on grimp 3.20, run on the tree with its `path` lines on Python's path.
+
+case forbidden-in-folders-with-no-init
+path .
+file app/__init__.py
+file app/web.py
+| from app.plugin.impl import base
+| from app.rag import notion
+file app/plugin/base.py
+file app/plugin/impl/base.py
+file app/plugin/models/__init__.py
+file app/rag/notion.py
+file .importlinter
+| [importlinter]
+| root_package = app
+|
+| [importlinter:contract:folder]
+| name = folder
+| type = forbidden
+| source_modules =
+|     app.web
+| forbidden_modules =
+|     app.plugin
+| allow_indirect_imports = True
+|
+| [importlinter:contract:module]
+| name = module
+| type = forbidden
+| source_modules =
+|     app.web
+| forbidden_modules =
+|     app.rag.notion
+|     app.moved
+contract folder kept
+ignored 0
+warning `app.plugin` forbids nothing: import-linter does not see its 3 files, since `app/plugin` and `app/plugin/impl` have no `__init__.py`. Add one to each: import-linter 2.16 and later refuse this contract.
+contract module kept
+ignored 0
+warning `app.rag.notion` forbids nothing: import-linter does not see its file, since `app/rag` has no `__init__.py`. Add one there: import-linter 2.16 and later refuse this contract.
+warning `app.moved` forbids nothing: no `.py` file that git lists goes by that name. Take it out, or name what took its place: import-linter 2.16 and later refuse this contract.
+end

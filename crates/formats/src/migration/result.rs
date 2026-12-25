@@ -118,8 +118,10 @@ pub enum NotWrittenCause {
     OneKind,
     /// An optional layer stands on no module.
     OptionalAbsent,
-    /// A forbidden module is one that no import can reach.
+    /// A forbidden module is one that the tree holds no file of.
     ForbidsNothing,
+    /// A forbidden module whose files import-linter does not see, which the rule names by its path, so that it is stricter.
+    UnseenModule,
     /// A pattern names no module, so no rule can be written of it.
     MatchesNoModule,
     /// A generation of siblings holds no module.
@@ -132,7 +134,7 @@ pub enum NotWrittenCause {
 
 impl NotWrittenCause {
     /// Every cause, in the order of the sum.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::NotMigrated,
         Self::MasksNoBreach,
         Self::MatchesNoImport,
@@ -140,6 +142,7 @@ impl NotWrittenCause {
         Self::OneKind,
         Self::OptionalAbsent,
         Self::ForbidsNothing,
+        Self::UnseenModule,
         Self::MatchesNoModule,
         Self::EmptyGeneration,
         Self::TestsNotJudged,
@@ -157,6 +160,7 @@ impl NotWrittenCause {
             Self::OneKind => "one_kind",
             Self::OptionalAbsent => "optional_absent",
             Self::ForbidsNothing => "forbids_nothing",
+            Self::UnseenModule => "unseen_module",
             Self::MatchesNoModule => "matches_no_module",
             Self::EmptyGeneration => "empty_generation",
             Self::TestsNotJudged => "tests_not_judged",

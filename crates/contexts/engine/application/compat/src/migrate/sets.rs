@@ -24,7 +24,7 @@ pub(super) struct Written {
     /// Whether they name an external package.
     pub(super) external: bool,
     /// What of an external package's name the tree itself holds, named by
-    /// its path.
+    /// its path, or of a module of a root package that compat does not see.
     pub(super) standing: Vec<Standing>,
 }
 
@@ -96,7 +96,8 @@ pub(super) fn outside<R: Role>(drafting: &Drafting<'_, '_, '_, R>, name: &str) -
 
 /// Returns the module `name` written in `scope`: by the paths of its
 /// files, where a root package holds it; as `Places::beyond` writes it,
-/// where it is an external package ([`outside`]); else none.
+/// where it is an external package ([`outside`]); as `Places::unseen` writes
+/// it, where compat does not see what the tree holds of it; else none.
 pub(super) fn written<R: Role>(
     drafting: &Drafting<'_, '_, '_, R>,
     name: &str,
@@ -116,7 +117,11 @@ pub(super) fn written<R: Role>(
             ..Written::default()
         });
     }
-    outside(drafting, name).then(|| drafting.places.beyond(name))
+    if outside(drafting, name) {
+        return Some(drafting.places.beyond(name));
+    }
+    let roots = &drafting.session.roots;
+    drafting.places.unseen(roots, name, scope)
 }
 
 /// The globs that may stand for a pattern below the folder of its first

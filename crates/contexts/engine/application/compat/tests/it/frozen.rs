@@ -116,7 +116,7 @@ fn explains(cause: Cause, key: &str) -> bool {
         Cause::OneKind | Cause::MatchesNoModule | Cause::LeftOut => NAMED.contains(&key),
         Cause::EmptyGeneration => matches!(key, "ancestors" | "depth" | "skip_descendants"),
         Cause::OptionalAbsent => matches!(key, "layers" | "exhaustive_ignores"),
-        Cause::ForbidsNothing => key == "forbidden_modules",
+        Cause::ForbidsNothing | Cause::UnseenModule => key == "forbidden_modules",
         Cause::TestsNotJudged => matches!(key, "containers" | "layers"),
     }
 }

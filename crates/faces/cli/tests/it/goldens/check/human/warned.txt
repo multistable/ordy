@@ -1,0 +1,44 @@
+=============
+Import Linter
+=============
+
+---------
+Contracts
+---------
+
+Analyzed 7 files, 9 dependencies.
+-------------------------------------
+
+The dead contract KEPT (2 warnings)
+The quiet contract KEPT
+The layered contract BROKEN (1 warning)
+
+Contracts: 2 kept, 1 broken.
+
+--------
+Warnings
+--------
+
+The dead contract
+-----------------
+
+- `shop.kit` forbids nothing: import-linter does not see its 2 files.
+- `shop.gone` forbids nothing: no file goes by that name.
+
+The layered contract
+--------------------
+
+- No matches for ignored import shop.a -> shop.b.
+
+
+----------------
+Broken contracts
+----------------
+
+The layered contract
+--------------------
+
+shop.db is not allowed to import shop.web:
+
+- shop.db -> shop.web
+

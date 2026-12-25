@@ -39,8 +39,9 @@ pub(super) struct Rule {
     /// The paths that its universe leaves out: those that compat's walk
     /// leaves out and that would give it a breach that compat does not find.
     pub(super) left_out: Vec<String>,
-    /// What its second set names outside the root packages by its path,
-    /// which its universe joins to them, so that it sees an import of it.
+    /// What its second set names by its path that compat's walk does not
+    /// name, outside the root packages or inside them, which its universe
+    /// joins to them, so that it sees an import of it.
     pub(super) joined: Vec<Standing>,
 }
 

@@ -59,6 +59,9 @@ pub(crate) struct Table<R: Role> {
     pub(crate) modules: BTreeMap<String, Vec<FileId<R>>>,
     /// Each file that grimp reads, with its module's name.
     pub(crate) names: BTreeMap<FileId<R>, String>,
+    /// Each root package with a folder that it is found in, in the order
+    /// that they are walked.
+    pub(crate) tops: Vec<(String, String)>,
 }
 
 /// The graph's files by their paths, as a folder's walk meets them.
@@ -182,6 +185,7 @@ impl<'bytes, R: Role> Paths<'bytes, R> {
     /// which the walk meets below the root package and which is the root
     /// package's own file at its top.
     fn walk(&self, name: &str, folder: &str, table: &mut Table<R>) {
+        table.tops.push((name.to_owned(), folder.to_owned()));
         for (path, file) in self.under(folder) {
             let mut parts: Vec<&str> = path.split('/').collect();
             let Some(own) = parts.pop() else {
@@ -250,6 +254,7 @@ pub(crate) fn walked<'package, R: Role>(
     let mut table = Table {
         modules: BTreeMap::new(),
         names: BTreeMap::new(),
+        tops: Vec::new(),
     };
     for (name, folder) in packages {
         paths.walk(name, folder, &mut table);
@@ -282,6 +287,7 @@ impl<R: Role> Table<R> {
         let mut table = Self {
             modules: BTreeMap::new(),
             names: BTreeMap::new(),
+            tops: Vec::new(),
         };
         for (root, spec) in roots.iter().zip(specs) {
             let portions = match spec {
