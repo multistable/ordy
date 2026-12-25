@@ -165,7 +165,7 @@ fn every_not_found_reason_s_refusal_keeps_its_bound_whatever_its_texts_hold() {
 /// Scenario: for each reason of the registry whose code is `Code::InvalidInput`, its refusal at its longest, as `longest` makes it, under `ordy dependents` with seven arguments each a text of 1,000 characters U+0085 and a switch, with ten next actions of 1,000 bytes.
 ///
 /// Expected behavior:
-/// - the reasons tried are the fourteen of `Code::InvalidInput`, `invalid_selector`, `invalid_configuration` and `unread_change` among them;
+/// - the reasons tried are the fifteen of `Code::InvalidInput`, `invalid_selector`, `invalid_configuration` and `unread_change` among them;
 /// - each line holds at most 4,095 bytes before its line feed;
 /// - its `command`, its code, its reason, its message and its fix are whole;
 /// - each detail that `own` states as the program's own words or a number is the refusal's, whole; each other text is the refusal's own, cut; and a `why` that quotes is the program's words whole with each quote cut.
@@ -187,6 +187,7 @@ fn every_invalid_input_reason_s_refusal_keeps_its_bound_whatever_its_texts_hold(
         Reason::InvalidConfiguration,
         Reason::UnknownKey,
         Reason::UnreadChange,
+        Reason::UnreadFile,
         Reason::OutsideSuite,
     ];
     assert_eq!(tried, invalid_input);

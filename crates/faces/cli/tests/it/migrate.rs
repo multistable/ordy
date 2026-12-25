@@ -60,7 +60,7 @@ fn migrated() -> Migrated {
     }
 }
 
-/// Returns `engine`, answering the migrations that the leaf's example and refusing lines ask: the current folder's contracts migrate as [`migrated`] gives them; `app.py`, named, does not read as a contract file; `shop` holds none; `moved` declares a rule; `stood` holds a local file where one is made; git ignores the file that `blocked`'s migration makes; `doubled` holds two configurations; `miskeyed`'s holds a key that no version knows; and `jumbled`'s is no TOML.
+/// Returns `engine`, answering the migrations that the leaf's example and refusing lines ask: the current folder's contracts migrate as [`migrated`] gives them; `app.py`, named, does not read as a contract file; `shop` holds none; `moved` declares a rule; `unparsed` holds a file that the grammar refuses; `stood` holds a local file where one is made; git ignores the file that `blocked`'s migration makes; `doubled` holds two configurations; `miskeyed`'s holds a key that no version knows; and `jumbled`'s is no TOML.
 pub(crate) fn planted(engine: InMemory) -> InMemory {
     let refused = [
         (
@@ -70,6 +70,13 @@ pub(crate) fn planted(engine: InMemory) -> InMemory {
                 line: 2,
                 key: "forbid".to_owned(),
             },
+        ),
+        (
+            "unparsed",
+            Unmigrated::Unchecked(Unchecked::UnreadFile {
+                file: "lib/bad.py".to_owned(),
+                why: "Syntax error in lib/bad.py, line 1: def (".to_owned(),
+            }),
         ),
         (
             "stood",

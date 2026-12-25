@@ -187,7 +187,7 @@ pub(super) fn refused(folder: &str, unmigrated: Unmigrated) -> Refused {
 ///
 /// # Errors
 ///
-/// The refusal, in the published language: those of [`check`](crate::check()) in the compatible reading, `two_configurations`, `invalid_configuration`, `unknown_key`, `already_declared`, `output_exists`, and `unwritable_output` where a file is not written. A refusal is handed in a box, since it is larger than an error is carried.
+/// The refusal, in the published language: those of [`check`](crate::check()) in the compatible reading, `unread_file`, `two_configurations`, `invalid_configuration`, `unknown_key`, `already_declared`, `output_exists`, and `unwritable_output` where a file is not written. A refusal is handed in a box, since it is larger than an error is carried.
 pub fn migrate(
     engine: &dyn Engine,
     asked: &Asked,

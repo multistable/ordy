@@ -33,6 +33,13 @@ pub enum Unchecked {
         /// Why, in import-linter's words where it has them.
         why: String,
     },
+    /// A file whose imports a migration is written from was not read whole.
+    UnreadFile {
+        /// The first such file, by its path from the top.
+        file: String,
+        /// Why it was not, and how many such files there are.
+        why: String,
+    },
 }
 
 impl From<Unanswered> for Unchecked {
