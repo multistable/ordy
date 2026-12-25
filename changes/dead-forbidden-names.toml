@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["ordy check"]
+text = "`ordy check --compat` warns of a forbidden module that forbids nothing, in the `warnings` of its contract, which change neither its verdict nor the exit: one that an import loads and import-linter does not see, with the folders that need an `__init__.py`, for which import-linter 2.16 and later refuse the whole file; and one by which an import loads no file that git lists, which may be gone. With `--human` it prints the words of every warning, under `Warnings`, as import-linter does, where it printed how many there were."

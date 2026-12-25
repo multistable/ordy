@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Where each of grimp's modules stands among the repository's own files: its own files and, of a package, its folders; the folders of the root packages, which every rule judges, and the paths below them that compat's walk leaves out (3.5 of `docs/spec/compat.md`); each folder's children on the head, as a unit's are read (13.9 of `docs/spec/rules.md`); the units that a match makes there; and what the tree holds of a name outside the root packages (`standing.rs`).
+//! Where each of grimp's modules stands among the repository's own files: its own files and, of a package, its folders; the folders of the root packages, which every rule judges, and the paths below them that compat's walk leaves out (3.5 of `docs/spec/compat.md`); each folder's children on the head, as a unit's are read (13.9 of `docs/spec/rules.md`); the units that a match makes there; and what the tree holds of a name outside the root packages, or of a module inside them that import-linter does not see (`standing.rs`).
 
 mod standing;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use graph::{Graph, Kind, Point, Role};
+use graph::{Graph, Kind, Point, Role, Selector};
 
 use crate::migrate::sets::Written;
 use crate::modules::Scope;
-use crate::table::{Reader, Through, through_basedirs};
+use crate::table::{Lookup, Reader, Through, through_basedirs};
 
 pub(super) use standing::Standing;
 
@@ -47,6 +47,8 @@ pub(super) struct Places {
     through: BTreeMap<String, Through>,
     /// The files by the names that the graph gives them.
     named: standing::Named,
+    /// What the names of the codebase load.
+    lookup: Lookup,
 }
 
 /// Returns whether `path` stands below the folder `folder`.
@@ -143,6 +145,7 @@ impl Places {
             tests,
             through: BTreeMap::new(),
             named: standing::Named::of(graph),
+            lookup: Lookup::of(graph),
         };
         places.walk(roots);
         places
@@ -263,6 +266,28 @@ impl Places {
             external: true,
             standing,
         }
+    }
+
+    /// Returns the module `name` inside one of `roots`, which compat's walk
+    /// does not name, written in `scope` by the path of what an import of it
+    /// loads, as a check warns of it; none where one loads nothing.
+    pub(super) fn unseen(&self, roots: &[String], name: &str, scope: Scope) -> Option<Written> {
+        let folders = roots.iter().flat_map(|root| {
+            let folders = self.folders(root).into_iter();
+            folders.map(|folder| (root.clone(), folder))
+        });
+        let tops: Vec<(String, String)> = folders.collect();
+        let held = self.lookup.unseen(&tops, name, scope).into_iter();
+        let paths: Vec<String> = held.map(|held| held.path).collect();
+        (!paths.is_empty()).then(|| Written {
+            texts: paths
+                .iter()
+                .map(|path| Selector::written_path(path))
+                .collect(),
+            standing: paths.iter().cloned().map(Standing::unseen).collect(),
+            paths,
+            external: false,
+        })
     }
 
     /// Returns the path of the first of `standing` that shares a file with
@@ -406,7 +431,8 @@ impl Places {
 }
 
 /// Returns the files of the folders `tops` less the paths `left`, and those
-/// of `joined`, as a selector's text.
+/// of `joined`, as a selector's text: one of them that stands in `tops`
+/// alone is named where something is left out of these, which may hold it.
 fn less(tops: &[String], left: &[String], joined: &[Standing]) -> String {
     let union = |paths: &[String]| {
         let quoted: Vec<String> = paths.iter().map(|path| format!("\"//{path}\"")).collect();
@@ -415,6 +441,10 @@ fn less(tops: &[String], left: &[String], joined: &[Standing]) -> String {
             _ => format!("({})", quoted.join(" union ")),
         }
     };
+    let joined = joined.iter();
+    let joined: Vec<&Standing> = joined
+        .filter(|one| !(left.is_empty() && one.is_unseen()))
+        .collect();
     let own = match (left.is_empty(), joined.is_empty()) {
         (true, _) => union(tops),
         (false, true) => format!("{} except {}", union(tops), union(left)),

@@ -404,3 +404,24 @@ why "django" not present in the graph.
 contract two not_judged
 why "flask" not present in the graph.
 end
+
+case container-that-is-not-there
+path .
+file app/__init__.py
+file app/web.py
+file app/loose/x.py
+file .importlinter
+| [importlinter]
+| root_package = app
+|
+| [importlinter:contract:gone]
+| name = gone
+| type = layers
+| containers =
+|     app.gone
+| layers =
+|     (x)
+|     (y)
+contract gone not_judged
+why Container app.gone does not exist.
+end

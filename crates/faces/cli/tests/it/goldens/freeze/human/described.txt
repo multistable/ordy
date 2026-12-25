@@ -182,7 +182,7 @@ result:
         reason: inside_repository
         code: invalid_input
         exit_class: 6
-        fix: Ask about the repository's top, the folder that `top` gives, whose files hold this folder's.
+        fix: Ask about the repository's top, the folder that `top` gives, whose files hold this folder's; a contract file that stands below the top is named with `--config`, by its path from the top.
       -
         reason: bare_repository
         code: invalid_input

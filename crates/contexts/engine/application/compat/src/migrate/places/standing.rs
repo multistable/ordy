@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! What the tree itself holds of a name outside the root packages, which import-linter reads as an external package: the folder or the module's file that an import statement of the name loads, by the name that the graph gives each file, since a rule sees an import of them at their path and none of a package named `ext:`.
+//! What the tree itself holds of a name that import-linter does not read as a module: of one outside the root packages, which it reads as an external package, the folder or the module's file that an import statement of the name loads, by the name that the graph gives each file, since a rule sees an import of them at their path and none of a package named `ext:`; and of one inside them, what it does not see there.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -12,7 +12,7 @@ use crate::migrate::sets::union;
 use crate::translate;
 
 /// A folder or a module's file of the tree that a name outside the root
-/// packages names.
+/// packages names, or one inside them that import-linter does not see.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::migrate) struct Standing {
     /// Its path.
@@ -22,9 +22,28 @@ pub(in crate::migrate) struct Standing {
     less: Vec<String>,
     /// The name, where an import of it may go outside the tree too.
     outside: Option<String>,
+    /// Whether it is inside a root package, whose folder holds it.
+    unseen: bool,
 }
 
 impl Standing {
+    /// Returns what stands at `path` inside a root package, where
+    /// import-linter does not see it.
+    pub(super) const fn unseen(path: String) -> Self {
+        Self {
+            path,
+            less: Vec::new(),
+            outside: None,
+            unseen: true,
+        }
+    }
+
+    /// Returns whether it is one inside a root package that import-linter
+    /// does not see.
+    pub(in crate::migrate) const fn is_unseen(&self) -> bool {
+        self.unseen
+    }
+
     /// Returns the selectors' texts that name all that an import of its name
     /// reaches.
     pub(in crate::migrate) fn texts(&self) -> Vec<String> {
@@ -57,14 +76,15 @@ impl Standing {
         format!("({} except {})", union(&[path]), union(&less))
     }
 
-    /// Returns its path where a file of it stands in one of the folders
-    /// `tops`, or one of them in it.
+    /// Returns its path where it is outside the root packages and a file of
+    /// it stands in one of the folders `tops`, or one of them in it.
     pub(super) fn meeting(&self, tops: &[String]) -> Option<&str> {
         let holds = |top: &String| {
             within(top, &self.path) && !self.less.iter().any(|less| within(top, less))
         };
         let meets = |top: &String| within(&self.path, top) || holds(top);
-        tops.iter().any(meets).then_some(self.path.as_str())
+        let met = !self.unseen && tops.iter().any(meets);
+        met.then_some(self.path.as_str())
     }
 }
 
@@ -120,6 +140,7 @@ impl Named {
             less: self.less(&path, name),
             outside: (!self.closed(name)).then(|| name.to_owned()),
             path,
+            unseen: false,
         });
         standing.collect()
     }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The rules that a contract becomes, held by what they answer: a `forbidden` contract's pairs, each what that pair alone gives (4.2 of `docs/spec/compat.md`); and the layers, or the modules of an `independence` contract, two of which stand one inside the other, refused as grimp 3.20 refuses them (4.3 and 4.4 there).
+//! The rules that a contract becomes, held by what they answer: a `forbidden` contract's pairs, each what that pair alone gives (4.2 of `docs/spec/compat.md`); and the layers, or the modules of an `independence` contract, two of which stand one inside the other, refused as grimp 3.20 refuses them, and so a container that the graph does not hold (4.3 and 4.4 there).
 
 use graph::{Graph, Head, InTurn};
 use ordy_compat::{Given, Report, Verdict, check_modules, options};
@@ -193,6 +193,45 @@ fn a_forbidden_contract_gives_each_pair_what_that_pair_alone_gives() {
 fn verdict(contract: &str) -> Verdict {
     let mut report = checked(contract);
     report.contracts.remove(0).verdict
+}
+
+/// A container that the graph does not hold is refused in grimp's words, whichever of its layers must be there, and after what import-linter refuses before it.
+///
+/// Scenario: on the graph of the shop, `layers` contracts in the container `shop.gone`, of the optional `(x)` above `(y)`; of them in `shop` and `shop.gone`; of `x`, which is not optional, above `(y)`; of `(x)` twice; and, in `shop` and `shop.gone`, of `(web)` above `(web.views)`; and one of `(x)` above `(y)` in the containers `shop.gone.*`, which name none.
+///
+/// Expected behavior:
+/// - the first, the second and the fifth are not judged, each since the container is not there, as import-linter 2.15 and 2.18 refuse them, the fifth before its layers that stand one inside the other;
+/// - the third is not judged for its missing layer, and the fourth for the layer named twice;
+/// - the last is kept, since it has no container.
+#[test]
+fn a_container_that_the_graph_does_not_hold_is_refused_as_grimp_refuses_it() {
+    let layered = |containers: &[&str], layers: &[&str]| {
+        verdict(&format!(
+            "\n[importlinter:contract:layered]\nname = Layered\ntype = layers\ncontainers =\n{}layers =\n{}",
+            lines(containers),
+            lines(layers)
+        ))
+    };
+    let refused = |why: &str| Verdict::NotJudged(why.to_owned());
+    let gone = refused("Container shop.gone does not exist.");
+
+    assert_eq!(layered(&["shop.gone"], &["(x)", "(y)"]), gone);
+    assert_eq!(layered(&["shop", "shop.gone"], &["(x)", "(y)"]), gone);
+    assert_eq!(
+        layered(&["shop.gone"], &["x", "(y)"]),
+        refused("Missing layer in container 'shop.gone': module shop.gone.x does not exist.")
+    );
+    assert_eq!(
+        layered(&["shop.gone"], &["(x)", "(x)"]),
+        refused(
+            "Modules can only belong to one layer, but the following appear in more than one: 'x'."
+        )
+    );
+    assert_eq!(
+        layered(&["shop", "shop.gone"], &["(web)", "(web.views)"]),
+        gone
+    );
+    assert_eq!(layered(&["shop.gone.*"], &["(x)", "(y)"]), Verdict::Kept);
 }
 
 /// Grimp's words for a layer set two of whose modules stand one inside the

@@ -286,9 +286,11 @@ fn tangled<R: Role>(
 
 /// Returns what a forbid to `to` that follows routes avoids: what the tree
 /// holds of an external package's name, since import-linter follows no route
-/// out of an external package.
+/// out of an external package; and nothing for a module of a root package
+/// that it does not see, which is written as one that it sees.
 fn avoiding(to: &Written) -> Option<Vec<String>> {
-    let standing: Vec<String> = to.standing.iter().map(Standing::text).collect();
+    let standing = to.standing.iter().filter(|one| !one.is_unseen());
+    let standing: Vec<String> = standing.map(Standing::text).collect();
     (!standing.is_empty()).then_some(standing)
 }
 
@@ -296,7 +298,9 @@ fn avoiding(to: &Written) -> Option<Vec<String>> {
 /// naming where indirect imports are allowed, as [`told`] writes them; and
 /// where a pair of patterns overlaps in no one module, the modules grouped
 /// as the tree holds them, as [`tangled`] writes them. A forbidden module
-/// inside the root packages that the tree does not hold cannot be written,
+/// inside the root packages that compat does not see is written by the path
+/// of what an import of it loads, and listed, since the rule is then stricter
+/// than the contract; one by which an import loads nothing cannot be written,
 /// and is left; and a contract whose pairs of a module inside another no
 /// one rule writes is not migrated, as [`INNER`] says.
 pub(super) fn forbidden<R: Role>(
@@ -311,7 +315,10 @@ pub(super) fn forbidden<R: Role>(
         if target.is_wild() {
             let one = std::slice::from_ref(target);
             targets.extend(naming(drafting, (TARGETS, Side::Imported, one), drafted));
-        } else if written(drafting, &target.0, scope).is_some() {
+        } else if let Some(one) = written(drafting, &target.0, scope) {
+            if one.standing.iter().any(Standing::is_unseen) {
+                drafted.leave(Cause::UnseenModule, (TARGETS, &target.0), None);
+            }
             targets.push(target);
         } else {
             drafted.leave(Cause::ForbidsNothing, (TARGETS, &target.0), None);

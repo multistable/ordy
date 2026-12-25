@@ -36,9 +36,9 @@ struct Element {
 ///
 /// Why the contract is not judged: a container outside the root packages,
 /// a layer that is not optional and that grimp's graph does not hold, a
-/// container of an exhaustive contract that the graph does not hold, in
-/// grimp's words, or a module in two layers, as grimp refuses it, in that
-/// order.
+/// container of an exhaustive contract that the graph does not hold, a
+/// module in two layers, or a container of any other contract that the graph
+/// does not hold, the three in grimp's words, in that order.
 pub(super) fn layered<R: Role>(
     modules: &Modules<'_, '_, R>,
     session: &Session,
@@ -77,6 +77,9 @@ pub(super) fn layered<R: Role>(
     };
     if let Some(why) = twice(&tails) {
         return Err(why);
+    }
+    if let Some(missing) = containers.iter().find(|name| !modules.holds(name)) {
+        return Err(format!("Container {missing} does not exist."));
     }
     let homes: Vec<Option<&str>> = if form.containers.is_empty() {
         vec![None]

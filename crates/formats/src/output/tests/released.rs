@@ -8,8 +8,8 @@ use jsonschema::error::ValidationErrorKind;
 use serde_json::{Value, json};
 
 use crate::{
-    COMPATIBLE_SCHEMA, OUTPUT_SCHEMA, Released, SET_SCHEMA, breaks, opened, outside, released,
-    schemas,
+    COMPATIBLE_SCHEMA, MIGRATION_SCHEMA, OUTPUT_SCHEMA, Released, SET_SCHEMA, breaks, opened,
+    outside, released, schemas,
 };
 
 /// Returns whether `instance` meets `schema`, and why not, as the example `released` of the command line's crate says it: the first value outside a closed set, itself or beneath an alternative, in the words of [`outside`], else the validator's first reason.
@@ -263,19 +263,22 @@ fn a_value_added_to_a_closed_set_leaves_the_release_in_the_words_of_a_break() {
 
 /// A schema is read by the rule of what may grow: an `enum` that 3.4 of the page does not declare closed is left out, the place judged by the type of its values, and a closed one stands.
 ///
-/// Scenario: the committed schemas of an output and of a check's result are read as a release's are; a contract's `verdict`, which states no `type`, lists three texts.
+/// Scenario: the committed schemas of an output and of a check's result are read as a release's are; a contract's `verdict`, which states no `type`, lists three texts; and that of a migration, whose `causes` lists the names of its keys.
 ///
 /// Expected behavior:
 /// - the codes of a refusal keep their `enum`;
-/// - a contract's `verdict` holds no `enum`, and is a text.
+/// - a contract's `verdict` holds no `enum`, and is a text, and so is a key of `causes`.
 #[test]
 fn a_schema_is_read_with_each_open_enum_left_out_and_each_closed_one_kept() {
     let output = opened(&serde_json::from_str(OUTPUT_SCHEMA).unwrap());
     let compatible = opened(&serde_json::from_str(COMPATIBLE_SCHEMA).unwrap());
+    let migration = opened(&serde_json::from_str(MIGRATION_SCHEMA).unwrap());
 
     let code = &output["$defs"]["Error"]["properties"]["code"];
     let verdict = &compatible["$defs"]["Contract"]["properties"]["verdict"];
+    let key = &migration["properties"]["causes"]["propertyNames"];
 
     assert!(code.get("enum").is_some(), "{code}");
     assert_eq!(verdict, &json!({ "type": "string" }));
+    assert_eq!(key, &json!({ "type": "string" }));
 }
