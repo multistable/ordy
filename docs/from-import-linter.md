@@ -56,7 +56,7 @@ $ ordy check --compat
 
 From 0.1.3, `--compat` says how many files of your packages import-linter does not read, and names the folders: those with no `__init__.py`, inside a package. A contract can stay kept whatever the files there import. Add an empty `__init__.py` to each, and import-linter reads them. A contract may then break, and an ignored import may match nothing, for which import-linter stops before it judges any contract.
 
-From 0.2.0, `--compat` judges no contract while a file of your packages is not read whole: each is not judged, with the file and why, and the check exits `1`. import-linter stops at a syntax error too; it reads a file that declares another encoding than UTF-8, which ordy does not.
+From 0.2.0, `--compat` judges no contract while a file of your packages is not read whole: each is not judged, with the file and why, and the check exits `1`. import-linter stops at a syntax error too; it reads a file that declares `latin-1` or the like, which ordy reads only where the file holds ASCII alone.
 
 A contract of a type you wrote yourself, one that `contract_types` names, is never run: it is not judged, with that reason, and the check exits `1`.
 

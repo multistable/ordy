@@ -13,7 +13,7 @@ use crate::engine::{Asked, Engine};
 
 /// Each call not worked out is named with how many tests reach its file, a test that reaches two such files counted for each, and together they are the tests that a change that leaves them alone owes for them.
 ///
-/// Scenario: beside `SHOP`, `shop/plugins.py` loads a module by a name that it makes as it runs, on line 3, and `shop/tasks.py` loads `shop.plugins` and another such module, on line 4; `tests/test_plugins.py` loads `shop.plugins` and `tests/test_tasks.py` loads `shop.tasks`; and `shop/legacy.py`, which declares the encoding `latin-1` and so is not admitted, is loaded by `tests/test_legacy.py`. The profile of the head is asked, and the change that adds `shop/unused.py`, which nothing loads, is asked of the same head.
+/// Scenario: beside `SHOP`, `shop/plugins.py` loads a module by a name that it makes as it runs, on line 3, and `shop/tasks.py` loads `shop.plugins` and another such module, on line 4; `tests/test_plugins.py` loads `shop.plugins` and `tests/test_tasks.py` loads `shop.tasks`; and `shop/legacy.py`, which declares the encoding `utf-7` and so is not admitted, is loaded by `tests/test_legacy.py`. The profile of the head is asked, and the change that adds `shop/unused.py`, which nothing loads, is asked of the same head.
 ///
 /// Expected behavior:
 /// - the profile names the call of `shop/plugins.py` with 2 tests, `test_plugins.py` and `test_tasks.py`, and that of `shop/tasks.py` with 1, `test_tasks.py`, in the order of their paths;
@@ -36,7 +36,7 @@ fn each_call_not_worked_out_is_named_with_the_tests_that_every_change_owes_for_i
     let base = with(
         &base,
         "shop/legacy.py",
-        "# -*- coding: latin-1 -*-\nimport shop.rates\n",
+        "# -*- coding: utf-7 -*-\nimport shop.rates\n",
     );
     let base = with(&base, "tests/test_legacy.py", "import shop.legacy\n");
     let head = with(&base, "shop/unused.py", "UNUSED = 1\n");
