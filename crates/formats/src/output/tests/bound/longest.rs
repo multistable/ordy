@@ -5,7 +5,7 @@ use super::quoting;
 use crate::output::bound::cut;
 use crate::{ListedRule, Quoting, Reason, Refusal, Shown};
 
-/// Returns the first hundred of `total` rules left out, each of whose texts is `text`.
+/// Returns the first ten of `total` rules left out, as many as `ordy rules freeze` names at most, each of whose texts is `text`.
 fn left_out(total: u64, text: &str) -> Shown<ListedRule> {
     let rule = ListedRule {
         id: text.to_owned(),
@@ -13,7 +13,7 @@ fn left_out(total: u64, text: &str) -> Shown<ListedRule> {
         line: u32::MAX,
         why: text.to_owned(),
     };
-    Shown::naming(total, vec![rule; 100])
+    Shown::naming(total, vec![rule; 10])
 }
 
 /// Returns the refusal of `reason` with each text that it carries `text`, uncut, each text that its words quote `text`, and each word of the program at its longest.
@@ -64,7 +64,8 @@ pub(super) fn longest(reason: Reason, text: &str) -> Refusal {
         }
         Reason::UnknownKey => Refusal::unknown_key(t, t, "impact.stands_for", u32::MAX),
         Reason::UnreadChange => {
-            let files: Vec<String> = std::iter::repeat_n(t.to_owned(), 100).collect();
+            // Ten files of a hundred, as many as the program names at most.
+            let files: Vec<String> = std::iter::repeat_n(t.to_owned(), 10).collect();
             Refusal::unread_change(t, &files, 100)
         }
         Reason::UnwritableOutput => Refusal::unwritable_output(t, t),
