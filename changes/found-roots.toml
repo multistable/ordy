@@ -2,4 +2,4 @@
 kind = "fixed"
 breaks = false
 surfaces = ["ordy check", "ordy rules migrate", "ordy rules freeze"]
-text = "When `ordy check --compat` and `ordy rules migrate` can't find a root package of the contracts and exactly one folder of the repository holds it, the refusal's fix now gives the line to write at the head of the configuration, as `roots = [\"backend/app\"]`. And `ordy rules freeze` refuses a tree in which a file of the root packages was not read whole, with the reason `unread_file`, and makes no file: it wrote its contracts from a graph without the imports of that file."
+text = "When `ordy check --compat` and `ordy rules migrate` can't find a root package of the contracts but a folder of the repository holds it, the refusal's fix now gives the line to write at the head of the configuration, as `roots = [\"backend/app\"]`, or asks for each folder where one is not enough. And `ordy rules freeze` refuses a tree in which a file of the root packages was not read whole, with the reason `unread_file`, and makes no file: it wrote its contracts from a graph without the imports of that file."

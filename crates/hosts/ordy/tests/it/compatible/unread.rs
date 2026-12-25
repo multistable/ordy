@@ -36,12 +36,15 @@ fn placed(name: &str, files: &[&[(&str, &[u8])]]) -> std::io::Result<Made> {
 
 /// Returns the exit and the line that the program answers to `line` in the repository `made`.
 fn said(made: &Made, line: &str) -> std::io::Result<(i32, Value)> {
+    let [folder, home] = made.0.as_slice() else {
+        return Err(std::io::Error::other("no repository and home"));
+    };
     let words: Vec<&str> = line.split(' ').collect();
     let printed = ran(
         env!("CARGO_BIN_EXE_ordy"),
         &words,
-        &made.0[0],
-        &[("HOME", &made.0[1])],
+        folder,
+        &[("HOME", home)],
     )?;
     let answered = serde_json::from_slice(&printed.stdout)?;
     Ok((printed.status.code().unwrap_or(-1), answered))
@@ -175,22 +178,26 @@ fn a_freezing_refuses_a_file_of_a_root_package_that_is_not_read_whole() {
 
 /// A root package that no root finds is found once the line that the refusal's fix gives is written, by a check and by a migration.
 ///
-/// Scenario: a repository holds a project at its top and the package `app` in `backend/src`, with the two contracts at its top; a check is asked for, the text between the first two backquotes of its fix is written as `ordy.toml`, and the check and a migration are asked for.
+/// Scenario: a repository holds a project at its top and the package `app` in `backend/src`, with the two contracts at its top, and another `app` in `old`; a check is asked for, `old` is removed and it is asked for again, the text between the first two backquotes of its fix is written as `ordy.toml`, and the check and a migration are asked for.
 ///
 /// Expected behavior:
-/// - the check is refused `invalid_contract_file` in import-linter's words, its fix naming the line `roots = ["backend/src"]`;
+/// - the first fix asks for `roots` and names none;
+/// - the second check is refused `invalid_contract_file` in import-linter's words, its fix naming the line `roots = ["backend/src"]`;
 /// - then the check judges both contracts, and the migration writes.
 #[test]
 fn a_package_that_no_root_finds_is_found_once_the_line_of_the_fix_is_written() {
-    let files: [(&str, &[u8]); 5] = [
+    let files: [(&str, &[u8]); 6] = [
         ("pyproject.toml", b"[project]\nname = \"shop\"\n"),
         (".importlinter", CONTRACTS.as_bytes()),
         ("backend/src/app/__init__.py", b""),
         ("backend/src/app/cache.py", b"import app.db\n"),
         ("backend/src/app/db.py", b""),
+        ("old/app/__init__.py", b""),
     ];
     let made = placed("compatible-found", &[&files]).unwrap();
 
+    let (_, unsure) = said(&made, "check --compat").unwrap();
+    std::fs::remove_dir_all(made.0[0].join("old")).unwrap();
     let (exit, line) = said(&made, "check --compat").unwrap();
     let fix = line["fix"].as_str().unwrap_or_default();
     let written = fix.split('`').nth(1).unwrap_or_default();
@@ -198,6 +205,11 @@ fn a_package_that_no_root_finds_is_found_once_the_line_of_the_fix_is_written() {
     let (judging, judged) = said(&made, "check --compat").unwrap();
     let moved = said(&made, "rules migrate").unwrap();
 
+    let asked = unsure["fix"].as_str().unwrap_or_default();
+    assert!(
+        asked.starts_with("Write in `roots`, at the head"),
+        "{asked}"
+    );
     let why = "Could not find package 'app' in your Python path.";
     assert_eq!((exit, &line["error"]["details"]["why"]), (6, &json!(why)));
     assert_eq!(written, "roots = [\"backend/src\"]", "{fix}");

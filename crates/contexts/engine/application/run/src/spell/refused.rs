@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A question refused: the refusal in the published language, and the folder that a next action may name.
 
+use compat::Roots;
 use formats::{Quoting, Refusal, echo};
 
 use crate::Because;
@@ -74,7 +75,12 @@ impl Refused {
                 Refusal::no_contract_file(&echo(folder), &echo(&file))
             }
             Unchecked::Unread { file, why, roots } => {
-                Refusal::invalid_contract_file(&echo(&file), &echo(&why)).naming_roots(&roots)
+                let refusal = Refusal::invalid_contract_file(&echo(&file), &echo(&why));
+                match roots {
+                    Some(Roots::Found(roots)) => refusal.naming_roots(&roots),
+                    Some(Roots::Unsure) => refusal.naming_roots(&[]),
+                    None => refusal,
+                }
             }
             Unchecked::UnreadFile { file, why } => Refusal::unread_file(&echo(&file), &echo(&why)),
         };

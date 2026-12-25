@@ -300,13 +300,13 @@ fn each_constructor_gives_its_reason_s_code_texts_and_declared_keys() {
     }
 }
 
-/// A refusal's fix names the roots that find every root package, and stays the registry's own where they are none, hold a character that a shell or a sentence could read, or are too long.
+/// A refusal's fix names the roots that find every root package, and asks for them, quoting none, where they are none, hold a character that a shell or a sentence could read, or are too long.
 ///
 /// Scenario: the refusal of a file of contracts is given the root `backend/app`; `.` and `lib`; none; `my app`; `a"b`; one of 128 characters; and one of 129.
 ///
 /// Expected behavior:
 /// - the first two fixes hold `roots = ["backend/app"]` and `roots = [".", "lib"]`, and that of 128 characters its own;
-/// - each other fix is the registry's own.
+/// - each other fix is one and the same, which says that one folder may not be enough and quotes no root.
 #[test]
 fn a_fix_names_the_roots_that_find_every_root_package_where_they_are_safe_to_quote() {
     let fix = |roots: &[&str]| {
@@ -319,8 +319,9 @@ fn a_fix_names_the_roots_that_find_every_root_package_where_they_are_safe_to_quo
     assert!(fix(&["backend/app"]).contains("`roots = [\"backend/app\"]`"));
     assert!(fix(&[".", "lib"]).contains("`roots = [\".\", \"lib\"]`"));
     assert!(fix(&[&most]).contains(&most));
-    for own in [&[][..], &["my app"], &["a\"b"], &[&more]] {
-        assert_eq!(fix(own), Reason::InvalidContractFile.fix(), "{own:?}");
+    let asked = "Write in `roots`, at the head of the configuration at the repository's top, an `ordy.toml` where none stands, each folder that the root packages are imported from, and ask again: one folder may not be enough.";
+    for unnamed in [&[][..], &["my app"], &["a\"b"], &[&more]] {
+        assert_eq!(fix(unnamed), asked, "{unnamed:?}");
     }
 }
 

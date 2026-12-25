@@ -30,7 +30,7 @@ fn stopped((file, graph, folders, options): JudgedOn<'_, '_>, why: String) -> Un
     Unchecked::Unread {
         file: file.to_owned(),
         why,
-        roots: compat::roots_that_find(graph, folders, options).unwrap_or_default(),
+        roots: compat::roots_that_find(graph, folders, options),
     }
 }
 
@@ -281,7 +281,7 @@ pub(super) fn contracts(
         let unread = |why: String| Unchecked::Unread {
             file: (*name).to_owned(),
             why,
-            roots: Vec::new(),
+            roots: None,
         };
         let given = if Path::new(name)
             .extension()

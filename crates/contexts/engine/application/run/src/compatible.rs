@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The compatible reading asked of a folder, in the engine's own words: what a check answers, and what refuses it (`docs/spec/compat.md`, section 2).
 
-use compat::Report;
+use compat::{Report, Roots};
 
 use crate::question::Unanswered;
 
@@ -32,8 +32,8 @@ pub enum Unchecked {
         file: String,
         /// Why, in import-linter's words where it has them.
         why: String,
-        /// The codebase's roots under which every root package is found, where one is missing and one folder more finds it; none otherwise.
-        roots: Vec<String>,
+        /// What is known of the roots under which every root package is found, where one that a folder holds is missing.
+        roots: Option<Roots>,
     },
     /// A file whose imports a migration is written from was not read whole.
     UnreadFile {

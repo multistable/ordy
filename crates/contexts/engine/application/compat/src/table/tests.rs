@@ -3,7 +3,7 @@
 
 use graph::{Builder, Graph, Head, Kind, Snapshot};
 
-use super::{Packages, Table, roots_that_find};
+use super::{Packages, Roots, Table, roots_that_find};
 use crate::{Given, options};
 
 /// The folders that a drawn tree's files stand in, the top among them.
@@ -88,14 +88,15 @@ fn every_module_that_the_finder_names_stands_in_a_file_that_the_folders_may_hold
     assert_eq!(held, [false, false, false]);
 }
 
-/// A root package that no root finds is found by one folder more, alone where it finds every root package, and is told of none where two folders would do or none does.
+/// A root package that no root finds is found by one folder more, alone where it finds every root package; and where one folder is not the whole answer, or which one is not known, that is what is said.
 ///
 /// Scenario: trees of the package `app`, and of `app` with `lib`, stand in one folder, in two, or in none, and are asked, under the roots given, for the roots that find `app`, or `app` with `lib`.
 ///
 /// Expected behavior:
 /// - `app` in `backend/src` is found by `backend/src` alone, and at the top by `.`;
 /// - `app` in `backend` beside `lib` at the top is found by `.` and then `backend`;
-/// - no roots are given where two folders hold `app`, where the one that holds it is a package itself, where only a module `app.py` stands, where the roots given find it, or where they find a module `app.py` in its place.
+/// - `Unsure` where two folders hold `app`, and where `app` and `lib` stand each in a folder of its own;
+/// - nothing where the folder that holds `app` is a package itself, where only a module `app.py` stands, in a folder's place or beside it, where a regular package holds it, where no folder holds `lib`, where the roots given find it, or where they find a module `app.py` in its place.
 #[test]
 fn the_roots_that_find_every_root_package_are_given_where_one_folder_does() {
     let found = |files: &[&str], folders: &[&str], packages: &[&str]| {
@@ -110,7 +111,10 @@ fn the_roots_that_find_every_root_package_are_given_where_one_folder_does() {
         let read = options(&Given::Ini(file)).unwrap().unwrap();
         roots_that_find(&Graph::<Head>::of(&snapshot), &folders, &read)
     };
-    let given = |roots: &[&str]| Some(roots.iter().map(|root| (*root).to_owned()).collect());
+    let given = |roots: &[&str]| {
+        let roots = roots.iter().map(|root| (*root).to_owned());
+        Some(Roots::Found(roots.collect()))
+    };
 
     let below = ["backend/src/app/__init__.py", "backend/src/app/a.py"];
     assert_eq!(found(&below, &["."], &["app"]), given(&["backend/src"]));
@@ -122,10 +126,20 @@ fn the_roots_that_find_every_root_package_are_given_where_one_folder_does() {
     assert_eq!(both, given(&[".", "backend"]));
 
     let twice = ["one/app/__init__.py", "two/app/__init__.py"];
-    assert_eq!(found(&twice, &["."], &["app"]), None);
+    assert_eq!(found(&twice, &["."], &["app"]), Some(Roots::Unsure));
+    let apart = ["one/app/__init__.py", "two/lib/__init__.py"];
+    let both = found(&apart, &["."], &["app", "lib"]);
+    assert_eq!(both, Some(Roots::Unsure));
+    assert_eq!(found(&twice[..1], &["."], &["app", "lib"]), None);
     let inside = ["pkg/__init__.py", "pkg/app/__init__.py"];
     assert_eq!(found(&inside, &["."], &["app"]), None);
     assert_eq!(found(&["src/app.py"], &["."], &["app"]), None);
+    assert_eq!(
+        found(&["src/app.py", "src/app/a.py"], &["."], &["app"]),
+        None
+    );
+    let held = ["src/app/__init__.py", "src/app/core/__init__.py"];
+    assert_eq!(found(&held, &["."], &["app.core"]), None);
     assert_eq!(found(&["app/a.py"], &["."], &["app"]), None);
     assert_eq!(found(&["app.py", "lib/app/a.py"], &["."], &["app"]), None);
 }

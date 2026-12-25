@@ -16,7 +16,7 @@ pub(crate) use basedirs::{Through, through_basedirs};
 pub(crate) use built::{built, selves};
 pub use finder::Unbuilt;
 pub(crate) use finder::{Table, walked};
-pub use found::{read_files, roots_that_find};
+pub use found::{Roots, read_files, roots_that_find};
 pub use packages::Packages;
 pub(crate) use resolve::Reader;
 pub(crate) use unseen::{Held, Lookup};
