@@ -1,4 +1,9 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
+version = "0.1.3"
+day = "2026-12-25"
+
+[[change]]
+name = "unseen-files"
 kind = "added"
 breaks = false
 surfaces = ["ordy check", "compatible.v0", "ordy rules migrate"]
