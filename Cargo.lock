@@ -1693,7 +1693,7 @@ dependencies = [
 
 [[package]]
 name = "ordy"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "jsonschema",
  "ordy-cache-disk",
@@ -1710,7 +1710,7 @@ dependencies = [
 
 [[package]]
 name = "ordy-cache-disk"
-version = "0.0.16"
+version = "0.0.17"
 dependencies = [
  "ordy-encoded",
  "ordy-facts",
@@ -1723,7 +1723,7 @@ dependencies = [
 
 [[package]]
 name = "ordy-cli"
-version = "0.0.16"
+version = "0.0.17"
 dependencies = [
  "jsonschema",
  "ordy-formats",
@@ -1735,7 +1735,7 @@ dependencies = [
 
 [[package]]
 name = "ordy-compat"
-version = "0.0.16"
+version = "0.0.17"
 dependencies = [
  "ordy-declarations",
  "ordy-facts",
@@ -1747,7 +1747,7 @@ dependencies = [
 
 [[package]]
 name = "ordy-declarations"
-version = "0.0.16"
+version = "0.0.17"
 dependencies = [
  "ordy-graph",
  "ordy-model",
@@ -1757,11 +1757,11 @@ dependencies = [
 
 [[package]]
 name = "ordy-encoded"
-version = "0.0.16"
+version = "0.0.17"
 
 [[package]]
 name = "ordy-facts"
-version = "0.0.16"
+version = "0.0.17"
 dependencies = [
  "fastrand",
  "postcard",
@@ -1772,14 +1772,14 @@ dependencies = [
 
 [[package]]
 name = "ordy-fold"
-version = "0.0.16"
+version = "0.0.17"
 dependencies = [
  "fastrand",
 ]
 
 [[package]]
 name = "ordy-formats"
-version = "0.0.16"
+version = "0.0.17"
 dependencies = [
  "jsonschema",
  "serde_json",
@@ -1787,7 +1787,7 @@ dependencies = [
 
 [[package]]
 name = "ordy-graph"
-version = "0.0.16"
+version = "0.0.17"
 dependencies = [
  "fastrand",
  "ordy-facts",
@@ -1798,14 +1798,14 @@ dependencies = [
 
 [[package]]
 name = "ordy-handles"
-version = "0.0.16"
+version = "0.0.17"
 dependencies = [
  "rustix",
 ]
 
 [[package]]
 name = "ordy-impact"
-version = "0.0.16"
+version = "0.0.17"
 dependencies = [
  "ordy-graph",
  "ordy-model",
@@ -1813,14 +1813,14 @@ dependencies = [
 
 [[package]]
 name = "ordy-model"
-version = "0.0.16"
+version = "0.0.17"
 dependencies = [
  "unicode-ident",
 ]
 
 [[package]]
 name = "ordy-parse-ruff"
-version = "0.0.16"
+version = "0.0.17"
 dependencies = [
  "fastrand",
  "ordy-facts",
@@ -1832,7 +1832,7 @@ dependencies = [
 
 [[package]]
 name = "ordy-ports"
-version = "0.0.16"
+version = "0.0.17"
 dependencies = [
  "fastrand",
  "ordy-declarations",
@@ -1846,7 +1846,7 @@ dependencies = [
 
 [[package]]
 name = "ordy-ports-suite"
-version = "0.0.16"
+version = "0.0.17"
 dependencies = [
  "ordy-facts",
  "ordy-impact",
@@ -1856,7 +1856,7 @@ dependencies = [
 
 [[package]]
 name = "ordy-project-files"
-version = "0.0.16"
+version = "0.0.17"
 dependencies = [
  "ordy-declarations",
  "ordy-facts",
@@ -1869,7 +1869,7 @@ dependencies = [
 
 [[package]]
 name = "ordy-pymodule"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "ordy-python",
  "pyo3",
@@ -1878,7 +1878,7 @@ dependencies = [
 
 [[package]]
 name = "ordy-python"
-version = "0.0.16"
+version = "0.0.17"
 dependencies = [
  "ordy-formats",
  "ordy-run",
@@ -1887,7 +1887,7 @@ dependencies = [
 
 [[package]]
 name = "ordy-recordings-files"
-version = "0.0.16"
+version = "0.0.17"
 dependencies = [
  "ordy-formats",
  "ordy-impact",
@@ -1897,7 +1897,7 @@ dependencies = [
 
 [[package]]
 name = "ordy-rules"
-version = "0.0.16"
+version = "0.0.17"
 dependencies = [
  "ordy-graph",
  "ordy-model",
@@ -1905,7 +1905,7 @@ dependencies = [
 
 [[package]]
 name = "ordy-run"
-version = "0.0.16"
+version = "0.0.17"
 dependencies = [
  "jsonschema",
  "ordy-compat",
@@ -1928,11 +1928,11 @@ dependencies = [
 
 [[package]]
 name = "ordy-spelling"
-version = "0.0.16"
+version = "0.0.17"
 
 [[package]]
 name = "ordy-tree-git"
-version = "0.0.16"
+version = "0.0.17"
 dependencies = [
  "gix",
  "ordy-encoded",
@@ -1946,7 +1946,7 @@ dependencies = [
 
 [[package]]
 name = "ordy-written"
-version = "0.0.16"
+version = "0.0.17"
 
 [[package]]
 name = "outref"
@@ -2347,7 +2347,7 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
 name = "replay"
-version = "0.0.16"
+version = "0.0.17"
 dependencies = [
  "ordy-formats",
  "ordy-model",

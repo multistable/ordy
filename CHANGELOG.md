@@ -2,6 +2,12 @@
 
 Each release of ordy and what it changed on a surface, newest first. `cargo xtask gen` writes this file from the entries under `releases/`, and nobody edits it. [The versioning policy](docs/versioning.md) says what a version promises.
 
+## 0.1.3 - 2026-12-25
+
+### Added
+
+- `ordy check --compat` says how many files of your packages import-linter does not see, and names the folders whose missing `__init__.py` is the reason: no contract checks what those files import. The result's new `unseen` holds both, and `--human` prints them after the counts, with what to do. No verdict and no exit changes. Where one root package stands inside another, the warning of a forbidden module that import-linter does not see is given once, and no longer says to add an `__init__.py` for which import-linter would refuse the file; and `ordy rules migrate` names such a module once in its rule, where it named it twice. [`ordy check`, `compatible.v0`, `ordy rules migrate`]
+
 ## 0.1.2 - 2026-12-25
 
 ### Added

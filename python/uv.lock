@@ -202,7 +202,7 @@ wheels = [
 
 [[package]]
 name = "ordy-api"
-version = "0.1.2"
+version = "0.1.3"
 source = { virtual = "." }
 
 [package.dev-dependencies]
@@ -216,7 +216,7 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "ordy", specifier = "==0.1.2" }]
+requires-dist = [{ name = "ordy", specifier = "==0.1.3" }]
 
 [package.metadata.requires-dev]
 dev = [
