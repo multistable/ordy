@@ -47,6 +47,7 @@ const fn cause(cause: Cause) -> NotWrittenCause {
         Cause::OneKind => NotWrittenCause::OneKind,
         Cause::OptionalAbsent => NotWrittenCause::OptionalAbsent,
         Cause::ForbidsNothing => NotWrittenCause::ForbidsNothing,
+        Cause::UnseenModule => NotWrittenCause::UnseenModule,
         Cause::MatchesNoModule => NotWrittenCause::MatchesNoModule,
         Cause::EmptyGeneration => NotWrittenCause::EmptyGeneration,
         Cause::TestsNotJudged => NotWrittenCause::TestsNotJudged,

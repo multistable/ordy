@@ -138,7 +138,7 @@
       "name": "inside_repository",
       "code": "invalid_input",
       "message": "The folder that was asked about lies inside a repository and is not its top.",
-      "fix": "Ask about the repository's top, the folder that `top` gives, whose files hold this folder's.",
+      "fix": "Ask about the repository's top, the folder that `top` gives, whose files hold this folder's; a contract file that stands below the top is named with `--config`, by its path from the top.",
       "details": {
         "folder": "The path that was asked about, as it was given.",
         "top": "The top folder of the repository that the folder lies inside; a byte that is no UTF-8 is written as `\\x` and its two hexadecimal digits, and a backslash as two."

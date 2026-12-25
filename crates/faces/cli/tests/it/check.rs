@@ -1,19 +1,23 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The leaf `check` on the program's tree: the checks that the stand-in answers in both readings, its goldens in both forms and its exits, and the page's two example lines.
 
+mod compatible;
+
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use ordy_cli::{Form, Stream, Tree, answer, tree};
-use run::compat::{Checked as Contract, Nominated, Pair, Report, Verdict};
+use run::compat::Verdict;
 use run::judged::{
     BaseAsked, Finding, Judged, Judgement, Mode, RuleChanges, Side, Split, Totals, Undecided,
     Unjudged, Unresolved, Verdict as Judging,
 };
 use run::{
-    Because, Checked, Cycle, Files, Hop, HopWord, InMemory, Profile, Root, Roots, Source, Sure,
-    Unanswered, Unchecked, Unread,
+    Because, Cycle, Files, Hop, HopWord, InMemory, Profile, Root, Roots, Source, Sure, Unanswered,
+    Unchecked, Unread,
 };
+
+use compatible::{broken, checked, contract, warned};
 
 /// The page of the check, whose two example lines are goldens.
 const PAGE: &str = include_str!("../../../../../docs/spec/check.md");
@@ -21,64 +25,7 @@ const PAGE: &str = include_str!("../../../../../docs/spec/check.md");
 /// The version of the program in these tests: a stand-in, since the host gives the real one.
 pub(crate) const AT: &str = "1.2.3";
 
-/// Returns a contract `id` of the type `kind`, with the verdict `verdict` and nothing else.
-fn contract(id: &str, kind: &str, verdict: Verdict) -> Contract {
-    Contract {
-        id: id.to_owned(),
-        name: format!("The {id} contract"),
-        kind: kind.to_owned(),
-        verdict,
-        pairs: Vec::new(),
-        cycles: Vec::new(),
-        undeclared: Vec::new(),
-        ignored: 0,
-        warnings: Vec::new(),
-    }
-}
-
-/// Returns the check of `.importlinter` whose report holds `contracts`, with `twice` given twice.
-fn checked(contracts: Vec<Contract>, twice: &[&str]) -> Checked {
-    Checked {
-        file: ".importlinter".to_owned(),
-        report: Report {
-            files: 7,
-            dependencies: 9,
-            contracts,
-            twice: twice.iter().map(|id| (*id).to_owned()).collect(),
-        },
-    }
-}
-
-/// Returns a check whose contracts are broken: a `layers` contract by one pair with one chain and two children that no layer declares, having left out an import, and an `acyclic_siblings` contract by one nominated import; and a custom one, not judged.
-fn broken() -> Checked {
-    let mut layers = contract("layered", "layers", Verdict::Broken);
-    layers.ignored = 1;
-    layers.undeclared = vec!["shop.jobs".to_owned(), "shop.misc".to_owned()];
-    layers.pairs.push(Pair {
-        importer: "shop.db".to_owned(),
-        imported: "shop.web".to_owned(),
-        chains: vec![vec![
-            "shop.db.rows".to_owned(),
-            "shop.core".to_owned(),
-            "shop.web.views".to_owned(),
-        ]],
-    });
-    let mut siblings = contract("siblings", "acyclic_siblings", Verdict::Broken);
-    siblings.cycles.push(Nominated {
-        package: "shop".to_owned(),
-        importer: "shop.db".to_owned(),
-        imported: "shop.web".to_owned(),
-        imports: vec![("shop.db.rows".to_owned(), "shop.web.views".to_owned())],
-    });
-    let custom =
-        Verdict::NotJudged("its type, `shop.Custom`, is no type of import-linter's own".to_owned());
-    checked(
-        vec![layers, siblings, contract("mine", "shop.Custom", custom)],
-        &[],
-    )
-}
-
-/// Returns `engine`, answering the checks that the leaf's examples and refusing lines ask, and `/work/broken` and `/work/twice`: the current folder's contracts are kept, whether `.importlinter` is named or not; `shop` holds no file of contracts; `app.py`, named, does not read as one; `/work/broken` gives [`broken`]; and `/work/twice` gives one id to two kept contracts.
+/// Returns `engine`, answering the checks that the leaf's examples and refusing lines ask, and `/work/broken`, `/work/twice` and `/work/warned`: the current folder's contracts are kept, whether `.importlinter` is named or not; `shop` holds no file of contracts; `app.py`, named, does not read as one; `/work/broken` gives [`broken`]; `/work/warned` gives [`warned`]; and `/work/twice` gives one id to two kept contracts.
 pub(crate) fn planted(engine: InMemory) -> InMemory {
     let kept = || checked(vec![contract("alone", "independence", Verdict::Kept)], &[]);
     let looked = "setup.cfg .importlinter pyproject.toml";
@@ -103,6 +50,7 @@ pub(crate) fn planted(engine: InMemory) -> InMemory {
             }),
         )
         .with_check("/work/broken", None, Ok(broken()))
+        .with_check("/work/warned", None, Ok(warned()))
         .with_check(
             "/work/twice",
             None,
@@ -389,11 +337,11 @@ fn golden(case: &str, form: Form) -> PathBuf {
 
 /// Every answer of the leaf `check` is its golden, in the form of the line and in its rendering, and exits as its reading says.
 ///
-/// Scenario: eight cases are answered twice, as they are and with `--human`: `check` on the tree of the page's example result, a new cycle at import, and on that of its example refusal, no default branch; and on the program's tree, `check --base HEAD~1`, nothing new; `check --compat`, whose one contract is kept; `check --compat /work/broken`, two contracts broken, one of them by two children that no layer declares, and one not judged; `check --compat /work/twice`, one id given to two kept contracts; `check --compat shop`, which holds no file of contracts; and `describe check`; each text is compared with its golden.
+/// Scenario: ten cases are answered twice, as they are and with `--human`: `check` on the tree of the page's example result, a new cycle at import, and on that of its example refusal, no default branch; and on the program's tree, `check --base HEAD~1`, nothing new; `check --compat`, whose one contract is kept; `check --compat /work/broken`, two contracts broken, one of them by two children that no layer declares, and one not judged; `check --compat /work/twice`, one id given to two kept contracts; `check --compat /work/warned`, a kept contract with two warnings, one with none and a broken one with a warning; `check --compat shop`, which holds no file of contracts; `describe check` and `check --help`; each text is compared with its golden.
 ///
 /// Expected behavior:
 /// - the line is the golden under `goldens/check/json/`, and the rendering the golden under `goldens/check/human/`, to the byte;
-/// - the exit is `4` for the new cycle, though it is a result, `3` with no default branch and for the repository with no file of contracts, `0` where nothing is new and where every contract is kept, and `1` for `/work/broken` and `/work/twice`, in both forms;
+/// - the exit is `4` for the new cycle, though it is a result, `3` with no default branch and for the repository with no file of contracts, `0` where nothing is new and where every contract is kept, and `1` for `/work/broken`, `/work/twice` and `/work/warned`, in both forms;
 /// - the line goes to standard output, and the rendering to standard output for a result and to standard error for the refusal.
 #[test]
 fn every_answer_of_the_leaf_check_is_its_golden_and_exits_as_its_reading_says() {
@@ -405,7 +353,7 @@ fn every_answer_of_the_leaf_check_is_its_golden_and_exits_as_its_reading_says() 
         branches: vec!["origin/main".to_owned()],
     })));
     let overwrite = std::env::var("GOLDENS").is_ok_and(|value| value == "overwrite");
-    let cases: [(&str, &Tree, &[&str], u8, bool); 9] = [
+    let cases: [(&str, &Tree, &[&str], u8, bool); 10] = [
         ("new", &new, &["check"], 4, false),
         ("no-default-base", &no_base, &["check"], 3, true),
         ("native", &program, &["check", "--base", "HEAD~1"], 0, false),
@@ -421,6 +369,13 @@ fn every_answer_of_the_leaf_check_is_its_golden_and_exits_as_its_reading_says() 
             "twice",
             &program,
             &["check", "--compat", "/work/twice"],
+            1,
+            false,
+        ),
+        (
+            "warned",
+            &program,
+            &["check", "--compat", "/work/warned"],
             1,
             false,
         ),

@@ -9,8 +9,10 @@
 //! contract: `contract`, its id and its verdict, `why` where it was not
 //! judged, each `pair` with its importer, its imported and the length of
 //! its shortest chain, each `cycle`, each `undeclared` module, `ignored`,
-//! and `differs` with the program's verdict and `because`; and `end`.
+//! each `warning` that the program gives, which 2.15 gives for an ignored
+//! import alone, and `differs` with the program's verdict and `because`; and `end`.
 
+mod dead;
 mod owed;
 
 use std::path::Path;
@@ -21,7 +23,7 @@ use crate::lines::{committed, git};
 use crate::profile::{fresh, ran};
 
 /// The recorded cases, each file with its name.
-const TREES: [(&str, &str); 13] = [
+const TREES: [(&str, &str); 14] = [
     ("names", include_str!("trees/names.cases")),
     ("portions", include_str!("trees/portions.cases")),
     ("folders", include_str!("trees/folders.cases")),
@@ -35,6 +37,7 @@ const TREES: [(&str, &str); 13] = [
     ("pytest", include_str!("trees/pytest.cases")),
     ("basedirs", include_str!("trees/basedirs.cases")),
     ("strings", include_str!("trees/strings.cases")),
+    ("dead", include_str!("trees/dead.cases")),
 ];
 
 /// One contract's answer, as a case records it.
@@ -54,6 +57,8 @@ struct Answer {
     undeclared: Vec<String>,
     /// How many imports its ignored imports left out.
     ignored: u64,
+    /// Each warning that the program gives of it.
+    warnings: Vec<String>,
     /// The program's own verdict, where it differs from 2.15's.
     differs: Option<String>,
 }
@@ -109,6 +114,7 @@ fn cases(text: &str) -> Vec<Case> {
             ("cycle", Some(contract)) => contract.cycles.push(rest.to_owned()),
             ("undeclared", Some(contract)) => contract.undeclared.push(rest.to_owned()),
             ("ignored", Some(contract)) => contract.ignored = rest.parse().unwrap_or(u64::MAX),
+            ("warning", Some(contract)) => contract.warnings.push(rest.to_owned()),
             ("differs", Some(contract)) => contract.differs = Some(rest.to_owned()),
             ("end", _) => cases.push(std::mem::take(&mut case)),
             _ => {}
@@ -167,6 +173,8 @@ struct Judged {
     undeclared: Vec<String>,
     /// How many of its imports it ignored.
     ignored: Option<u64>,
+    /// Each warning, in the program's order.
+    warnings: Vec<String>,
 }
 
 /// Returns how the program's refusal or result, `outcome`, differs from 2.15's where either refused, 2.15 with the words `refused`: none where both refused and the program's `why` opens 2.15's words, which it may cut.
@@ -236,17 +244,19 @@ fn differences(case: &Case, printed: &str) -> Vec<String> {
                     )
                 })
                 .collect();
-            let undeclared = items("undeclared")
-                .iter()
-                .map(|module| module.as_str().unwrap_or_default().to_owned())
-                .collect();
+            let texts = |key: &str| -> Vec<String> {
+                let items = items(key).into_iter();
+                let texts = items.map(|item| item.as_str().unwrap_or_default().to_owned());
+                texts.collect()
+            };
             Judged {
                 verdict: text("verdict"),
                 why: text("why"),
                 pairs,
                 cycles,
-                undeclared,
+                undeclared: texts("undeclared"),
                 ignored: contract["ignored"].as_u64(),
+                warnings: texts("warnings"),
             }
         })
         .collect();
@@ -276,6 +286,12 @@ fn compared_with(answer: &Answer, judged: &Judged) -> Option<String> {
     if let Some(why) = &answer.why {
         let said = judged.why.contains(why.as_str());
         return (!said).then(|| format!("{id}: `{}`, and 2.15 said `{why}`", judged.why));
+    }
+    if judged.warnings != answer.warnings {
+        return Some(format!(
+            "{id}: warned of {:?}, and the case states {:?}",
+            judged.warnings, answer.warnings
+        ));
     }
     let mut recorded = answer.pairs.clone();
     recorded.sort();
@@ -410,14 +426,14 @@ fn the_rules_written_on_a_package_of_the_tree_have_the_verdicts_of_its_contracts
 
 /// Every recorded tree is answered as import-linter 2.15 answered it on grimp 3.20, save where its case states the difference and why.
 ///
-/// Scenario: for each case of the thirteen files under `trees/`, on a thread of its own, the tree's files are written in a folder of its own, which `git init` makes a repository, and the program is run in it as `ordy check --compat`, with `--config` where the case names a file, reading the working tree.
+/// Scenario: for each case of the fourteen files under `trees/`, on a thread of its own, the tree's files are written in a folder of its own, which `git init` makes a repository, and the program is run in it as `ordy check --compat`, with `--config` where the case names a file, reading the working tree.
 ///
 /// Expected behavior:
 /// - each repository is made;
 /// - each run prints one line;
 /// - a run that 2.15 refused is refused, its `why` 2.15's words, cut where the line cuts a value;
 /// - each other run is a result with as many contracts as 2.15 judged, in the same order;
-/// - each contract has 2.15's verdict, its words where it was not judged, and otherwise its pairs, each with the length of its shortest chain, its nominated imports, as a list in the order recorded, its undeclared modules, in the order of their names, and its count of ignored imports;
+/// - each contract has 2.15's verdict, its words where it was not judged, and otherwise its pairs, each with the length of its shortest chain, its nominated imports, as a list in the order recorded, its undeclared modules, in the order of their names, and its count of ignored imports, with the warnings that the case states and no other;
 /// - a contract whose case states that it differs has the verdict that the case states.
 #[test]
 fn every_recorded_tree_is_answered_as_import_linter_answered_it() {
@@ -437,6 +453,6 @@ fn every_recorded_tree_is_answered_as_import_linter_answered_it() {
             .collect()
     });
 
-    assert_eq!(recorded.len(), 108);
+    assert_eq!(recorded.len(), 111);
     assert!(found.is_empty(), "{found:#?}");
 }

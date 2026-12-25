@@ -3,7 +3,9 @@
 
 use serde_json::{Value, json};
 
-use crate::{DESCRIPTION_SCHEMA, OUTPUT_SCHEMA, breaks, description_schema, output_schema};
+use crate::{
+    DESCRIPTION_SCHEMA, MIGRATION_SCHEMA, OUTPUT_SCHEMA, breaks, description_schema, output_schema,
+};
 
 /// Returns the committed schema of an output, as its file holds it.
 fn committed() -> Value {
@@ -181,6 +183,47 @@ fn a_value_dropped_from_an_enum_or_added_to_a_closed_set_is_a_break_and_another_
         ["`#/$defs/Error/properties/code` no longer lists the values that it admits"]
     );
     assert_eq!(breaks(&description, &grown), Vec::<String>::new());
+}
+
+/// The keys that a table may hold are judged as the values of a field are: one added is no break, and one dropped, the list removed or another pattern of them is.
+///
+/// Scenario: the `propertyNames` of a migration's `causes`, in its committed schema, is planted in turn with `planted` after the causes, without `left_out`, and removed; then a stand-in table whose keys meet the pattern `^[a-z]+$` is given the pattern `^[a-y]+$`.
+///
+/// Expected behavior:
+/// - the cause added is no break;
+/// - the cause dropped is `` `#/properties/causes/propertyNames` no longer admits `"left_out"` ``;
+/// - the list removed is `` the `propertyNames` of `#/properties/causes` is removed ``;
+/// - the pattern is `` the `pattern` of `#/propertyNames` is changed ``.
+#[test]
+fn a_key_added_to_those_of_a_table_breaks_no_reader_and_one_dropped_or_another_pattern_does() {
+    let was: Value = serde_json::from_str(MIGRATION_SCHEMA).unwrap();
+    let planted = |plant: &dyn Fn(&mut serde_json::Map<String, Value>)| {
+        let mut now = was.clone();
+        plant(at(&mut now, "/properties/causes"));
+        breaks(&was, &now)
+    };
+    let keys = |causes: &mut serde_json::Map<String, Value>, change: &dyn Fn(&mut Vec<Value>)| {
+        change(causes["propertyNames"]["enum"].as_array_mut().unwrap());
+    };
+    let formed = |pattern: &str| json!({ "propertyNames": { "pattern": pattern } });
+
+    let added = planted(&|causes| keys(causes, &|names| names.push(json!("planted"))));
+    let dropped = planted(&|causes| keys(causes, &|names| names.retain(|name| name != "left_out")));
+    let removed = planted(&|causes| {
+        causes.remove("propertyNames");
+    });
+    let another = breaks(&formed("^[a-z]+$"), &formed("^[a-y]+$"));
+
+    assert_eq!(added, Vec::<String>::new());
+    assert_eq!(
+        dropped,
+        ["`#/properties/causes/propertyNames` no longer admits `\"left_out\"`"]
+    );
+    assert_eq!(
+        removed,
+        ["the `propertyNames` of `#/properties/causes` is removed"]
+    );
+    assert_eq!(another, ["the `pattern` of `#/propertyNames` is changed"]);
 }
 
 /// A constant changed or removed is a break.

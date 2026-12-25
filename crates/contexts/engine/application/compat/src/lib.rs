@@ -11,7 +11,8 @@
 //! `translate/` reads each contract into rules, and finds an exhaustive
 //! contract's undeclared modules; `nominate.rs` ports grimp's
 //! nomination of the imports that break cycles; `check.rs` judges them all,
-//! `chains.rs` lists each pair's chains, and `report.rs` holds the answer;
+//! `chains.rs` lists each pair's chains, `dead.rs` warns of each forbidden
+//! module that import-linter does not see, and `report.rs` holds the answer;
 //! the pieces that depend on none of each other run on `graph`'s `Spread`;
 //! `migrate/` writes the contracts as native declarations over the
 //! repository's own paths; `freeze/` writes native declarations back as
@@ -22,6 +23,7 @@
 mod chains;
 mod check;
 mod contract;
+mod dead;
 mod fields;
 mod freeze;
 mod given;

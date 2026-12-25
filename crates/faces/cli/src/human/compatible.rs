@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The rendering of a check in the compatible reading: import-linter's own report, its contracts each `KEPT`, `BROKEN` or `NOT JUDGED`, its counts, and each broken contract's pairs with their chains and the children that it leaves undeclared (5.3 of `docs/spec/compat.md`), made from the output alone.
+//! The rendering of a check in the compatible reading: import-linter's own report, its contracts each `KEPT`, `BROKEN` or `NOT JUDGED`, its counts, each contract's warnings, and each broken contract's pairs with their chains and the children that it leaves undeclared (5.3 of `docs/spec/compat.md`), made from the output alone.
 
 use std::fmt::Write as _;
 
@@ -57,14 +57,15 @@ fn contract(rendering: &mut String, contract: &Value) -> Option<()> {
     Some(())
 }
 
+/// Writes `name`, a contract's, to `rendering`, underlined, as a heading.
+fn named(rendering: &mut String, name: &str) {
+    let line = "-".repeat(name.chars().count());
+    let _ = write!(rendering, "\n{name}\n{line}\n\n");
+}
+
 /// Writes what breaks one broken contract to `rendering`: its name, underlined, then each pair with its chains, the children that no layer declares, in import-linter's words, and each nominated import between a package's children.
 fn broken(rendering: &mut String, contract: &Value) -> Option<()> {
-    let name = text(contract, "name")?;
-    let _ = write!(
-        rendering,
-        "\n{name}\n{}\n\n",
-        "-".repeat(name.chars().count())
-    );
+    named(rendering, &text(contract, "name")?);
     for pair in items(contract, "pairs") {
         let (from, to) = (text(pair, "importer")?, text(pair, "imported")?);
         let _ = writeln!(rendering, "{from} is not allowed to import {to}:\n");
@@ -109,9 +110,30 @@ fn broken(rendering: &mut String, contract: &Value) -> Option<()> {
     Some(())
 }
 
+/// Returns the line that stands above and below the heading `word`.
+fn rule(word: &str) -> String {
+    "-".repeat(word.len())
+}
+
+/// Writes to `rendering` the warnings of each contract of a check's `result` that gives some, each below its contract's name, as import-linter lists them; nothing where none does.
+fn warned(rendering: &mut String, result: &Value) -> Option<()> {
+    let warns = |contract: &&Value| items(contract, "warnings").next().is_some();
+    let mut warned = items(result, "contracts").filter(warns).peekable();
+    if warned.peek().is_some() {
+        let heading = "Warnings";
+        let _ = write!(rendering, "\n{0}\n{heading}\n{0}\n", rule(heading));
+    }
+    for contract in warned {
+        named(rendering, &text(contract, "name")?);
+        for warning in items(contract, "warnings").filter_map(Value::as_str) {
+            let _ = writeln!(rendering, "- {}", plain(warning));
+        }
+    }
+    Some(())
+}
+
 /// Returns import-linter's report of a check's result.
 fn report(result: &Value) -> Option<String> {
-    let rule = |word: &str| "-".repeat(word.len());
     let mut rendering = format!(
         "=============\nImport Linter\n=============\n\n{0}\nContracts\n{0}\n\nAnalyzed {1} files, {2} dependencies.\n{3}\n\n",
         rule("Contracts"),
@@ -138,6 +160,7 @@ fn report(result: &Value) -> Option<String> {
         rendering,
         "\nContracts: {kept} kept, {broken_count} broken{not_judged}."
     );
+    warned(&mut rendering, result)?;
     let broken_ones: Vec<&Value> = items(result, "contracts")
         .filter(|each| text(each, "verdict").as_deref() == Some("broken"))
         .collect();

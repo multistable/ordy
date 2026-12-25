@@ -380,7 +380,7 @@ impl Reason {
                 "Give the top folder of a repository's working tree, or make the folder one."
             }
             Self::InsideRepository => {
-                "Ask about the repository's top, the folder that `top` gives, whose files hold this folder's."
+                "Ask about the repository's top, the folder that `top` gives, whose files hold this folder's; a contract file that stands below the top is named with `--config`, by its path from the top."
             }
             Self::BareRepository => "Give the top folder of a working tree of the repository.",
             Self::UnreadableFolder => {
