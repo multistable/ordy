@@ -1,5 +1,0 @@
-# SPDX-License-Identifier: MIT OR Apache-2.0
-kind = "changed"
-breaks = false
-surfaces = ["registry.v1", "ordy check", "ordy rules migrate", "ordy rules freeze", "ordy profile", "ordy impact", "ordy init"]
-text = "The `fix` of the refusal `inside_repository` says how to name a contract file that stands below the repository's top, as `api/.importlinter`: with `--config`, by its path from the top, where the command is run."

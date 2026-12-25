@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+version = "0.1.2"
+day = "2026-12-25"
+
+[[change]]
+name = "a-missing-container"
+kind = "fixed"
+breaks = false
+surfaces = ["ordy check", "ordy rules migrate"]
+text = "`ordy check --compat` does not judge a `layers` contract that is not exhaustive and one of whose containers is not there, `Container app.gone does not exist.`, where each of its layers is optional, as import-linter 2.15 and 2.18 refuse it: it left that container out, so it could say that the contract was kept, and exit 0. `ordy rules migrate` lists the contract as not migrated, with that reason."
+
+[[change]]
+name = "contract-file-below-the-top"
+kind = "changed"
+breaks = false
+surfaces = ["registry.v1", "ordy check", "ordy rules migrate", "ordy rules freeze", "ordy profile", "ordy impact", "ordy init"]
+text = "The `fix` of the refusal `inside_repository` says how to name a contract file that stands below the repository's top, as `api/.importlinter`: ask about the top, and name the file with `--config`, by its path from the top."
+
+[[change]]
+name = "dead-forbidden-names"
+kind = "added"
+breaks = false
+surfaces = ["ordy check"]
+text = "`ordy check --compat` warns of a forbidden module that forbids nothing, in the `warnings` of its contract, which change neither its verdict nor the exit: one that an import loads and import-linter does not see, with the folders that need an `__init__.py`, for which import-linter 2.16 and later refuse the whole file; and one by which an import loads no Python file that git lists, which may be gone. With `--human` it prints the words of every warning, under `Warnings`, as import-linter does, where it printed how many there were."
+
+[[change]]
+name = "freeze-says-why-nothing"
+kind = "added"
+breaks = false
+surfaces = ["ordy rules freeze", "registry.v1"]
+text = "The refusal `nothing_to_freeze` of `ordy rules freeze` says why each rule was left out: beside the `folder`, its details hold `left_out`, in the shape that `left_out` has in the result of a freezing, the first ten at most, and only as many as the line holds with each reason whole. In both, `left_out` now names what a check judges nowhere: a local file in a folder that is no unit, by its folder, and a rule of a template that no unit has, by its id."
+
+[[change]]
+name = "migrate-unseen-modules"
+kind = "fixed"
+breaks = false
+surfaces = ["ordy rules migrate", "migration.v0"]
+text = "`ordy rules migrate` names by its path a forbidden module that an import loads and import-linter does not see, as in a folder with no `__init__.py`, and lists it under the new cause `unseen_module`: so its rule refuses an import that the contract let through, and may owe some that stand. It left the name out as `forbids_nothing`, which now says only that an import of the module loads no Python file of the tree; if you migrated with an earlier version, run `ordy check --compat` on your import-linter file, and where it says of a module that import-linter does not see it, migrate again: move your `ordy.toml` files away, and where your rules sit in `[tool.ordy]` of `pyproject.toml`, take out of it all but `format_version`, `decline` and its `impact` table, which may stay; run `ordy rules migrate`, and carry over what you had changed in what you moved or took out."

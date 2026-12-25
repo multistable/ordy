@@ -43,7 +43,7 @@ members = [
 # `docs/versioning.md` states the policy, and `cargo xtask release` raises
 # each number.
 [workspace.package]
-version = "0.1.1"
+version = "0.1.2"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT OR Apache-2.0"
@@ -52,28 +52,28 @@ repository = "https://github.com/multistable/ordy"
 # The crates of the workspace that another one depends on, each by the word of
 # its folder: the package is `ordy-<word>`, at the `0.0.N` that it states.
 [workspace.dependencies]
-cache-disk = { package = "ordy-cache-disk", path = "crates/contexts/engine/infrastructure/cache-disk", version = "0.0.15" }
-compat = { package = "ordy-compat", path = "crates/contexts/engine/application/compat", version = "0.0.15" }
-cli = { package = "ordy-cli", path = "crates/faces/cli", version = "0.0.15" }
-declarations = { package = "ordy-declarations", path = "crates/contexts/engine/domain/declarations", version = "0.0.15" }
-encoded = { package = "ordy-encoded", path = "crates/utils/encoded", version = "0.0.15" }
-facts = { package = "ordy-facts", path = "crates/contexts/engine/domain/facts", version = "0.0.15" }
-fold = { package = "ordy-fold", path = "crates/mechanisms/fold", version = "0.0.15" }
-formats = { package = "ordy-formats", path = "crates/formats", version = "0.0.15" }
-graph = { package = "ordy-graph", path = "crates/contexts/engine/domain/graph", version = "0.0.15" }
-handles = { package = "ordy-handles", path = "crates/utils/handles", version = "0.0.15" }
-impact = { package = "ordy-impact", path = "crates/contexts/engine/domain/impact", version = "0.0.15" }
-parse-ruff = { package = "ordy-parse-ruff", path = "crates/contexts/engine/infrastructure/parse-ruff", version = "0.0.15" }
-project-files = { package = "ordy-project-files", path = "crates/contexts/engine/infrastructure/project-files", version = "0.0.15" }
-ports = { package = "ordy-ports", path = "crates/contexts/engine/ports/ports", version = "0.0.15" }
-ports-suite = { package = "ordy-ports-suite", path = "crates/contexts/engine/ports/ports-suite", version = "0.0.15" }
-python = { package = "ordy-python", path = "crates/faces/python", version = "0.0.15" }
-recordings-files = { package = "ordy-recordings-files", path = "crates/contexts/engine/infrastructure/recordings-files", version = "0.0.15" }
-rules = { package = "ordy-rules", path = "crates/contexts/engine/domain/rules", version = "0.0.15" }
-run = { package = "ordy-run", path = "crates/contexts/engine/application/run", version = "0.0.15" }
-spelling = { package = "ordy-spelling", path = "crates/utils/spelling", version = "0.0.15" }
-tree-git = { package = "ordy-tree-git", path = "crates/contexts/engine/infrastructure/tree-git", version = "0.0.15" }
-written = { package = "ordy-written", path = "crates/utils/written", version = "0.0.15" }
+cache-disk = { package = "ordy-cache-disk", path = "crates/contexts/engine/infrastructure/cache-disk", version = "0.0.16" }
+compat = { package = "ordy-compat", path = "crates/contexts/engine/application/compat", version = "0.0.16" }
+cli = { package = "ordy-cli", path = "crates/faces/cli", version = "0.0.16" }
+declarations = { package = "ordy-declarations", path = "crates/contexts/engine/domain/declarations", version = "0.0.16" }
+encoded = { package = "ordy-encoded", path = "crates/utils/encoded", version = "0.0.16" }
+facts = { package = "ordy-facts", path = "crates/contexts/engine/domain/facts", version = "0.0.16" }
+fold = { package = "ordy-fold", path = "crates/mechanisms/fold", version = "0.0.16" }
+formats = { package = "ordy-formats", path = "crates/formats", version = "0.0.16" }
+graph = { package = "ordy-graph", path = "crates/contexts/engine/domain/graph", version = "0.0.16" }
+handles = { package = "ordy-handles", path = "crates/utils/handles", version = "0.0.16" }
+impact = { package = "ordy-impact", path = "crates/contexts/engine/domain/impact", version = "0.0.16" }
+parse-ruff = { package = "ordy-parse-ruff", path = "crates/contexts/engine/infrastructure/parse-ruff", version = "0.0.16" }
+project-files = { package = "ordy-project-files", path = "crates/contexts/engine/infrastructure/project-files", version = "0.0.16" }
+ports = { package = "ordy-ports", path = "crates/contexts/engine/ports/ports", version = "0.0.16" }
+ports-suite = { package = "ordy-ports-suite", path = "crates/contexts/engine/ports/ports-suite", version = "0.0.16" }
+python = { package = "ordy-python", path = "crates/faces/python", version = "0.0.16" }
+recordings-files = { package = "ordy-recordings-files", path = "crates/contexts/engine/infrastructure/recordings-files", version = "0.0.16" }
+rules = { package = "ordy-rules", path = "crates/contexts/engine/domain/rules", version = "0.0.16" }
+run = { package = "ordy-run", path = "crates/contexts/engine/application/run", version = "0.0.16" }
+spelling = { package = "ordy-spelling", path = "crates/utils/spelling", version = "0.0.16" }
+tree-git = { package = "ordy-tree-git", path = "crates/contexts/engine/infrastructure/tree-git", version = "0.0.16" }
+written = { package = "ordy-written", path = "crates/utils/written", version = "0.0.16" }
 
 # The workspace's lints, set once. A crate inherits them with
 # `[lints] workspace = true`; `verify` denies cargo's own warnings, so that a
