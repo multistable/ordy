@@ -68,13 +68,18 @@ Layers, public interfaces and cycles work the same way. [Writing rules](https://
 | Your own rule types, in Python | No | **Yes** | Your code | Not found |
 | The import graph in Python | Read-only | In rule types | **Yes, editable** | Undocumented |
 
-How long each takes on public projects, as the median of eleven rounds on one of GitHub's Linux machines, with ordy 0.1.0, import-linter 2.18 and grimp 3.21:
+**How long a check takes,** with each project's rules judged by both tools, as ordy / import-linter:
 
-- **[opensre](https://github.com/Tracer-Cloud/opensre)'s own four contracts:** with an empty cache ordy is slower, 0.39 s against import-linter's 0.30 s. With nothing changed it is faster, 0.06 s against 0.23 s.
-- **[home-assistant](https://github.com/home-assistant/core), seven contracts that we drew, one of them very broad:** with an empty cache ordy is faster, 7.6 s against import-linter's 19.8 s, and with nothing changed, 6.4 s against 19.6 s, but it takes 1,488 MiB of memory at its peak against 151 MiB.
-- **home-assistant's import graph, from Python:** with an empty cache ordy is slower, 3.1 s against grimp's 1.1 s. With nothing changed it is faster, 0.53 s against 0.82 s.
+| Project | After you add an import | First run |
+|---|---|---|
+| [kedro](https://github.com/kedro-org/kedro), its own 4 contracts | **0.014 s** / 0.11 s | **0.022 s** / 0.12 s |
+| [opensre](https://github.com/Tracer-Cloud/opensre), its own 4 | **0.20 s** / 0.23 s | 0.39 s / **0.30 s** |
+| [Django](https://github.com/django/django), 16 that we wrote | **0.34 s** / 1.5 s | **0.42 s** / 1.5 s |
+| [home-assistant](https://github.com/home-assistant/core), 7 that we wrote, one very broad | **7.0 s** / 19.6 s | **7.6 s** / 19.8 s |
 
-[The full comparison](https://github.com/multistable/ordy/blob/main/docs/comparison.md) has all ten cases on two machines, every one where ordy is behind, the source of each cell above, and the command that runs it all again.
+**Where ordy is behind, among others:** a first run on opensre, above; home-assistant with only the first 2 of the 7 contracts, 1.0 s against import-linter's 0.95 s after you add an import, and 1.6 s against 1.2 s on a first run; building home-assistant's import graph from Python, 1.7 s against grimp's 0.8 s after you add an import, and 3.1 s against 1.1 s on a first run; and memory, 1,488 MiB against import-linter's 151 MiB on all 7 home-assistant contracts.
+
+Median of eleven rounds on one of GitHub's Linux machines, with ordy 0.1.0, import-linter 2.18 and grimp 3.21. [All ten cases, and how to run them yourself.](https://github.com/multistable/ordy/blob/main/docs/comparison.md) The same page has every case where ordy is behind, and the source of each cell of the table of what each tool can do.
 
 ## Learn more
 

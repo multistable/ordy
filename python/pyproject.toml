@@ -5,7 +5,7 @@
 # distribution: the package, with the extension module inside it.
 [project]
 name = "ordy-api"
-version = "0.1.1"
+version = "0.1.2"
 description = "The Python package of ordy."
 # The package's own page on Python's index, beside this file: every link in it
 # is absolute, since the index resolves no relative one.
@@ -19,7 +19,7 @@ license = "MIT OR Apache-2.0"
 # by no stage of `verify`, so the last pattern matches nothing there.
 license-files = ["LICENSE-APACHE", "LICENSE-MIT", "NOTICE", "THIRD-PARTY-NOTICES*"]
 # The program, at this same version: its distribution is `ordy`.
-dependencies = ["ordy==0.1.1"]
+dependencies = ["ordy==0.1.2"]
 
 [project.urls]
 Repository = "https://github.com/multistable/ordy"
