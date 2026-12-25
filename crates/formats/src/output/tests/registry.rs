@@ -300,28 +300,37 @@ fn each_constructor_gives_its_reason_s_code_texts_and_declared_keys() {
     }
 }
 
-/// A refusal's fix names the roots that find every root package, and asks for them, quoting none, where they are none, hold a character that a shell or a sentence could read, or are too long.
+/// A refusal's fix names the roots that find every root package as the whole line to write, in place of the one that the configuration states where it states one, and asks for them, quoting none, where they are none, hold a character that a shell or a sentence could read, or are too long.
 ///
-/// Scenario: the refusal of a file of contracts is given the root `backend/app`; `.` and `lib`; none; `my app`; `a"b`; one of 128 characters; and one of 129.
+/// Scenario: the refusal of a file of contracts is given the roots `.` and `backend`; one of 126 characters, whose text with its quotes is 128; none; `my app`; `a"b`; and one of 127; each where the configuration states no `roots` and where it states them.
 ///
 /// Expected behavior:
-/// - the first two fixes hold `roots = ["backend/app"]` and `roots = [".", "lib"]`, and that of 128 characters its own;
-/// - each other fix is one and the same, which says that one folder may not be enough and quotes no root.
+/// - the first fix says to write `roots = [".", "backend"]` at the head of the configuration, or in place of the `roots` that it holds, and that of 126 characters holds its own;
+/// - each other fix is one and the same, which says that one folder may not be enough and quotes no root: it says to write first the roots that `ordy profile` lists, or to keep those that the configuration holds.
 #[test]
 fn a_fix_names_the_roots_that_find_every_root_package_where_they_are_safe_to_quote() {
-    let fix = |roots: &[&str]| {
+    let fix = |roots: &[&str], stated: bool| {
         let roots: Vec<String> = roots.iter().map(|root| (*root).to_owned()).collect();
-        let refusal = Refusal::invalid_contract_file("a", "b").naming_roots(&roots);
+        let refusal = Refusal::invalid_contract_file("a", "b");
+        let refusal = if stated {
+            refusal.replacing_roots(&roots)
+        } else {
+            refusal.naming_roots(&roots)
+        };
         refusal.fix().to_owned()
     };
-    let (most, more) = ("a".repeat(128), "a".repeat(129));
+    let (most, more) = ("a".repeat(126), "a".repeat(127));
 
-    assert!(fix(&["backend/app"]).contains("`roots = [\"backend/app\"]`"));
-    assert!(fix(&[".", "lib"]).contains("`roots = [\".\", \"lib\"]`"));
-    assert!(fix(&[&most]).contains(&most));
-    let asked = "Write in `roots`, at the head of the configuration at the repository's top, an `ordy.toml` where none stands, each folder that the root packages are imported from, and ask again: one folder may not be enough.";
-    for unnamed in [&[][..], &["my app"], &["a\"b"], &[&more]] {
-        assert_eq!(fix(unnamed), asked, "{unnamed:?}");
+    let named = "Write `roots = [\".\", \"backend\"]` at the head of the configuration at the repository's top, an `ordy.toml` where none stands, and ask again: every root package is found so.";
+    let replaced = "Write `roots = [\".\", \"backend\"]` in place of the `roots` of the configuration at the repository's top, and ask again: every root package is found so.";
+    let asked = "Write in `roots`, at the head of the configuration at the repository's top, an `ordy.toml` where none stands, the roots that `ordy profile` lists under `roots.used`, then each folder that the root packages are imported from, and ask again: one folder may not be enough.";
+    let kept = "Write in the `roots` of the configuration at the repository's top, after those that it holds, each folder that the root packages are imported from, and ask again: one folder may not be enough.";
+    for (stated, named, asked) in [(false, named, asked), (true, replaced, kept)] {
+        assert_eq!(fix(&[".", "backend"], stated), named);
+        assert!(fix(&[&most], stated).contains(&most));
+        for unnamed in [&[][..], &["my app"], &["a\"b"], &[&more]] {
+            assert_eq!(fix(unnamed, stated), asked, "{unnamed:?}");
+        }
     }
 }
 

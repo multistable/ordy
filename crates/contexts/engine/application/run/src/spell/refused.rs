@@ -6,7 +6,7 @@ use formats::{Quoting, Refusal, echo};
 
 use crate::Because;
 use crate::check::Unjudged;
-use crate::compatible::Unchecked;
+use crate::compatible::{Cure, Unchecked};
 use crate::engine::Unanswered;
 use crate::question::Posed;
 use crate::resolve::{Side, Unresolved};
@@ -74,11 +74,20 @@ impl Refused {
             Unchecked::NoFile { file, .. } => {
                 Refusal::no_contract_file(&echo(folder), &echo(&file))
             }
-            Unchecked::Unread { file, why, roots } => {
+            Unchecked::Unread { file, why, cure } => {
                 let refusal = Refusal::invalid_contract_file(&echo(&file), &echo(&why));
-                match roots {
-                    Some(Roots::Found(roots)) => refusal.naming_roots(&roots),
-                    Some(Roots::Unsure) => refusal.naming_roots(&[]),
+                match cure {
+                    Some(Cure { roots, stated }) => {
+                        let roots = match roots {
+                            Roots::Found(roots) => roots,
+                            Roots::Unsure => Vec::new(),
+                        };
+                        if stated {
+                            refusal.replacing_roots(&roots)
+                        } else {
+                            refusal.naming_roots(&roots)
+                        }
+                    }
                     None => refusal,
                 }
             }

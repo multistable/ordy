@@ -14,6 +14,15 @@ pub struct Checked {
     pub report: Report,
 }
 
+/// What would find the root packages that the codebase's roots lack: the key `roots` of its configuration.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Cure {
+    /// What is known of the roots that find them all.
+    pub roots: Roots,
+    /// Whether the configuration states the key, whose value then gives way.
+    pub stated: bool,
+}
+
 /// Why a check gives no report.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Unchecked {
@@ -32,8 +41,8 @@ pub enum Unchecked {
         file: String,
         /// Why, in import-linter's words where it has them.
         why: String,
-        /// What is known of the roots under which every root package is found, where one that a folder holds is missing.
-        roots: Option<Roots>,
+        /// What would find every root package, where one that a folder holds is missing.
+        cure: Option<Cure>,
     },
     /// A file whose imports a migration is written from was not read whole.
     UnreadFile {

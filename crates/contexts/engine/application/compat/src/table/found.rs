@@ -30,7 +30,7 @@ pub fn read_files<'bytes, R: Role>(
 /// What is known of the roots under which every root package is found, where those of a codebase lack one that a folder of it holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Roots {
-    /// These find them all, and no other folder does: one folder alone, or else the codebase's roots and then that folder.
+    /// These find them all, and no other folder in the last one's place does: the codebase's roots, in their order, and then one folder more.
     Found(Vec<String>),
     /// No one folder more finds them all, or more than one does, and which of them is meant is not known.
     Unsure,
@@ -60,10 +60,8 @@ pub fn roots_that_find<R: Role>(
         return None;
     }
     let mut roots = held.first()?.iter().filter_map(|folder| {
-        let alone = vec![folder.clone()];
-        let after = folders.iter().chain([folder]).cloned().collect();
-        let mut tried = [alone, after].into_iter();
-        tried.find(|roots| paths.finds(roots, &packages))
+        let roots: Vec<String> = folders.iter().chain([folder]).cloned().collect();
+        paths.finds(&roots, &packages).then_some(roots)
     });
     Some(match (roots.next(), roots.next()) {
         (Some(found), None) => Roots::Found(found),

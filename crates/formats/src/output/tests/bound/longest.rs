@@ -57,7 +57,7 @@ pub(super) fn longest(reason: Reason, text: &str) -> Refusal {
         Reason::NoMergeBase => Refusal::no_merge_base(t, t, "--base"),
         Reason::NoContractFile => Refusal::no_contract_file(t, t),
         Reason::InvalidContractFile => {
-            Refusal::invalid_contract_file(t, t).naming_roots(&["a".repeat(ECHO)])
+            Refusal::invalid_contract_file(t, t).naming_roots(&["a".repeat(ECHO - 2)])
         }
         Reason::TwoConfigurations => Refusal::two_configurations(t),
         Reason::InvalidConfiguration => {

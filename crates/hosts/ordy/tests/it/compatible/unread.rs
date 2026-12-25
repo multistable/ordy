@@ -178,33 +178,46 @@ fn a_freezing_refuses_a_file_of_a_root_package_that_is_not_read_whole() {
     assert!(flat.exists());
 }
 
-/// A root package that no root finds is found once the line that the refusal's fix gives is written, by a check and by a migration.
+/// A root package that no root finds is found once the line that the refusal's fix gives is written, by a check and by a migration, and the files that the roots before found stay found.
 ///
-/// Scenario: a repository holds a project at its top and the package `app` in `backend/src`, with the two contracts at its top, and another `app` in `old`; a check is asked for, `old` is removed and it is asked for again, the text between the first two backquotes of its fix is written as `ordy.toml`, and the check and a migration are asked for.
+/// Scenario: a repository holds a project at its top, with the module `tools/run.py` that imports `tools.kit`, and the package `app` in `backend/src`, with the two contracts at its top, and another `app` in `old`. A check is asked for; `old` is removed, it is asked for again, and the text between the first two backquotes of its fix is written as `ordy.toml`; the package moves to `backend/src/new`, and the two are done again; then the check, whether `tools/run.py` loads `tools/kit.py`, and the migration are asked for.
 ///
 /// Expected behavior:
 /// - the first fix asks for `roots` and names none;
-/// - the second check is refused `invalid_contract_file` in import-linter's words, its fix naming the line `roots = ["backend/src"]`;
-/// - then the check judges both contracts, and the migration writes.
+/// - the second check is refused `invalid_contract_file` in import-linter's words, its fix naming the line `roots = [".", "backend/src"]`, and the third one's fix `roots = [".", "backend/src", "backend/src/new"]` in place of that line;
+/// - then the check judges both contracts, `tools/run.py` loads `tools/kit.py`, and the migration writes.
 #[test]
 fn a_package_that_no_root_finds_is_found_once_the_line_of_the_fix_is_written() {
-    let files: [(&str, &[u8]); 6] = [
+    let files: [(&str, &[u8]); 9] = [
         ("pyproject.toml", b"[project]\nname = \"shop\"\n"),
         (".importlinter", CONTRACTS.as_bytes()),
+        ("tools/run.py", b"import tools.kit\n"),
+        ("tools/kit.py", b""),
+        ("backend/src/other.py", b""),
         ("backend/src/app/__init__.py", b""),
         ("backend/src/app/cache.py", b"import app.db\n"),
         ("backend/src/app/db.py", b""),
         ("old/app/__init__.py", b""),
     ];
     let made = placed("compatible-found", &[&files]).unwrap();
+    let top = &made.0[0];
+    let written = || {
+        let (exit, line) = said(&made, "check --compat")?;
+        let fix = line["fix"].as_str().unwrap_or_default().to_owned();
+        let roots = fix.split('`').nth(1).unwrap_or_default().to_owned();
+        std::fs::write(top.join("ordy.toml"), format!("{roots}\n"))?;
+        let why = line["error"]["details"]["why"].clone();
+        std::io::Result::Ok(((exit, why), roots, fix))
+    };
 
     let (_, unsure) = said(&made, "check --compat").unwrap();
-    std::fs::remove_dir_all(made.0[0].join("old")).unwrap();
-    let (exit, line) = said(&made, "check --compat").unwrap();
-    let fix = line["fix"].as_str().unwrap_or_default();
-    let written = fix.split('`').nth(1).unwrap_or_default();
-    std::fs::write(made.0[0].join("ordy.toml"), format!("{written}\n")).unwrap();
+    std::fs::remove_dir_all(top.join("old")).unwrap();
+    let (refused, first, _) = written().unwrap();
+    std::fs::create_dir(top.join("backend/src/new")).unwrap();
+    std::fs::rename(top.join("backend/src/app"), top.join("backend/src/new/app")).unwrap();
+    let (_, second, in_place) = written().unwrap();
     let (judging, judged) = said(&made, "check --compat").unwrap();
+    let tools = said(&made, "why tools/run.py --to tools/kit.py").unwrap();
     let moved = said(&made, "rules migrate").unwrap();
 
     let asked = unsure["fix"].as_str().unwrap_or_default();
@@ -213,9 +226,15 @@ fn a_package_that_no_root_finds_is_found_once_the_line_of_the_fix_is_written() {
         "{asked}"
     );
     let why = "Could not find package 'app' in your Python path.";
-    assert_eq!((exit, &line["error"]["details"]["why"]), (6, &json!(why)));
-    assert_eq!(written, "roots = [\"backend/src\"]", "{fix}");
+    assert_eq!(refused, (6, json!(why)));
+    assert_eq!(first, "roots = [\".\", \"backend/src\"]");
+    assert_eq!(
+        second,
+        "roots = [\".\", \"backend/src\", \"backend/src/new\"]"
+    );
+    assert!(in_place.contains("in place of the `roots`"), "{in_place}");
     let both = json!([["broken", null, 1, 0, 0], ["kept", null, 0, 1, 1]]);
     assert_eq!(verdicts(judging, &judged), json!([1, [1, 1, 0], both]));
+    assert_eq!(tools.0, 0, "{tools:?}");
     assert_eq!(moved.0, 0, "{moved:?}");
 }

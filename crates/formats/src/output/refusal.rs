@@ -7,12 +7,15 @@ use crate::output::bound::{ECHO, cut, halved};
 use crate::record::shown_value;
 use crate::{Code, ListedRule, Quoting, Reason, Shown};
 
+mod roots;
+
 /// What an output carries when it refuses: its `error`, with the code, the reason, the message and the details, and its `fix`.
 ///
 /// A refusal is made by the constructor of its reason, such as
 /// [`Refusal::unknown_option`], which takes the values that its details
 /// carry, so that its message is the registry's own text, and so is its fix,
-/// save where [`Refusal::naming_roots`] gives it one, and its details hold
+/// save where [`Refusal::naming_roots`] or [`Refusal::replacing_roots`]
+/// gives it one, and its details hold
 /// the keys that the reason declares. One read from a line
 /// holds what the line carried, and its reason may be one that this version
 /// does not know.
@@ -38,10 +41,6 @@ const LEFT_OUT: &str = "left_out";
 
 /// The key of the details of `invalid_selector` and `invalid_configuration` whose words quote texts.
 const WHY: &str = "why";
-
-/// Where a fix has the codebase's roots written.
-const HEAD: &str =
-    "the head of the configuration at the repository's top, an `ordy.toml` where none stands";
 
 /// The list that a refusal's details hold, in its order, so that a line too long for its bound can name fewer.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -471,24 +470,6 @@ impl Refusal {
     #[must_use]
     pub fn invalid_contract_file(file: &str, why: &str) -> Self {
         Self::of(Reason::InvalidContractFile, &[file, why])
-    }
-
-    /// Returns the refusal with the fix that names `roots`, the codebase's roots under which every root package of the contracts is found; or, where there are none to name, where one holds a character that is no letter or digit of ASCII, `/`, `.`, `_` or `-`, or where they pass [`ECHO`] characters together, the fix that asks for them, so that it quotes no other text of the tree and its line keeps its bound.
-    #[must_use]
-    pub fn naming_roots(mut self, roots: &[String]) -> Self {
-        let plain = |letter: char| letter.is_ascii_alphanumeric() || "/._-".contains(letter);
-        let named = roots.join("\", \"");
-        let safe = roots.iter().all(|root| root.chars().all(plain));
-        self.fix = if safe && !roots.is_empty() && named.len() <= ECHO {
-            format!(
-                "Write `roots = [\"{named}\"]` at {HEAD}, and ask again: every root package is found so."
-            )
-        } else {
-            format!(
-                "Write in `roots`, at {HEAD}, each folder that the root packages are imported from, and ask again: one folder may not be enough."
-            )
-        };
-        self
     }
 
     /// Returns the refusal of a command that writes from the imports of `file`, a file that was not read whole, for the reason `why`.
