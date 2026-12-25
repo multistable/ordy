@@ -77,9 +77,9 @@ Layers, public interfaces and cycles work the same way. [Writing rules](https://
 | [Django](https://github.com/django/django), 16 that we wrote | **0.34 s** / 1.5 s | **0.42 s** / 1.5 s |
 | [home-assistant](https://github.com/home-assistant/core), 7 that we wrote, one very broad | **7.0 s** / 19.6 s | **7.6 s** / 19.8 s |
 
-**Where ordy is behind, among others:** a first run on opensre, above; building home-assistant's import graph from Python, 1.7 s against grimp's 0.8 s after you add an import, and 3.1 s against 1.1 s on a first run; and memory, 1,488 MiB against import-linter's 151 MiB on the home-assistant contracts.
+**Where ordy is behind, among others:** a first run on opensre, above; home-assistant with only the first 2 of the 7 contracts, 1.0 s against import-linter's 0.95 s after you add an import, and 1.6 s against 1.2 s on a first run; building home-assistant's import graph from Python, 1.7 s against grimp's 0.8 s after you add an import, and 3.1 s against 1.1 s on a first run; and memory, 1,488 MiB against import-linter's 151 MiB on all 7 home-assistant contracts.
 
-Median of eleven rounds on one of GitHub's Linux machines, with ordy 0.1.0, import-linter 2.18 and grimp 3.21. [All ten cases, and how to run them yourself.](https://github.com/multistable/ordy/blob/main/docs/comparison.md) The same page has every case where ordy is behind, and the source of each cell of the first table.
+Median of eleven rounds on one of GitHub's Linux machines, with ordy 0.1.0, import-linter 2.18 and grimp 3.21. [All ten cases, and how to run them yourself.](https://github.com/multistable/ordy/blob/main/docs/comparison.md) The same page has every case where ordy is behind, and the source of each cell of the table of what each tool can do.
 
 ## Learn more
 
