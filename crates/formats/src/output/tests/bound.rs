@@ -5,12 +5,11 @@ use serde_json::{Map, Value, json};
 
 use crate::output::bound::cut;
 use crate::output::text::shield;
-use crate::{ECHO, LINE, NextAction, Outcome, Output, Quoting, Reason, Refusal, echo};
-
-use longest::{longest, own};
+use crate::{ECHO, LINE, NextAction, Outcome, Output, Quoting, Refusal, echo};
 
 mod listed;
 mod longest;
+mod reasons;
 
 /// A text of 128 characters is carried whole, and a longer one as its first 128 characters and `…`.
 ///
@@ -391,85 +390,6 @@ fn command_gives_way_only_where_it_names_no_leaf() {
         .map(|written| Output::read(written).unwrap().command().to_owned())
         .collect();
     assert_eq!(commands, [leaf.as_str(), leaf.as_str(), "ordy …"]);
-}
-
-/// Every reason's refusal keeps its bound whatever its texts hold, as no text that the caller, the tree or the system gave, nor a list, nor a next action, can keep a line past it: once each has given way, the program's own words alone are left, and they fit.
-///
-/// Scenario: for each reason of the registry, its refusal with each text 1,000 characters U+0085, uncut, each of which the line writes as six bytes, as `longest` makes it, under `ordy dependents` with seven arguments each that text and a switch, and, for `unknown_command`, under `ordy ` and that text with no arguments, as where no leaf answered; each with ten next actions of 1,000 bytes: some 60,000 bytes, as the line would write it whole.
-///
-/// Expected behavior:
-/// - each line holds at most 4,095 bytes before its line feed;
-/// - its `command` is the refusal's own, whole, but for `unknown_command`, whose words after `ordy ` are the text, cut; its code, its reason, its message and its fix are whole;
-/// - each detail that `own` states as the program's own words or a number is the refusal's, whole; each other text is the refusal's own, cut; and a `why` that quotes is the program's words whole with each quote cut.
-#[test]
-fn every_reason_s_refusal_keeps_its_bound_whatever_its_texts_hold() {
-    let text = "\u{85}".repeat(1_000);
-    let next: Vec<NextAction> = (0..10)
-        .map(|place| NextAction::new(format!("ordy why {place}{}", "a".repeat(990)), "Ask again."))
-        .collect();
-
-    for reason in Reason::ALL {
-        let refusal = longest(reason, &text);
-        let unread = reason == Reason::UnknownCommand;
-        let (command, args) = if unread {
-            (format!("ordy {text}"), None)
-        } else {
-            ("ordy dependents".to_owned(), Some(arguments(&text)))
-        };
-        let outcome = Outcome::Refusal {
-            args,
-            refusal: refusal.clone(),
-        };
-        let output = Output::new(&command, outcome, next.clone());
-
-        let line = output.line();
-        let read = Output::read(&line).unwrap();
-
-        assert!(line.len() < LINE, "{reason:?}: {}", line.len());
-        if unread {
-            let words = read.command().strip_prefix("ordy ").unwrap();
-            assert!(text.starts_with(words.trim_end_matches('…')), "{words}");
-        } else {
-            assert_eq!(read.command(), command, "{reason:?}");
-        }
-        let Outcome::Refusal { refusal: kept, .. } = read.outcome() else {
-            panic!("the line is read as a result");
-        };
-        assert_eq!(
-            (kept.code(), kept.reason(), kept.message(), kept.fix()),
-            (
-                refusal.code(),
-                refusal.reason(),
-                refusal.message(),
-                refusal.fix()
-            ),
-            "{reason:?}"
-        );
-        for key in own(reason) {
-            let stated = Some(&refusal.details()[*key]);
-            assert_eq!(kept.details().get(*key), stated, "{reason:?} {key}");
-        }
-        let texts = refusal
-            .details()
-            .iter()
-            .filter(|(key, value)| !own(reason).contains(&key.as_str()) && value.is_string());
-        for (key, value) in texts {
-            let given = kept.details().get(key).unwrap();
-            if key == "why"
-                && [Reason::InvalidSelector, Reason::InvalidConfiguration].contains(&reason)
-            {
-                let words = |why: &Value| why.as_str().unwrap().replace(['\u{85}', '…'], "");
-                assert_eq!(words(given), words(value), "{reason:?}");
-            } else {
-                let first = given.as_str().unwrap().split(", ").next().unwrap();
-                let first = first.trim_end_matches('…');
-                assert!(
-                    value.as_str().unwrap().starts_with(first),
-                    "{reason:?} {key}"
-                );
-            }
-        }
-    }
 }
 
 /// A result's line is written as it is, however long: the bound is a refusal's.
