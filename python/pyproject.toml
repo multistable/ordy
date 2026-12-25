@@ -7,6 +7,9 @@
 name = "ordy-api"
 version = "0.1.1"
 description = "The Python package of ordy."
+# The package's own page on Python's index, beside this file: every link in it
+# is absolute, since the index resolves no relative one.
+readme = "README.md"
 keywords = ["architecture", "dependency-graph", "imports", "pytest", "static-analysis"]
 requires-python = ">=3.11"
 license = "MIT OR Apache-2.0"
@@ -17,6 +20,12 @@ license = "MIT OR Apache-2.0"
 license-files = ["LICENSE-APACHE", "LICENSE-MIT", "NOTICE", "THIRD-PARTY-NOTICES*"]
 # The program, at this same version: its distribution is `ordy`.
 dependencies = ["ordy==0.1.1"]
+
+[project.urls]
+Repository = "https://github.com/multistable/ordy"
+Documentation = "https://github.com/multistable/ordy/blob/main/docs/spec/python.md"
+Changelog = "https://github.com/multistable/ordy/blob/main/CHANGELOG.md"
+Issues = "https://github.com/multistable/ordy/issues"
 
 # The selection is a plugin of pytest that every run in an environment of
 # the package finds by this entry point, by the name `ordy`, as pytest-cov's
