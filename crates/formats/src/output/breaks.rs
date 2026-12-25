@@ -13,7 +13,8 @@
 //!   where one stood;
 //! - an `enum` that drops a value, or no `enum` where one stood; and an
 //!   `enum` that adds a value at a place of [`CLOSED`], a set that 3.4 of
-//!   the page declares closed, while any other `enum` may grow;
+//!   the page declares closed, while any other `enum` may grow, the names
+//!   that `propertyNames` lists for a table's keys among them;
 //! - a `const` changed or removed;
 //! - a `minLength` lowered or removed, so that a text may be shorter;
 //! - an alternative of `oneOf` or `anyOf` added, which widens what a reader
@@ -96,7 +97,8 @@ pub fn outside(at: &str, value: &Value) -> String {
 /// the types that the values of its `enum` have, since a value of another
 /// type is a field given another type. The places are named and walked as
 /// [`breaks`] names and walks them: the names of `properties` and `$defs`,
-/// `items`, and each alternative of `oneOf`, `anyOf` and `allOf`.
+/// `items`, `propertyNames`, and each alternative of `oneOf`, `anyOf` and
+/// `allOf`.
 #[must_use]
 pub fn opened(schema: &Value) -> Value {
     let mut opened = schema.clone();
@@ -132,7 +134,7 @@ fn open(at: &str, schema: &mut Value) {
                     }
                 }
             }
-            "items" => open(&format!("{at}/items"), value),
+            "items" | "propertyNames" => open(&format!("{at}/{keyword}"), value),
             "oneOf" | "anyOf" | "allOf" => {
                 if let Value::Array(alternatives) = value {
                     for (index, alternative) in alternatives.iter_mut().enumerate() {
@@ -189,9 +191,9 @@ fn judge(at: &str, was: &Value, now: &Value, found: &mut Vec<String>) {
                 found.push(format!("`{at}` is no longer the constant `{stated}`"));
             }
             "minLength" => least(at, stated, kept, found),
-            "items" => match kept {
-                Some(kept) => judge(&format!("{at}/items"), stated, kept, found),
-                None => found.push(format!("the `items` of `{at}` is removed")),
+            "items" | "propertyNames" => match kept {
+                Some(kept) => judge(&format!("{at}/{keyword}"), stated, kept, found),
+                None => found.push(format!("the `{keyword}` of `{at}` is removed")),
             },
             "oneOf" | "anyOf" | "allOf" => alternatives(at, keyword, stated, kept, found),
             _ => other(at, keyword, stated, kept, found),
