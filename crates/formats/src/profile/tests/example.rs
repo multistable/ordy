@@ -137,6 +137,7 @@ pub(super) fn example() -> Profile {
             called: "importlib.import_module".to_owned(),
             tests: 0,
         }]),
+        impact: None,
     }
 }
 

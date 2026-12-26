@@ -110,6 +110,7 @@ pub use output::{
     output_schema, outside, owed, plain, published, quoted, registry, registry_schema, released,
     schemas,
 };
+pub use profile::{Affect, Typical, Unknown};
 pub use profile::{
     Bounded, Cycles, DroppedRoot, External, Files, Imports, LISTED, LeftLink, LeftOut, Listed,
     Missing, NotThrough, PROFILE_SCHEMA, PROFILE_VERSION, Package, PassedOver, Possible, Profile,

@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! The line of a profile that says how many tests a typical change can affect, or why that is not known.
+
+use formats::{Affect, Outcome, Output, Typical, Unknown};
+use serde_json::Map;
+
+use super::made::{profile, unread};
+use crate::render;
+
+/// Returns the line under the files of a profile of 2,000 test files that says `affect` of `changes` changes and `tests` tests.
+fn said(changes: u64, tests: u64, affect: Affect) -> String {
+    let mut held = profile((20, 2_000), 0, &[], unread(&[], &[]));
+    held.impact = Some(Typical {
+        changes,
+        tests,
+        affect,
+    });
+    let result = held.value();
+    let rendered = render(&Output::new(
+        "ordy profile",
+        Outcome::Result {
+            args: Map::new(),
+            result,
+        },
+        Vec::new(),
+    ));
+    rendered.lines().nth(2).unwrap_or_default().to_owned()
+}
+
+/// A typical change is said with its median, the changes and the tests grouped by thousands, and each reason why it is not known in its own words, one change in the singular.
+///
+/// Scenario: profiles of 2,000 test files are rendered, each saying of a typical change in turn: a median of 1,500 of 1,999 tests over 60 changes; `cut` after 4 changes and after 1; `few`, of 3 and of 1; `no_tests`; and `later`, a word that this version does not know.
+///
+/// Expected behavior:
+/// - the third line is, in turn, each line below, word for word.
+#[test]
+fn a_typical_change_is_said_with_its_median_or_why_it_is_not_known() {
+    let quartiles = Affect::Quartiles {
+        lower_quartile: 2,
+        median: 1_500,
+        upper_quartile: 1_999,
+    };
+    let unknown = |why| Affect::Unknown(why);
+
+    assert_eq!(
+        said(60, 1_999, quartiles),
+        "  a typical change can affect 1,500 of 1,999 test modules (last 60 merged changes)"
+    );
+    assert_eq!(
+        said(4, 9, unknown(Unknown::Cut)),
+        "  a typical change: not known, the history here is cut after 4 merged changes to source files, and 10 are needed"
+    );
+    assert_eq!(
+        said(1, 9, unknown(Unknown::Cut)),
+        "  a typical change: not known, the history here is cut after 1 merged change to source files, and 10 are needed"
+    );
+    assert_eq!(
+        said(3, 9, unknown(Unknown::Few)),
+        "  a typical change: not known, 3 merged changes to source files were found, and 10 are needed"
+    );
+    assert_eq!(
+        said(1, 9, unknown(Unknown::Few)),
+        "  a typical change: not known, 1 merged change to source files was found, and 10 are needed"
+    );
+    assert_eq!(
+        said(12, 0, unknown(Unknown::NoTests)),
+        "  a typical change: not known, there is no test module"
+    );
+    assert_eq!(
+        said(12, 9, unknown(Unknown::Other("later".to_owned()))),
+        "  a typical change: not known"
+    );
+}

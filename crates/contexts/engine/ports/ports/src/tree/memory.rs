@@ -12,6 +12,7 @@ use super::path::TreePath;
 use super::place::{Place, Stamp};
 use super::port::{DefaultBase, OFFERED, ORIGIN, Revisions, Tree};
 use super::revision::Revision;
+use super::walked::Walked;
 
 mod folders;
 mod ignored;
@@ -282,7 +283,8 @@ impl Tree for MemoryTree {
 /// commit by that id, with the parents given it, none by default; another
 /// name may stand for a commit, as `HEAD` or a remote's branch does; and
 /// the history may record its upstream's remote and that remote's default
-/// branch.
+/// branch. A walk along the first parents is cut at a commit whose first
+/// parent the history does not hold, as at a shallow clone's cut.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MemoryRevisions {
     /// The tree of each commit, by its id.
@@ -433,6 +435,39 @@ impl Revisions for MemoryRevisions {
 
     fn is_cut(&self) -> bool {
         self.cut
+    }
+
+    fn first_parents(
+        &self,
+        name: &str,
+        each: &mut dyn FnMut(Vec<String>) -> std::ops::ControlFlow<()>,
+    ) -> Walked {
+        let Ok(mut commit) = self.commit(name) else {
+            return if self.cut { Walked::Cut } else { Walked::Whole };
+        };
+        loop {
+            let parent = self
+                .parents
+                .get(&commit)
+                .and_then(|parents| parents.first());
+            let before = match parent.map(|parent| self.trees.get(parent)) {
+                Some(None) => return Walked::Cut,
+                before => before.flatten(),
+            };
+            let tree = self.trees.get(&commit).map(|tree| &tree.held);
+            let changed = tree.into_iter().flatten().filter(|(path, held)| {
+                matches!(held, Held::File(_))
+                    && before.and_then(|tree| tree.held.get(path)) != Some(held)
+            });
+            let paths = changed.filter_map(|(path, _)| path.text().map(str::to_owned));
+            if each(paths.collect()).is_break() {
+                return Walked::Stopped;
+            }
+            let Some(parent) = parent else {
+                return Walked::Whole;
+            };
+            commit.clone_from(parent);
+        }
     }
 
     fn default_base(&self) -> Result<DefaultBase, TreeError> {

@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
+use impact::Typical;
 use ports::Revision;
 
 use super::cycle::Cycle;
@@ -179,7 +180,7 @@ pub struct UnresolvedCall {
     pub tests: u64,
 }
 
-/// Holds the profile of a graph: which state of the files it was read from, its digest, how many files of each kind it holds, the roots it was read under, what its statements name outside it, its cycles, the largest first, those that only possible edges close, what was not read whole, and the calls whose names it did not work out.
+/// Holds the profile of a graph: which state of the files it was read from, its digest, how many files of each kind it holds, the roots it was read under, what its statements name outside it, its cycles, the largest first, those that only possible edges close, what was not read whole, the calls whose names it did not work out, and what it says of a typical change, where it was read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Profile {
     revision: Revision,
@@ -191,6 +192,7 @@ pub struct Profile {
     possible: Vec<Cycle>,
     unread: Unread,
     unresolved: Vec<UnresolvedCall>,
+    impact: Option<Typical>,
 }
 
 /// Returns `cycles` each once, the largest first, and cycles of one size in the order of their files' paths.
@@ -246,7 +248,23 @@ impl Profile {
             possible: Vec::new(),
             unread,
             unresolved: Vec::new(),
+            impact: None,
         }
+    }
+
+    /// Returns the profile with `impact`, what it says of a typical change.
+    #[must_use]
+    pub fn with_impact(self, impact: Typical) -> Self {
+        Self {
+            impact: Some(impact),
+            ..self
+        }
+    }
+
+    /// Returns what the profile says of a typical change, where it was read.
+    #[must_use]
+    pub const fn impact(&self) -> Option<&Typical> {
+        self.impact.as_ref()
     }
 
     /// Returns the profile with `unresolved` as the calls whose names their files do not work out, kept in the order given: whoever makes them owes the order of their paths, then of their lines, then of what is called, each once.

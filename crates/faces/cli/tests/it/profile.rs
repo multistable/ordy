@@ -13,8 +13,8 @@ use std::sync::Arc;
 use formats::{OUTPUT_SCHEMA, Outcome};
 use ordy_cli::{Form, Stream, Tree, answer, tree};
 use run::{
-    Because, Cycle, Dropped, Files, Imports, InMemory, LeftOut, Passed, Profile, Project, Root,
-    Roots, Source, Unanswered, Unread, UnresolvedCall, Why,
+    Because, Cycle, Dropped, Files, Imports, InMemory, LeftOut, Passed, Profile, Project,
+    Quartiles, Root, Roots, Source, Typical, Unanswered, Unread, UnresolvedCall, Why,
 };
 use serde_json::Value;
 
@@ -31,7 +31,7 @@ fn paths(names: &[&str]) -> Vec<String> {
     names.iter().map(|name| (*name).to_owned()).collect()
 }
 
-/// Returns the profile of the current folder: 6 source files and 1 test file; the root `src`, which the top's `pyproject.toml` states beside `plugins`, which holds no file and is dropped, and `tools`, inferred for the project `tools`, passed over for a form that is not read; 3 statements into `requests` and `os`, the second of the standard library, and 2 statements writing 2 missing imports; a cycle of three files and one of two, each under `src`; one file under `src` that the grammar does not admit; the link `venv` left out; and one call on line 9 of `src/billing/totals.py` whose name its file does not work out, which the test file reaches.
+/// Returns the profile of the current folder: 6 source files and 1 test file; the root `src`, which the top's `pyproject.toml` states beside `plugins`, which holds no file and is dropped, and `tools`, inferred for the project `tools`, passed over for a form that is not read; 3 statements into `requests` and `os`, the second of the standard library, and 2 statements writing 2 missing imports; a cycle of three files and one of two, each under `src`; one file under `src` that the grammar does not admit; the link `venv` left out; one call on line 9 of `src/billing/totals.py` whose name its file does not work out, which the test file reaches; and 60 changes, a typical one affecting the one test.
 fn here() -> Profile {
     let cycles: Vec<Cycle> = [
         Cycle::of(paths(&["src/w.py", "src/x.py"])),
@@ -112,7 +112,19 @@ fn here() -> Profile {
     .with_roots(roots)
     .with_imports(imports)
     .with_unresolved(vec![opened()])
+    .with_impact(TYPICAL)
 }
+
+/// What [`here`] says of a typical change: of 60 changes, each quartile but the lower affects the one test.
+const TYPICAL: Typical = Typical {
+    changes: 60,
+    tests: 1,
+    affect: Ok(Quartiles {
+        lower: 0,
+        median: 1,
+        upper: 1,
+    }),
+};
 
 /// Returns the call of [`here`] whose name its file does not work out: on line 9 of `src/billing/totals.py`, reached by the one test file.
 fn opened() -> UnresolvedCall {

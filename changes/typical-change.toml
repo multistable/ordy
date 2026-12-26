@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["ordy profile", "profile.v2"]
+text = "`ordy profile` says how many tests a typical change can affect: of the last 60 commits along the first parents that change a source file, the median of how many test modules can load one of each one's files, with the quartiles, in the new field `impact` and in one line of the rendering. Where it can't say, it says why: `cut`, where the history here is cut before ten such changes, as a shallow clone's is; `few`, where fewer are found in the 1,000 commits that it reads at most; and `no_tests`. It refuses nothing."

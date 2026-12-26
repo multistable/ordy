@@ -7,6 +7,7 @@ use super::imports::Imports;
 use super::links::{self, LeftLink};
 use super::listed::{Bounded, Listed};
 use super::parts::Roots;
+use super::typical::{self, Typical};
 use super::unresolved::{self, UnresolvedCall};
 
 /// The version of the profile's format, which every profile carries as `format_version`.
@@ -52,9 +53,9 @@ impl Revision {
 ///
 /// ```
 /// use ordy_formats::{
-///     Bounded, Cycles, External, Files, Imports, LeftLink, LeftOut, Listed, Missing, NotThrough,
-///     Package, Possible, Profile, Project, Revision, RootSource, Roots, Several, StandardLibrary,
-///     Unread, UnresolvedCall, UsedRoot,
+///     Affect, Bounded, Cycles, External, Files, Imports, LeftLink, LeftOut, Listed, Missing,
+///     NotThrough, Package, Possible, Profile, Project, Revision, RootSource, Roots, Several,
+///     StandardLibrary, Typical, Unread, UnresolvedCall, UsedRoot,
 /// };
 ///
 /// let top = UsedRoot { folder: ".".to_owned(), source: RootSource::Inferred };
@@ -102,11 +103,16 @@ impl Revision {
 ///         called: "importlib.import_module".to_owned(),
 ///         tests: 1,
 ///     }]),
+///     impact: Some(Typical {
+///         changes: 12,
+///         tests: 1,
+///         affect: Affect::Quartiles { lower_quartile: 0, median: 1, upper_quartile: 1 },
+///     }),
 /// };
 ///
 /// assert_eq!(
 ///     profile.value().to_string(),
-///     r#"{"format_version":2,"producer":"ordy 0.1.0","revision":{"working":{}},"digest":"abababababababababababababababababababababababababababababababab","files":{"source":2,"test":1,"through_links":0},"roots":{"used":{"count":1,"total":1,"truncated":false,"roots":[{"folder":".","source":"inferred"}]},"dropped":{"count":0,"total":0,"truncated":false,"roots":[]},"passed_over":{"count":0,"total":0,"truncated":false,"projects":[]},"by_project":{"count":1,"total":1,"truncated":false,"projects":[{"used":{"count":1,"total":1,"truncated":false,"roots":[{"folder":".","source":"inferred"}]},"dropped":{"count":0,"total":0,"truncated":false,"roots":[]}}]}},"imports":{"external":{"statements":3,"packages":{"count":1,"total":1,"truncated":false,"names":[{"name":"requests","statements":3,"standard_library":false}]},"standard_library":{"packages":0,"statements":0}},"missing":{"statements":1,"names":2},"several":{"names":0}},"cycles":{"when":"at-import","count":0,"possible":{"count":0}},"unread":{"not_admitted":{"count":1,"total":1,"truncated":false,"files":["legacy.py"]},"capped":{"count":0,"total":0,"truncated":false,"files":[]},"left_out":{"links":{"count":1,"total":1,"truncated":false,"links":[{"path":"venv","why":"outside"}]},"nested":{"count":0,"total":0,"truncated":false,"files":[]},"environments":{"count":0,"total":0,"truncated":false,"files":[]},"not_text":{"count":0,"total":0,"truncated":false,"files":[]}},"cut_at_bound":false},"unresolved":{"count":1,"total":1,"truncated":false,"calls":[{"path":"plugins.py","line":4,"called":"importlib.import_module","tests":1}]}}"#
+///     r#"{"format_version":2,"producer":"ordy 0.1.0","revision":{"working":{}},"digest":"abababababababababababababababababababababababababababababababab","files":{"source":2,"test":1,"through_links":0},"roots":{"used":{"count":1,"total":1,"truncated":false,"roots":[{"folder":".","source":"inferred"}]},"dropped":{"count":0,"total":0,"truncated":false,"roots":[]},"passed_over":{"count":0,"total":0,"truncated":false,"projects":[]},"by_project":{"count":1,"total":1,"truncated":false,"projects":[{"used":{"count":1,"total":1,"truncated":false,"roots":[{"folder":".","source":"inferred"}]},"dropped":{"count":0,"total":0,"truncated":false,"roots":[]}}]}},"imports":{"external":{"statements":3,"packages":{"count":1,"total":1,"truncated":false,"names":[{"name":"requests","statements":3,"standard_library":false}]},"standard_library":{"packages":0,"statements":0}},"missing":{"statements":1,"names":2},"several":{"names":0}},"cycles":{"when":"at-import","count":0,"possible":{"count":0}},"unread":{"not_admitted":{"count":1,"total":1,"truncated":false,"files":["legacy.py"]},"capped":{"count":0,"total":0,"truncated":false,"files":[]},"left_out":{"links":{"count":1,"total":1,"truncated":false,"links":[{"path":"venv","why":"outside"}]},"nested":{"count":0,"total":0,"truncated":false,"files":[]},"environments":{"count":0,"total":0,"truncated":false,"files":[]},"not_text":{"count":0,"total":0,"truncated":false,"files":[]}},"cut_at_bound":false},"unresolved":{"count":1,"total":1,"truncated":false,"calls":[{"path":"plugins.py","line":4,"called":"importlib.import_module","tests":1}]},"impact":{"changes":12,"tests":1,"lower_quartile":0,"median":1,"upper_quartile":1}}"#
 /// );
 /// assert_eq!(Profile::read(&profile.value()), Ok(profile));
 /// ```
@@ -130,6 +136,8 @@ pub struct Profile {
     pub unread: Unread,
     /// The calls whose names their files do not work out, each with how many tests reach its file (section 12 of `docs/spec/profile.md`).
     pub unresolved: Bounded<UnresolvedCall>,
+    /// How many tests a typical change can affect, or why that is not known (section 13 of `docs/spec/profile.md`): what a profile written before it lacks.
+    pub impact: Option<Typical>,
 }
 
 /// How many files of each kind a graph holds, and how many of them stand at paths through links.
@@ -247,6 +255,9 @@ impl Profile {
         fields.insert("cycles".to_owned(), self.cycles.value());
         fields.insert("unread".to_owned(), Value::Object(unread));
         fields.insert("unresolved".to_owned(), unresolved::value(&self.unresolved));
+        if let Some(impact) = &self.impact {
+            fields.insert("impact".to_owned(), typical::value(impact));
+        }
         Value::Object(fields)
     }
 }

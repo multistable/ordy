@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! How many tests a typical change can affect: the last changes of a history that touch a source file, the test modules that each can affect, all of them by one closure, and their quartiles (section 13 of `docs/spec/profile.md`).
+
+use std::ops::ControlFlow;
+
+use graph::{Certainty, Followed, Graph, Head, Kind, Point, Set};
+
+use crate::change::tests;
+
+#[cfg(test)]
+mod tests;
+
+/// How many changes are read at most: the last that touch a source file (13.1).
+pub const CHANGES: usize = 60;
+
+/// How many changes are needed before a typical one is said (13.5).
+pub const NEEDED: usize = 10;
+
+/// How many commits are read at most, so that no history makes a profile slow, however few of its commits touch a source file (13.6).
+pub const COMMITS: usize = 1_000;
+
+/// What a profile says of a typical change (section 13).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Typical {
+    /// How many changes were read.
+    pub changes: u64,
+    /// How many test modules the head holds.
+    pub tests: u64,
+    /// How many tests the changes can affect, or why that is not known.
+    pub affect: Result<Quartiles, Unknown>,
+}
+
+/// The quartiles of how many tests each change can affect: each one change's own count (13.4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Quartiles {
+    /// The count at a quarter of the changes, from the least.
+    pub lower: u64,
+    /// The count at half of them: of an even number of changes, the lower of the two in the middle.
+    pub median: u64,
+    /// The count at three quarters of them.
+    pub upper: u64,
+}
+
+/// Why a typical change is not known (13.5).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unknown {
+    /// The head holds no test module.
+    NoTests,
+    /// The history cannot be read further here, before [`NEEDED`] changes.
+    Cut,
+    /// Fewer than [`NEEDED`] changes were found.
+    Few,
+}
+
+/// The changes of a history read back from its head, commit by commit, on the graph of the head.
+#[derive(Debug)]
+pub struct Changes<'h, 'g> {
+    /// The graph of the head.
+    head: &'h Graph<'g, Head>,
+    /// The files of each change kept that the head holds, in the order read.
+    kept: Vec<Set<Head>>,
+    /// How many commits were read.
+    read: usize,
+    /// Whether the history was cut before the reading broke.
+    cut: bool,
+}
+
+impl<'h, 'g> Changes<'h, 'g> {
+    /// Returns no change read yet, on the graph of `head`.
+    #[must_use]
+    pub const fn new(head: &'h Graph<'g, Head>) -> Self {
+        Self {
+            head,
+            kept: Vec::new(),
+            read: 0,
+            cut: false,
+        }
+    }
+
+    /// Marks the history as cut here, before the reading broke: it cannot be read further.
+    pub const fn cut(&mut self) {
+        self.cut = true;
+    }
+
+    /// Reads the next commit back, by the paths of the files that it added or whose bytes it changed: a change, where the head holds one of them as a source file. Breaks once [`CHANGES`] are kept or [`COMMITS`] commits read.
+    pub fn read(&mut self, paths: &[String]) -> ControlFlow<()> {
+        let held = paths.iter().filter_map(|path| self.head.file(path));
+        let files: Vec<_> = held.collect();
+        if files
+            .iter()
+            .any(|file| self.head.kind(*file) == Some(Kind::Source))
+        {
+            self.kept.push(Set::of_files(files, []));
+        }
+        self.read = self.read.saturating_add(1);
+        if self.kept.len() < CHANGES && self.read < COMMITS {
+            ControlFlow::Continue(())
+        } else {
+            ControlFlow::Break(())
+        }
+    }
+
+    /// Returns, for each change, in the order read, how many test modules of the head can affect it: reach one of its files on the certain graph, followed up to `loaded` and of every mechanism, a test that is one of its files among them. One closure answers every change.
+    #[must_use]
+    pub fn affected(&self) -> Vec<u64> {
+        let followed = Followed::up_to(Point::Loaded);
+        let closure = self
+            .head
+            .view(Certainty::Certain, &followed)
+            .closure(&self.kept);
+        let mut affected = vec![0_u64; self.kept.len()];
+        for (test, _) in tests(self.head) {
+            for column in closure.reached(test) {
+                if let Some(count) = affected.get_mut(column) {
+                    *count += 1;
+                }
+            }
+        }
+        affected
+    }
+
+    /// Returns what a profile says of a typical change: why it is not known, where the head holds no test module, or fewer than [`NEEDED`] changes were read, the history cut or not; and the quartiles otherwise.
+    #[must_use]
+    pub fn typical(&self) -> Typical {
+        let count = |many: usize| u64::try_from(many).unwrap_or(u64::MAX);
+        let tests = count(tests(self.head).count());
+        let affect = match (tests, self.kept.len() < NEEDED, self.cut) {
+            (0, _, _) => Err(Unknown::NoTests),
+            (_, true, true) => Err(Unknown::Cut),
+            (_, true, false) => Err(Unknown::Few),
+            (_, false, _) => Ok(quartiles(self.affected())),
+        };
+        Typical {
+            changes: count(self.kept.len()),
+            tests,
+            affect,
+        }
+    }
+}
+
+/// Returns the quartiles of `counts`: of the counts in their order, each the one at the rank of its quarter of them, rounded up; `0` for each, of no count.
+fn quartiles(mut counts: Vec<u64>) -> Quartiles {
+    counts.sort_unstable();
+    let at = |quarter: usize| {
+        let rank = quarter.saturating_mul(counts.len()).div_ceil(4);
+        counts.get(rank.saturating_sub(1)).copied().unwrap_or(0)
+    };
+    Quartiles {
+        lower: at(1),
+        median: at(2),
+        upper: at(3),
+    }
+}

@@ -13,6 +13,7 @@ use super::ignoring::Ignoring;
 use super::path::TreePath;
 use super::place::{Place, Stamp};
 use super::revision::Revision;
+use super::walked::Walked;
 
 /// Is a tree of files at a revision: what stands in it, each file's token
 /// and bytes, and what changed in it since another tree.
@@ -417,6 +418,30 @@ pub trait Revisions {
     /// By default it is whole.
     fn is_cut(&self) -> bool {
         false
+    }
+
+    /// Walks back from the commit that `name` names along the first parents, giving `each`, commit
+    /// by commit, the paths that are text of the files that the commit added or whose bytes it
+    /// changed, against its first parent or against no file where it has none, in their order;
+    /// until `each` breaks, or the history holds nothing further.
+    ///
+    /// It ends [`Walked::Cut`] where the history cannot be read further here: at a commit whose
+    /// first parent it does not hold, which it gives nothing for, at an object that it lacks or
+    /// that does not read, and at a name that a cut history does not hold. A name that a whole
+    /// history does not hold, as an unborn `HEAD`, gives nothing and ends [`Walked::Whole`], as a
+    /// commit with no parent does. By default it gives nothing, and ends as [`Revisions::is_cut`]
+    /// says.
+    fn first_parents(
+        &self,
+        name: &str,
+        each: &mut dyn FnMut(Vec<String>) -> std::ops::ControlFlow<()>,
+    ) -> Walked {
+        let _ = (name, each);
+        if self.is_cut() {
+            Walked::Cut
+        } else {
+            Walked::Whole
+        }
     }
 
     /// Returns the default branch of the history's remote, the remote of the

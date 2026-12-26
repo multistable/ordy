@@ -13,6 +13,7 @@ use super::parts::roots;
 use super::result::{
     Cycles, Files, LeftOut, PROFILE_VERSION, Possible, Profile, Revision, Unread, WHEN,
 };
+use super::typical;
 use super::unresolved;
 use crate::PROGRAM;
 use crate::version::reads_as;
@@ -382,7 +383,9 @@ impl Profile {
     ///   there);
     /// - calls not worked out out of the order of their paths, then of
     ///   their lines, then of what is called, a call twice, an empty path
-    ///   or callee, and a line of 0 (2.17 there).
+    ///   or callee, and a line of 0 (2.17 there);
+    /// - where it is given, an `impact` that is not of its shape, or whose
+    ///   quartiles no count could be (2.18 there).
     ///
     /// And last, once each field is read, for what does not hold across
     /// them: cycles of either kind that do not fit the source files, a
@@ -428,6 +431,7 @@ impl Profile {
             left_out,
         };
         let unresolved = unresolved::unresolved(object(fields, "unresolved", "unresolved")?)?;
+        let impact = typical::impact(fields)?;
         coherent(Self {
             producer,
             revision,
@@ -438,6 +442,7 @@ impl Profile {
             cycles,
             unread,
             unresolved,
+            impact,
         })
     }
 }

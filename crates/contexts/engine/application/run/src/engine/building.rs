@@ -432,12 +432,14 @@ where
             let tree = history.tree(name).map_err(refused)?;
             let (snapshot, said, linked) = self.built(folder, &tree, asked.roots())?;
             let profile = build::profiled(&snapshot, &said, &linked, tree.revision());
-            return Ok((profile, snapshot.into_bytes()));
+            let typical = build::typical(Ok(history), name, &snapshot);
+            return Ok((profile.with_impact(typical), snapshot.into_bytes()));
         }
         let tree = trees.working_tree(Path::new(folder)).map_err(refused)?;
         let (snapshot, said, linked) = self.built(folder, &tree, asked.roots())?;
         let profile = build::profiled(&snapshot, &said, &linked, tree.revision());
-        Ok((profile, snapshot.into_bytes()))
+        let typical = build::typical(trees.history(Path::new(folder)), "HEAD", &snapshot);
+        Ok((profile.with_impact(typical), snapshot.into_bytes()))
     }
 
     fn why(&self, asked: &Asked, question: &Question) -> Result<Chain, Unasked> {

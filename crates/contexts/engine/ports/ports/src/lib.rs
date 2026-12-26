@@ -65,6 +65,6 @@ pub use recording::{Deprecated, MemoryRecordings, RecordingFile, Recordings, Rec
 pub use tree::{
     Carried, Changes, DefaultBase, Entry, Ignoring, LeftOut, MemoryFolders, MemoryRevisions,
     MemoryTree, Moved, NotATree, NotThrough, OFFERED, ORIGIN, Place, ReadThrough, Revision,
-    Revisions, SETTLED, Stamp, Standing, Stands, Token, Tree, TreeError, TreePath, WorkingTrees,
-    is_binary, lf_ends, nanoseconds, read_through,
+    Revisions, SETTLED, Stamp, Standing, Stands, Token, Tree, TreeError, TreePath, Walked,
+    WorkingTrees, is_binary, lf_ends, nanoseconds, read_through,
 };

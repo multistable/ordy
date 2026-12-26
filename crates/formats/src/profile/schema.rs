@@ -160,6 +160,27 @@ fn unresolved() -> Value {
     )
 }
 
+/// Returns the schema of what a profile says of a typical change: how many changes were read and how many tests there are, then three quartiles or why in their place.
+fn impact() -> Value {
+    json!({
+        "description": "How many tests a typical change can affect: of the last changes read, each quartile of how many tests each can affect, or why that is not known, in a word of an open set.",
+        "type": "object",
+        "properties": {
+            "changes": from(0),
+            "tests": from(0),
+            "lower_quartile": from(0),
+            "median": from(0),
+            "upper_quartile": from(0),
+            "why": text()
+        },
+        "required": ["changes", "tests"],
+        "oneOf": [
+            { "required": ["lower_quartile", "median", "upper_quartile"], "not": { "required": ["why"] } },
+            { "required": ["why"], "not": { "anyOf": [{ "required": ["lower_quartile"] }, { "required": ["median"] }, { "required": ["upper_quartile"] }] } }
+        ]
+    })
+}
+
 /// Returns the schema of a project of the list by project: its file, its own roots, those that it dropped, and why it was passed over, with the words that every `why` calls for.
 fn project() -> Value {
     json!({
@@ -326,7 +347,8 @@ pub fn profile_schema() -> Value {
             "imports": { "$ref": "#/$defs/Imports" },
             "cycles": { "$ref": "#/$defs/Cycles" },
             "unread": { "$ref": "#/$defs/Unread" },
-            "unresolved": unresolved()
+            "unresolved": unresolved(),
+            "impact": impact()
         },
         "required": ["format_version", "producer", "revision", "digest", "files", "roots", "imports", "cycles", "unread", "unresolved"],
         "$defs": {

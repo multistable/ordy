@@ -29,6 +29,7 @@ Owns:
 - **changed**: said of a path that two trees of files both hold, where what stands there differs, or where one marks the file as executable and the other does not, `Changes`.
 - **executable**: said of a file that a tree of files marks as one that may be run, the one bit of a file's mode that a history keeps, `Tree::executable`; a stamp's mode is the disk's, whole.
 - **move**: a file of one tree of files that stands at another path of a later one, with how that is known, `Moved`.
+- **first parents**: the walk back from a revision along each one's first parent, each giving the files that it added or changed, `Revisions::first_parents`, and where it ended, `Walked`: with nothing further, where the history cannot be read further here, or where its caller broke it.
 - **in-memory form**: the implementation of a trait of `ports` that holds in memory what a test states, `MemoryTree`, `MemoryParser`, `MemoryProjects`, `MemoryRecordings` and `MemoryCaches`.
 - **tree's place**: where a tree of files stands on the machine, its repository's folder and its own, which names its cache, `Place`.
 - **stamp**: what the system says of a file, or of a folder, without its bytes: its size, the times of its last change of bytes and of record, its device, record and mode, `Stamp`; trusted only once settled, `SETTLED` before the start of the run that kept it, and not after that of the run that asks.
