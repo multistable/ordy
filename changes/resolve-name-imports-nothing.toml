@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+kind = "fixed"
+breaks = true
+surfaces = ["ordy profile", "ordy impact", "ordy.selection"]
+text = "`resolve_name` imported from `importlib.util` is no longer read as `pkgutil`'s, which imports the module that it names: `importlib.util`'s reads a relative name against a package and imports nothing. So `ordy profile` no longer lists such a call as not worked out, and `ordy impact` no longer owes, on every change, each test that reaches its file, as it did for every test that reaches home-assistant's `homeassistant/block_async_io.py`."
