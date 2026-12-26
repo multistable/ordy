@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! A typical change by hand: the quartiles of one, two, three, four and sixty counts; which commits are changes that count; and the bounds of the reading, with what each end says.
+//! A typical change by hand: the quartiles of one, two, three, four and sixty counts; which commits are changes that count; the two counts of a change, by the edges that each follows; and the bounds of the reading, with what each end says.
 
 use graph::{Builder, Certainty, Graph, Head, Kind, Loads, Snapshot};
 
-use super::{Changes, Quartiles, Unknown, quartiles};
+use super::{AFFECTED, AT_IMPORT, Affected, Changes, Quartiles, Unknown, quartiles};
 
 /// Returns the quartiles of `counts`, the least first.
 fn told(counts: &[u64]) -> [u64; 3] {
@@ -17,6 +17,16 @@ fn told(counts: &[u64]) -> [u64; 3] {
 
 /// Returns the graph of `rates.py` and `tax.py`, and of `tests`, each of which imports `rates.py`.
 fn kept(tests: &[&str]) -> Snapshot {
+    frozen(built(tests))
+}
+
+/// Returns `builder`'s graph.
+fn frozen(builder: Builder) -> Snapshot {
+    Snapshot::open(builder.freeze().unwrap().into_bytes()).unwrap()
+}
+
+/// Returns the builder of the graph of [`kept`].
+fn built(tests: &[&str]) -> Builder {
     let mut builder = Builder::default();
     builder.file("rates.py", Kind::Source);
     builder.file("tax.py", Kind::Source);
@@ -25,7 +35,7 @@ fn kept(tests: &[&str]) -> Snapshot {
         let loads = (Certainty::Certain, Loads::AtImport);
         builder.edge(test, "rates.py", loads.0, loads.1, "import statement", None);
     }
-    Snapshot::open(builder.freeze().unwrap().into_bytes()).unwrap()
+    builder
 }
 
 /// Returns what `changes` say, the history cut.
@@ -84,7 +94,7 @@ fn a_commit_is_a_change_where_the_head_holds_one_of_its_files_as_a_source_file()
         assert!(changes.read(paths).is_continue());
     }
 
-    assert_eq!(changes.affected(), [1, 1]);
+    assert_eq!(changes.affected(AFFECTED), [1, 1]);
     let whole = changes.typical();
     assert_eq!(
         (whole.changes, whole.tests, whole.affect),
@@ -95,6 +105,35 @@ fn a_commit_is_a_change_where_the_head_holds_one_of_its_files_as_a_source_file()
         (cut.changes, cut.tests, cut.affect),
         (2, 1, Err(Unknown::Cut))
     );
+}
+
+/// A change can affect a test that loads one of its files only later, by an import inside a function, and that test is not among those that it can affect as soon as they load; one that may load it by a possible edge alone is in neither count, and one that imports it at import, certainly, is in both.
+///
+/// Scenario: on the graph of `rates.py`, `tax.py`, `fees.py` and `test_rates.py`, which imports `rates.py` at import, `tax.py` inside a function, and may import `fees.py` at import, twelve commits are read, of `tax.py`, `rates.py` and `fees.py` in turn.
+///
+/// Expected behavior:
+/// - by the certain graph up to `loaded`, a change of `tax.py` or `rates.py` can affect the one test, and up to `at-import`, a change of `rates.py` alone; a change of `fees.py`, none in either;
+/// - the twelve say `0`, `1` and `1`, and `0`, `0` and `1` as soon as they load.
+#[test]
+fn a_file_reached_only_later_is_in_the_first_count_alone_and_a_possible_one_in_neither() {
+    let mut builder = built(&["test_rates.py"]);
+    let (test, why) = ("test_rates.py", "import statement");
+    let possibly = (Certainty::Possible, Loads::AtImport);
+    builder.file("fees.py", Kind::Source);
+    builder.edge(test, "tax.py", Certainty::Certain, Loads::Later, why, None);
+    builder.edge(test, "fees.py", possibly.0, possibly.1, why, None);
+    let kept = frozen(builder);
+    let head: Graph<'_, Head> = Graph::of(&kept);
+    let mut changes = Changes::new(&head);
+    for path in ["tax.py", "rates.py", "fees.py"].repeat(4) {
+        assert!(changes.read(&commit(&[path])).is_continue());
+    }
+    let at_import = [0, 1, 0].repeat(4);
+
+    assert_eq!(changes.affected(AFFECTED), [1, 1, 0].repeat(4));
+    assert_eq!(changes.affected(AT_IMPORT), at_import);
+    let (loaded, at_import) = (quartiles(vec![0, 1, 1]), quartiles(vec![0, 0, 1]));
+    assert_eq!(changes.typical().affect, Ok(Affected { loaded, at_import }));
 }
 
 /// The reading breaks at the sixtieth change or at the thousandth commit, ten changes are told whether the history is cut or not, and a head with no test module says so first.
@@ -119,10 +158,14 @@ fn the_reading_breaks_at_sixty_changes_or_a_thousand_commits() {
         (changes, broke.iter().position(|broke| *broke))
     };
     let every = |count| {
-        Ok(Quartiles {
+        let all = Quartiles {
             lower: count,
             median: count,
             upper: count,
+        };
+        Ok(Affected {
+            loaded: all,
+            at_import: all,
         })
     };
 

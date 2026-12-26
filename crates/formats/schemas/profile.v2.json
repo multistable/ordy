@@ -91,7 +91,7 @@
       ]
     },
     "impact": {
-      "description": "How many tests a typical change can affect: of the last changes read, each quartile of how many tests each can affect, or why that is not known, in a word of an open set.",
+      "description": "At least how many tests a typical change can affect: of the last changes read, each quartile of how many tests each can affect by the imports that are certain, with those of how many of them load one of its files as soon as they load, or why that is not known, in a word of an open set.",
       "type": "object",
       "properties": {
         "changes": {
@@ -114,6 +114,29 @@
           "type": "integer",
           "minimum": 0
         },
+        "at_import": {
+          "description": "Each quartile of how many tests load one of a change's files as soon as they load.",
+          "type": "object",
+          "properties": {
+            "lower_quartile": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "median": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "upper_quartile": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "lower_quartile",
+            "median",
+            "upper_quartile"
+          ]
+        },
         "why": {
           "type": "string",
           "minLength": 1
@@ -128,7 +151,8 @@
           "required": [
             "lower_quartile",
             "median",
-            "upper_quartile"
+            "upper_quartile",
+            "at_import"
           ],
           "not": {
             "required": [
@@ -140,6 +164,9 @@
           "required": [
             "why"
           ],
+          "properties": {
+            "at_import": false
+          },
           "not": {
             "anyOf": [
               {

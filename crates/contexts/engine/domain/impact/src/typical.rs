@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! How many tests a typical change can affect: the last changes of a history that touch a source file, the test modules that each can affect, all of them by one closure, and their quartiles (section 13 of `docs/spec/profile.md`).
+//! How many tests a typical change can affect: the last changes of a history that touch a source file, the test modules that each can affect and those that load one of its files as soon as they load, each count of all of them by one closure, and their quartiles (section 13 of `docs/spec/profile.md`).
 
 use std::ops::ControlFlow;
 
@@ -19,6 +19,12 @@ pub const NEEDED: usize = 10;
 /// How many commits are read at most, so that no history makes a profile slow, however few of its commits touch a source file (13.6).
 pub const COMMITS: usize = 1_000;
 
+/// The edges by which a change can affect a test: certain ones, followed up to `loaded`, so that a change could affect at least the tests counted (13.3).
+const AFFECTED: (Certainty, Point) = (Certainty::Certain, Point::Loaded);
+
+/// The edges by which a test loads a change's file as soon as it loads: certain ones, followed up to `at-import` (13.3).
+const AT_IMPORT: (Certainty, Point) = (Certainty::Certain, Point::AtImport);
+
 /// What a profile says of a typical change (section 13).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Typical {
@@ -26,8 +32,17 @@ pub struct Typical {
     pub changes: u64,
     /// How many test modules the head holds.
     pub tests: u64,
-    /// How many tests the changes can affect, or why that is not known.
-    pub affect: Result<Quartiles, Unknown>,
+    /// How many tests the changes can affect, and how many of them as soon as they load, or why that is not known.
+    pub affect: Result<Affected, Unknown>,
+}
+
+/// The quartiles of the two counts of the changes, each of its own counts (13.3, 13.4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Affected {
+    /// Of how many tests each change can affect.
+    pub loaded: Quartiles,
+    /// Of how many of them load one of its files as soon as they load.
+    pub at_import: Quartiles,
 }
 
 /// The quartiles of how many tests each change can affect: each one change's own count (13.4).
@@ -100,14 +115,11 @@ impl<'h, 'g> Changes<'h, 'g> {
         }
     }
 
-    /// Returns, for each change, in the order read, how many test modules of the head can affect it: reach one of its files on the certain graph, followed up to `loaded` and of every mechanism, a test that is one of its files among them. One closure answers every change.
+    /// Returns, for each change, in the order read, how many test modules of the head reach one of its files on the graph of `certainty`, followed up to `point` and of every mechanism, a test that is one of its files among them. One closure answers every change.
     #[must_use]
-    pub fn affected(&self) -> Vec<u64> {
-        let followed = Followed::up_to(Point::Loaded);
-        let closure = self
-            .head
-            .view(Certainty::Certain, &followed)
-            .closure(&self.kept);
+    pub fn affected(&self, (certainty, point): (Certainty, Point)) -> Vec<u64> {
+        let followed = Followed::up_to(point);
+        let closure = self.head.view(certainty, &followed).closure(&self.kept);
         let mut affected = vec![0_u64; self.kept.len()];
         for (test, _) in tests(self.head) {
             for column in closure.reached(test) {
@@ -119,7 +131,7 @@ impl<'h, 'g> Changes<'h, 'g> {
         affected
     }
 
-    /// Returns what a profile says of a typical change: why it is not known, where the head holds no test module, or fewer than [`NEEDED`] changes were read, the history cut or not; and the quartiles otherwise.
+    /// Returns what a profile says of a typical change: why it is not known, where the head holds no test module, or fewer than [`NEEDED`] changes were read, the history cut or not; and the quartiles of both counts otherwise.
     #[must_use]
     pub fn typical(&self) -> Typical {
         let count = |many: usize| u64::try_from(many).unwrap_or(u64::MAX);
@@ -128,7 +140,10 @@ impl<'h, 'g> Changes<'h, 'g> {
             (0, _, _) => Err(Unknown::NoTests),
             (_, true, true) => Err(Unknown::Cut),
             (_, true, false) => Err(Unknown::Few),
-            (_, false, _) => Ok(quartiles(self.affected())),
+            (_, false, _) => Ok(Affected {
+                loaded: quartiles(self.affected(AFFECTED)),
+                at_import: quartiles(self.affected(AT_IMPORT)),
+            }),
         };
         Typical {
             changes: count(self.kept.len()),

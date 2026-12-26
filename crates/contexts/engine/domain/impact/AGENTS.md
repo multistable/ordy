@@ -32,7 +32,7 @@ Owns:
 - **group**: the group of a default input, `Group`.
 - **policy**: a repository's own policy of selection, `Policy`, its entries, `Declared`, `Owes` and `StandsFor`, the paths an entry holds, `Paths`, what a path stands for, `Stand`, and what its stage adds, `Staged`.
 - **parts**: the text of a recording's paths and its ends, marks and places, which a cache lays out, `Parts`.
-- **typical**: what a profile says of a typical change, `Typical`: the `Quartiles` of the tests that the last `Changes` of a history can affect, or why that is `Unknown`.
+- **typical**: what a profile says of a typical change, `Typical`: the `Quartiles` of the tests that the last `Changes` of a history can affect and of those that load one of their files as soon as they load, `Affected`, or why that is `Unknown`.
 
 Reads from below: graph, base, head, alignment, difference, edge, certain, possible, point, hop word, mechanism, route, witness and test module, as [`graph`](../graph/AGENTS.md) defines them.
 

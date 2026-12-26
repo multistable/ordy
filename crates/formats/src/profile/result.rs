@@ -53,7 +53,7 @@ impl Revision {
 ///
 /// ```
 /// use ordy_formats::{
-///     Affect, Bounded, Cycles, External, Files, Imports, LeftLink, LeftOut, Listed, Missing,
+///     Affect, AtImport, Bounded, Cycles, External, Files, Imports, LeftLink, LeftOut, Listed, Missing,
 ///     NotThrough, Package, Possible, Profile, Project, Revision, RootSource, Roots, Several,
 ///     StandardLibrary, Typical, Unread, UnresolvedCall, UsedRoot,
 /// };
@@ -106,13 +106,14 @@ impl Revision {
 ///     impact: Some(Typical {
 ///         changes: 12,
 ///         tests: 1,
-///         affect: Affect::Quartiles { lower_quartile: 0, median: 1, upper_quartile: 1 },
+///         affect: Affect::Quartiles { lower_quartile: 0, median: 1, upper_quartile: 1, at_import:
+///             AtImport { lower_quartile: 0, median: 0, upper_quartile: 1 } },
 ///     }),
 /// };
 ///
 /// assert_eq!(
 ///     profile.value().to_string(),
-///     r#"{"format_version":2,"producer":"ordy 0.1.0","revision":{"working":{}},"digest":"abababababababababababababababababababababababababababababababab","files":{"source":2,"test":1,"through_links":0},"roots":{"used":{"count":1,"total":1,"truncated":false,"roots":[{"folder":".","source":"inferred"}]},"dropped":{"count":0,"total":0,"truncated":false,"roots":[]},"passed_over":{"count":0,"total":0,"truncated":false,"projects":[]},"by_project":{"count":1,"total":1,"truncated":false,"projects":[{"used":{"count":1,"total":1,"truncated":false,"roots":[{"folder":".","source":"inferred"}]},"dropped":{"count":0,"total":0,"truncated":false,"roots":[]}}]}},"imports":{"external":{"statements":3,"packages":{"count":1,"total":1,"truncated":false,"names":[{"name":"requests","statements":3,"standard_library":false}]},"standard_library":{"packages":0,"statements":0}},"missing":{"statements":1,"names":2},"several":{"names":0}},"cycles":{"when":"at-import","count":0,"possible":{"count":0}},"unread":{"not_admitted":{"count":1,"total":1,"truncated":false,"files":["legacy.py"]},"capped":{"count":0,"total":0,"truncated":false,"files":[]},"left_out":{"links":{"count":1,"total":1,"truncated":false,"links":[{"path":"venv","why":"outside"}]},"nested":{"count":0,"total":0,"truncated":false,"files":[]},"environments":{"count":0,"total":0,"truncated":false,"files":[]},"not_text":{"count":0,"total":0,"truncated":false,"files":[]}},"cut_at_bound":false},"unresolved":{"count":1,"total":1,"truncated":false,"calls":[{"path":"plugins.py","line":4,"called":"importlib.import_module","tests":1}]},"impact":{"changes":12,"tests":1,"lower_quartile":0,"median":1,"upper_quartile":1}}"#
+///     r#"{"format_version":2,"producer":"ordy 0.1.0","revision":{"working":{}},"digest":"abababababababababababababababababababababababababababababababab","files":{"source":2,"test":1,"through_links":0},"roots":{"used":{"count":1,"total":1,"truncated":false,"roots":[{"folder":".","source":"inferred"}]},"dropped":{"count":0,"total":0,"truncated":false,"roots":[]},"passed_over":{"count":0,"total":0,"truncated":false,"projects":[]},"by_project":{"count":1,"total":1,"truncated":false,"projects":[{"used":{"count":1,"total":1,"truncated":false,"roots":[{"folder":".","source":"inferred"}]},"dropped":{"count":0,"total":0,"truncated":false,"roots":[]}}]}},"imports":{"external":{"statements":3,"packages":{"count":1,"total":1,"truncated":false,"names":[{"name":"requests","statements":3,"standard_library":false}]},"standard_library":{"packages":0,"statements":0}},"missing":{"statements":1,"names":2},"several":{"names":0}},"cycles":{"when":"at-import","count":0,"possible":{"count":0}},"unread":{"not_admitted":{"count":1,"total":1,"truncated":false,"files":["legacy.py"]},"capped":{"count":0,"total":0,"truncated":false,"files":[]},"left_out":{"links":{"count":1,"total":1,"truncated":false,"links":[{"path":"venv","why":"outside"}]},"nested":{"count":0,"total":0,"truncated":false,"files":[]},"environments":{"count":0,"total":0,"truncated":false,"files":[]},"not_text":{"count":0,"total":0,"truncated":false,"files":[]}},"cut_at_bound":false},"unresolved":{"count":1,"total":1,"truncated":false,"calls":[{"path":"plugins.py","line":4,"called":"importlib.import_module","tests":1}]},"impact":{"changes":12,"tests":1,"lower_quartile":0,"median":1,"upper_quartile":1,"at_import":{"lower_quartile":0,"median":0,"upper_quartile":1}}}"#
 /// );
 /// assert_eq!(Profile::read(&profile.value()), Ok(profile));
 /// ```

@@ -55,7 +55,7 @@ pub(crate) fn given(graph: &model::Graph) -> Builder {
 }
 
 /// Returns `certainty` in the engine's words.
-const fn certainty(certainty: Sure) -> Certainty {
+pub(crate) const fn certainty(certainty: Sure) -> Certainty {
     match certainty {
         Sure::Certain => Certainty::Certain,
         Sure::Possible => Certainty::Possible,
