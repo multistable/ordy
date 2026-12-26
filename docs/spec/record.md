@@ -43,6 +43,7 @@ A record:
 | `unaccepted` | object | with `base` | Of the owed breaches of every rule that the run judged, named under `rules` or not, those that no accept takes on (16.6 of [`rules.md`](rules.md)), as `certain` and `possible`, two whole numbers. A rule's `owed` counts its accepted breaches too, and `rules` may name fewer rules than it counts: so this alone tells, past the rules named, an owed breach that an accept takes on from one that none does. A record written before this field holds none. |
 | `paid` | object | with `base` | The base's breaches that the head pays (7.6 of [`rules.md`](rules.md)), a bounded part whose items, under `paid`, are each the breach's `code` and `fingerprint` (4.3). |
 | `profile` | object | when the run is a check | The head's profile in a few lines (2.3). |
+| `unresolved` | object | when the run is a check | How many of the head's unresolved calls (2.86 of [`graph.md`](graph.md)) the rules leave unchecked (4.1 of [`check.md`](check.md)), `calls`, and how many files hold them, `files`, two whole numbers, both `0` where it leaves none. A record written before this field holds none. |
 
 A text is never empty. A rule that was asked and has no finding was kept, was not judged, or has breaches that its own record counts and that `findings` does not name; and a rule that `rules` counts and does not name was asked all the same: what is not named is never read as absent.
 

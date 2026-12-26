@@ -19,6 +19,7 @@ fn cut(given: Given) -> Members {
                 .collect(),
         ),
         packages: Counted::of(Vec::new()),
+        unresolved: None,
         found: Found {
             given,
             ..found(Some("//a.py"), None)

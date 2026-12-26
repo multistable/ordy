@@ -113,6 +113,7 @@ fn chain(end: &str, nodes: Option<&[&str]>, found: Found) -> Chain {
         when: "mentioned".to_owned(),
         avoiding: None,
         witness,
+        unresolved: None,
         found,
     }
 }
@@ -240,6 +241,7 @@ fn a_question_is_asked_at_the_revision_that_at_names_and_says_its_commit() {
         when: "mentioned".to_owned(),
         files: Counted::of(vec![("a.py".to_owned(), Sure::Certain)]),
         packages: Counted::of(Vec::new()),
+        unresolved: None,
         found: Found {
             given: Given {
                 at: Some(COMMIT.to_owned()),

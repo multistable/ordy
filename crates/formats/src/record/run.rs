@@ -5,7 +5,7 @@ use serde_json::{Map, Value};
 
 use crate::{
     Base, Configuration, Counts, DeclarationFinding, Edge, HopWord, Lines, LocalFile, Mode, Paid,
-    Place, RuleChanges, Shown, Split, State, Undecided, Verdict,
+    Place, RuleChanges, Shown, Split, State, Undecided, Unresolved, Verdict,
 };
 
 /// The version of the record's format, which every record carries as `format_version`.
@@ -48,6 +48,8 @@ pub struct Record {
     pub paid: Option<Shown<Paid>>,
     /// The head's profile in a few lines, where the run is a check.
     pub profile: Option<Lines>,
+    /// The unresolved calls that the rules leave unchecked, where the run is a check.
+    pub unresolved: Option<Unresolved>,
 }
 
 /// One rule that a run was asked to judge, and its verdict.

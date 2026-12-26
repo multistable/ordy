@@ -497,6 +497,19 @@ result:
                 - imports
                 - cycles
                 - unread
+            unresolved:
+              description: How many unresolved calls stand where a load that one might make could change the answer, and in how many files; `ordy profile` lists them.
+              type: object
+              properties:
+                calls:
+                  type: integer
+                  minimum: 0
+                files:
+                  type: integer
+                  minimum: 0
+              required:
+                - calls
+                - files
           required:
             - format_version
             - producer

@@ -19,6 +19,7 @@ fn cut(selector: &str, given: Given) -> Members {
                 .collect(),
         ),
         packages: Counted::of(Vec::new()),
+        unresolved: None,
         found: Found {
             given,
             ..Found::default()

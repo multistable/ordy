@@ -90,6 +90,7 @@ const TABLES: [(&str, &[&str], &[&str]); 9] = [
             "unaccepted",
             "paid",
             "profile",
+            "unresolved",
         ],
         &[
             "format_version",
@@ -178,7 +179,7 @@ const TABLES: [(&str, &[&str], &[&str]); 9] = [
 /// Scenario: the committed schema is read for the names of the properties and the required names of a record, a rule change, a rule's record, where a rule is declared, a finding of the declarations, a base, a finding's, a span and a hop.
 ///
 /// Expected behavior:
-/// - a record's fields are those of section 2, all required but `working`, `base`, `configuration`, `declarations`, `rule_changes`, `owed`, `unaccepted`, `paid` and `profile`;
+/// - a record's fields are those of section 2, all required but `working`, `base`, `configuration`, `declarations`, `rule_changes`, `owed`, `unaccepted`, `paid`, `profile` and `unresolved`;
 /// - a rule change holds the fields of 2.5, all required but `name`;
 /// - a rule's record holds the fields of section 3, `id`, `mode` and `verdict` required;
 /// - where a rule is declared, and a finding of the declarations, hold the fields of 2.4, all required but the finding's `name` and `related`;

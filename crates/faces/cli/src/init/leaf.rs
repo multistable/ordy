@@ -51,7 +51,7 @@ pub fn command(engine: Arc<dyn Engine>) -> Command {
     });
     let leaf = Leaf {
         path: PATH.to_owned(),
-        description: "Write the first rules of a repository that declares nothing: a unit for each folder and module of the first level of its package tree that holds two or more, each closed, with `reads` and `publishes` as wide as its import statements need today, so that their rules are kept and the next dependency between two of them that the code does not have is a new breach. No file is written over, and nothing is written where a configuration declares something.".to_owned(),
+        description: "Write the first rules of a repository that declares nothing: a unit for each folder and module of the first level of its package tree that holds two or more, each closed, with `reads` and `publishes` as wide as its import statements need today, so that their rules are kept, and a new import statement by which a source file of one names a file of another that the one does not read, or that the other does not publish, is a new breach. No file is written over, and nothing is written where a configuration declares something.".to_owned(),
         template: "ordy init [<folder>]".to_owned(),
         parameters: serde_json::from_value(parameters).unwrap_or_default(),
         result: serde_json::from_value(draft_schema()).unwrap_or_default(),

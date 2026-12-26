@@ -2,15 +2,17 @@
 //! A question asked of a frozen graph: its sets named, a set one of whose names names nothing refused, and the witness found (sections 2 and 4 of `docs/spec/questions.md`); `reached.rs` finds the members.
 
 use graph::{
-    Certainty, Followed, Graph, Head, Hop as Hopped, Loads, Node, Position, Role, Selector, Set,
-    Witness as Witnessed,
+    Certainty, Direction, Followed, Graph, Head, Hop as Hopped, Loads, Node, Position, Role,
+    Selector, Set, UnresolvedCall, Witness as Witnessed,
 };
 use spelling::distance;
 
 use super::answer::{Chain, Found, Given, Hop, HopWord, Posed, Sure, Witness};
 use super::asked::{Part, Unasked};
+use super::reached::unchecked;
 use super::read::{Read, spelled, strict};
 use crate::Because;
+use crate::calls::UnresolvedCalls;
 
 /// How many names nearest to one that names nothing are offered, at most.
 const NEAREST: usize = 3;
@@ -386,14 +388,22 @@ pub(super) fn narrowed(
 }
 
 /// Returns what `why` answers on `graph` of `read`: the witness from the
-/// first set to the second, narrowed, avoiding the set to avoid.
+/// first set to the second, narrowed, avoiding the set to avoid; and,
+/// where `calls`, the graph's unresolved calls, are known and no certain
+/// witness is found, how many of them stand in the files that the first
+/// set reaches, its own among them and none other of the set to avoid,
+/// where a load could add a route (2.2 of `docs/spec/questions.md`).
 ///
 /// # Errors
 ///
 /// [`Unasked::NamesNothing`], where a name of the first set, of the second
 /// before it is narrowed, or of a set to avoid, to keep or to drop names
 /// nothing of the graph.
-pub(crate) fn why(graph: &Graph<'_, Head>, read: &Read) -> Result<Chain, Unasked> {
+pub(crate) fn why(
+    graph: &Graph<'_, Head>,
+    read: &Read,
+    calls: Option<&[UnresolvedCall]>,
+) -> Result<Chain, Unasked> {
     let on = On::of(graph, read);
     let Some(to) = &read.to else {
         return Err(Unasked::NoSelector {
@@ -412,12 +422,24 @@ pub(crate) fn why(graph: &Graph<'_, Head>, read: &Read) -> Result<Chain, Unasked
     let found = graph
         .witness(&from_set, &ends, &on.followed, &avoided)
         .map(|chain| witness(graph, &chain));
+    let certain = found
+        .as_ref()
+        .is_some_and(|found| found.sure == Sure::Certain);
+    let unresolved = calls.map(|calls| {
+        if certain || calls.is_empty() {
+            return UnresolvedCalls::default();
+        }
+        let reached = graph.reached(&from_set, &on.followed, &avoided, Direction::Reach);
+        let sets = (&reached, &from_set, &avoided);
+        unchecked(graph, sets, Direction::Reach, calls)
+    });
     Ok(Chain {
         from: read.asked.to_string(),
         to: to.to_string(),
         when: spelled(read.point).to_owned(),
         avoiding: read.avoiding.as_ref().map(Selector::to_string),
         witness: found,
+        unresolved,
         found: Found {
             asked: one_file(graph, &from_set),
             to: one(graph, &to_set),

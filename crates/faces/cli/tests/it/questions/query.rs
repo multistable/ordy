@@ -38,6 +38,7 @@ fn set(
         when: "mentioned".to_owned(),
         files: listed(files),
         packages: listed(packages),
+        unresolved: None,
         found: Found {
             asked: asked.map(str::to_owned),
             to: None,

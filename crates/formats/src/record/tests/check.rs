@@ -6,10 +6,11 @@ use serde_json::{Value, json};
 use super::example::{edited, example};
 use crate::{
     Bounded, Configuration, Cycles, Files, Finding, IgnoredPath, Lines, Listed, Missing, Possible,
-    RECORD_SCHEMA, Record, RecordError, RootSource, Shown, Split, State, Undecided, UsedRoot,
+    RECORD_SCHEMA, Record, RecordError, RootSource, Shown, Split, State, Undecided, Unresolved,
+    UsedRoot,
 };
 
-/// Returns the record of a check with every part: the example's, read over a working tree with the `[tool.ordy]` table of `pyproject.toml`, its broken rule owing 21 breaches, its kept rule leaving 3 missing imports undecided, and the head's profile in a few lines.
+/// Returns the record of a check with every part: the example's, read over a working tree with the `[tool.ordy]` table of `pyproject.toml`, its broken rule owing 21 breaches, its kept rule leaving 3 missing imports undecided, the head's profile in a few lines, and 7 unresolved calls in 1 file left unchecked.
 fn checked() -> Record {
     let mut record = example();
     record.working = true;
@@ -82,6 +83,7 @@ fn checked() -> Record {
         capped: Listed::of(&[]),
         environments: Listed::of(&[".venv".to_owned()]),
     });
+    record.unresolved = Some(Unresolved { calls: 7, files: 1 });
     record
 }
 
@@ -118,10 +120,10 @@ type Plant<'a> = &'a dyn Fn(&mut Value);
 
 /// A part of a check that does not hold its form is refused by its path.
 ///
-/// Scenario: the line of the check's record is read with one fault at a time: an owed part that names 19 of its 21 breaches and says that it names 20; a base with no `asked`, with `from` `guessed`, with no commit, and with `shallow` a text; a rule that counts its new and owed breaches and not its paid ones; a profile with no `cycles`; and `working` written `false`.
+/// Scenario: the line of the check's record is read with one fault at a time: an owed part that names 19 of its 21 breaches and says that it names 20; a base with no `asked`, with `from` `guessed`, with no commit, and with `shallow` a text; a rule that counts its new and owed breaches and not its paid ones; a profile with no `cycles`; `working` written `false`; and unresolved calls in more files than calls, and in no file.
 ///
 /// Expected behavior:
-/// - each of the eight is refused at its field, with what the reader expected there.
+/// - each of the ten is refused at its field, with what the reader expected there.
 #[test]
 fn a_part_of_a_check_that_does_not_hold_its_form_is_refused_by_its_path() {
     let line = checked().value();
@@ -137,7 +139,7 @@ fn a_part_of_a_check_that_does_not_hold_its_form_is_refused_by_its_path() {
         }
     };
 
-    let faults: [(Plant, &str); 8] = [
+    let faults: [(Plant, &str); 10] = [
         (
             &|value| {
                 value["owed"]["findings"].as_array_mut().unwrap().pop();
@@ -178,6 +180,14 @@ fn a_part_of_a_check_that_does_not_hold_its_form_is_refused_by_its_path() {
             "profile",
         ),
         (&|value| value["working"] = json!(false), "working"),
+        (
+            &|value| value["unresolved"] = json!({ "calls": 1, "files": 2 }),
+            "unresolved",
+        ),
+        (
+            &|value| value["unresolved"] = json!({ "calls": 7, "files": 0 }),
+            "unresolved",
+        ),
     ];
 
     for (plant, at) in faults {

@@ -71,6 +71,16 @@ fn split() -> Value {
     })
 }
 
+/// Returns the schema of the unresolved calls that an answer leaves unchecked, as a check's record and the answers of `why`, `reach` and `dependents` write it.
+pub(crate) fn unresolved_schema() -> Value {
+    json!({
+        "description": "How many unresolved calls stand where a load that one might make could change the answer, and in how many files; `ordy profile` lists them.",
+        "type": "object",
+        "properties": { "calls": whole(), "files": whole() },
+        "required": ["calls", "files"]
+    })
+}
+
 /// Returns the schema of the head's profile in a few lines.
 fn lines() -> Value {
     let files = shown("files", &text());
@@ -370,7 +380,8 @@ pub fn record_schema() -> Value {
                 "properties": { "code": text(), "fingerprint": { "type": "array", "items": text() } },
                 "required": ["code", "fingerprint"]
             })),
-            "profile": lines()
+            "profile": lines(),
+            "unresolved": unresolved_schema()
         },
         "required": ["format_version", "producer", "commit", "refuses", "rules", "findings"],
         "$defs": {

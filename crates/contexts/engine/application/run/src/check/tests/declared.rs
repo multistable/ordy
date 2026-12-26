@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The rules that a configuration declares, judged beside the default rules: their breaches as findings with the rule's own words and the place that declares it, what each mode refuses, the findings of the declarations, and the files not read whole that they judge (section 12 of `docs/spec/rules.md`, 3.5, 4.3 and 5.1 of `docs/spec/check.md`); in `drawn.rs`, the records of drawn trees of declared forbids and accepts, past the rules that a record names, each read back; and in `unimportable.rs`, a forbid into files with no module name.
+//! The rules that a configuration declares, judged beside the default rules: their breaches as findings with the rule's own words and the place that declares it, what each mode refuses, the findings of the declarations, and the files not read whole that they judge (section 12 of `docs/spec/rules.md`, 3.5, 4.3 and 5.1 of `docs/spec/check.md`); in `drawn.rs`, the records of drawn trees of declared forbids and accepts, past the rules that a record names, each read back; in `unimportable.rs`, a forbid into files with no module name; and in `unresolved.rs`, the unresolved calls that a check leaves unchecked.
 
 use declarations::{Entry, Table, Value};
 use ports::MemoryProjects;
@@ -10,6 +10,7 @@ use crate::check::{Judged, Misdeclared, Unjudged, Wrong};
 
 mod drawn;
 mod unimportable;
+mod unresolved;
 
 /// The bytes of the `ordy.toml` of these tests, whose document each test gives.
 pub(super) const OWN: &str = "# the rules\n";

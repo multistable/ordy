@@ -277,8 +277,8 @@ fn a_long_answer_counts_every_member_and_names_the_first_alone() {
     let members = reached(
         &Graph::<Head>::of(&snapshot),
         &Read::of(&asking("app.py", None), "", &Graph::of(&empty)).unwrap(),
-        Direction::Reach,
-        Counted::FIRST,
+        (Direction::Reach, Counted::FIRST),
+        None,
     )
     .unwrap();
 

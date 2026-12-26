@@ -36,6 +36,7 @@ ordy query <selector> [--at <revision>]
 | `when` | text | always | The point: the one given, or `mentioned`. |
 | `avoiding` | text | where a set to avoid is given | Its canonical form. |
 | `witness` | object | where there is a witness | The witness, below. |
+| `unresolved` | object | always | How many unresolved calls (2.86 of [`graph.md`](graph.md)) could add a route, `calls`, and how many files hold them, `files`: where no certain witness is found, those in the files that the first set reaches, its own among them, avoiding the set to avoid, save those of the set to avoid that are not the first set's, from which no route goes on; both `0` where a certain witness is found. |
 
 The parts of `witness`:
 
@@ -58,18 +59,18 @@ A hop, the one shape of a hop in every answer (section 4 of [`record.md`](record
 | `when` | text | always | That edge's hop word, `at import`, `later` or `for types only`. |
 | `mechanism` | text | always | The label of that edge's mechanism, such as `import statement` or `parent package`. |
 
-2. Where there is no witness, the result holds no `witness`, and exits `0` all the same.
+2. Where there is no witness, the result holds no `witness`, and exits `0` all the same. A route that an unresolved call's load would make is in no witness: `unresolved` counts the calls that could make one.
 3. The result is valid against `crates/formats/schemas/chain.v1.json`, which is also the `result` that the description of `why` declares.
 
 A result:
 
 ```json
-{"format_version":1,"ok":true,"command":"ordy why","args":{"from":"app.py","to":"ext:httpx"},"result":{"format_version":1,"producer":"ordy 1.2.3","revision":{"working":{}},"from":"//app.py","to":"ext:httpx","when":"mentioned","witness":{"certainty":"certain","weakest":"at import","start":"app.py","end":"ext:httpx","hops":[{"file":"app.py","line":3,"imports":"shop/cart.py","edge":"certain","when":"at import","mechanism":"import statement"},{"file":"shop/cart.py","line":1,"imports":"ext:httpx","edge":"certain","when":"at import","mechanism":"import statement"}]}},"next_actions":[{"command":"ordy why //app.py --to ext:httpx --avoiding //shop/cart.py","description":"Find another route, one that also avoids the chain's first step."},{"command":"ordy dependents ext:httpx","description":"List what can load the chain's end."},{"command":"ordy describe why","description":"Describe `why`: its template, its parameters and its refusals."}]}
+{"format_version":1,"ok":true,"command":"ordy why","args":{"from":"app.py","to":"ext:httpx"},"result":{"format_version":1,"producer":"ordy 1.2.3","revision":{"working":{}},"from":"//app.py","to":"ext:httpx","when":"mentioned","witness":{"certainty":"certain","weakest":"at import","start":"app.py","end":"ext:httpx","hops":[{"file":"app.py","line":3,"imports":"shop/cart.py","edge":"certain","when":"at import","mechanism":"import statement"},{"file":"shop/cart.py","line":1,"imports":"ext:httpx","edge":"certain","when":"at import","mechanism":"import statement"}]},"unresolved":{"calls":0,"files":0}},"next_actions":[{"command":"ordy why //app.py --to ext:httpx --avoiding //shop/cart.py","description":"Find another route, one that also avoids the chain's first step."},{"command":"ordy dependents ext:httpx","description":"List what can load the chain's end."},{"command":"ordy describe why","description":"Describe `why`: its template, its parameters and its refusals."}]}
 ```
 
 ## 3. `reach`, `dependents` and `query`
 
-1. The answer holds every file and every external package of the reach, or of the dependents, of the set on the possible graph followed up to the point and avoiding the set to avoid, so that it misses nothing that the code could load, narrowed by `--only` and `--exclude`. It is the set that the selector of `selector` names (3.9 of [`selector.md`](selector.md)). The answer of `query` holds every file and every external package that its selector names, read as one asked outside a rule is (3.9 there), as `Graph.select` answers it (7.3 of [`python.md`](python.md)); each call in the selector follows the point that it writes, or `mentioned` where it writes none.
+1. The answer holds every file and every external package of the reach, or of the dependents, of the set on the possible graph followed up to the point and avoiding the set to avoid, narrowed by `--only` and `--exclude`; it misses what an unresolved call loads, which `unresolved` counts. It is the set that the selector of `selector` names (3.9 of [`selector.md`](selector.md)). The answer of `query` holds every file and every external package that its selector names, read as one asked outside a rule is (3.9 there), as `Graph.select` answers it (7.3 of [`python.md`](python.md)); each call in the selector follows the point that it writes, or `mentioned` where it writes none.
 2. Each member says its certainty: `certain` where the lenient reading of the answer's `selector` names it too, and `possible` where its strict reading alone does, as a breach is (5.1 and 5.3 of [`rules.md`](rules.md)): the lenient reading follows the certain graph where a set is kept, and the possible graph where it is taken away, after `except` and in a set to avoid. So one `selector` gives each member one certainty, whichever command lists it. Where no set of the question holds a call, a reach, a dependents, an imports or an importers, both readings of each set are the same, and a member is `certain` exactly where the certain graph followed up to the point, from the same set and avoiding the same set, reaches it too, or where it is reached from it on `dependents`: where `why` from the set to it, or from it to the set on `dependents`, answers a certain chain. Where a set holds a call, a member that rests on what the call names on the possible graph alone is `possible`, though certain edges reach it: so where `app.py` surely imports `core.py` and `plugin.py` perhaps does, `ordy reach app.py --exclude 'reach(plugin.py)'` lists `core.py` as `possible`, since the set dropped may hold it.
 
 | Field | Type | Present | Meaning |
@@ -81,6 +82,7 @@ A result:
 | `when` | text | always | The point of the question: on `reach` and `dependents`, the one given, or `mentioned`; on `query`, which takes none, `mentioned`, the point of each call in its selector that writes none. It reads nothing into `selector`: a call there follows the point that it writes, or `mentioned` where it writes none, so that one `selector` names one set whatever `when` says. |
 | `files` | object | always | The answer's files, as a list of members, below; each member's `path` is from the top. |
 | `packages` | object | always | Its external packages, as a list of members, below; each member's `name` is the package's dotted name. |
+| `unresolved` | object | on `reach` and `dependents` | How many unresolved calls (2.86 of [`graph.md`](graph.md)) could add a member, `calls`, and how many files hold them, `files`: on `reach`, those in the files of the reach before `--only` and `--exclude` narrow it, save those of the set to avoid that are not asked, from which no route goes on; on `dependents`, those in the files that are neither in the dependents so read nor in the set asked of. Both `0` where there is none. |
 
 A list of members:
 
@@ -98,7 +100,7 @@ A list of members:
 A result:
 
 ```json
-{"format_version":1,"ok":true,"command":"ordy reach","args":{"from":"app.py","when":"at-import"},"result":{"format_version":2,"producer":"ordy 1.2.3","revision":{"working":{}},"selector":"reach(//app.py, when=at-import)","when":"at-import","files":{"count":3,"total":3,"certain":2,"truncated":false,"members":[{"path":"app.py","certainty":"certain"},{"path":"shop/cart.py","certainty":"certain"},{"path":"shop/tax.py","certainty":"possible"}]},"packages":{"count":1,"total":1,"certain":1,"truncated":false,"members":[{"name":"httpx","certainty":"certain"}]}},"next_actions":[{"command":"ordy describe reach","description":"Describe `reach`: its template, its parameters and its refusals."}]}
+{"format_version":1,"ok":true,"command":"ordy reach","args":{"from":"app.py","when":"at-import"},"result":{"format_version":2,"producer":"ordy 1.2.3","revision":{"working":{}},"selector":"reach(//app.py, when=at-import)","when":"at-import","files":{"count":3,"total":3,"certain":2,"truncated":false,"members":[{"path":"app.py","certainty":"certain"},{"path":"shop/cart.py","certainty":"certain"},{"path":"shop/tax.py","certainty":"possible"}]},"packages":{"count":1,"total":1,"certain":1,"truncated":false,"members":[{"name":"httpx","certainty":"certain"}]},"unresolved":{"calls":0,"files":0}},"next_actions":[{"command":"ordy describe reach","description":"Describe `reach`: its template, its parameters and its refusals."}]}
 ```
 
 ## 4. Refusals
@@ -126,7 +128,7 @@ Each next action is made from what the program found and wrote, never from the c
 
 ## 6. The rendering
 
-1. With `--human`, or under `ORDY_OUTPUT=human`, a witness is rendered as a line that says whether it is certain or possible and its weakest hop word, then a line for each hop with the file, its line where its edge keeps one, the file or package reached, and the hop word and mechanism of its edge; no witness, as a line that says that no route joins the two sets up to the point. A list of members is rendered as a line with its counts, then a line for each member, the possible ones marked.
+1. With `--human`, or under `ORDY_OUTPUT=human`, a witness is rendered as a line that says whether it is certain or possible and its weakest hop word, then a line for each hop with the file, its line where its edge keeps one, the file or package reached, and the hop word and mechanism of its edge; no witness, as a line that says that no route joins the two sets up to the point. A list of members is rendered as a line with its counts, then a line for each member, the possible ones marked. Then, where `unresolved` counts a call, the line that a check ends with (6.1 of [`check.md`](check.md)).
 2. The rendering shows no fact that the line lacks, and it is not covered (7.3, 7.5 of [`output.md`](output.md)). A refusal is rendered as every refusal is.
 
 ## 7. What is not promised
@@ -159,4 +161,5 @@ Each next action is made from what the program found and wrote, never from the c
 | section 2's tables, 2.3, section 3's tables, 3.3, 3.4 | `crates/formats/src/question/tests.rs`, which writes each result out and holds it against the committed schema, a list that this program cuts at 100, one that names 150, which meets the schema too, and a `revision` of each state |
 | the witness and the reach, against a model | `crates/contexts/engine/domain/graph/tests/it/chains.rs`, which holds them to the graph model on drawn graphs |
 | for the program, 1.2 to 1.6, 2.1, 3.1 | `crates/hosts/ordy/tests/it/questions.rs`, on a repository written to the disk, asked from its top and from a folder below it; its `queried.rs`, for `query`; its `called.rs`, for the packages that a file reaches by a call and by a declaration, and the chain into one; its `revision.rs`, at a revision of a repository's history, from its top and from a folder below it, and in a repository with no working tree, with the commit's id in the answer and in each next action (5.2) |
-| 6.1, 6.2 | `crates/faces/cli/src/human/tests/questions.rs` |
+| `unresolved` of sections 2 and 3 | `crates/contexts/engine/application/run/src/question/tests/unresolved.rs`, for `why` with a certain witness, a possible one and none, and with a set to avoid, `reach` narrowed and not, and `dependents` beside the set asked |
+| 6.1, 6.2 | `crates/faces/cli/src/human/tests/questions.rs`, `a_question_counts_the_calls_that_it_leaves_unchecked_on_a_last_line` among them |

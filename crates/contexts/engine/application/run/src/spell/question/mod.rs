@@ -9,4 +9,4 @@ mod answered;
 mod opened;
 
 pub use answered::{Answered, dependents, query, reach, why};
-pub(super) use answered::{edge, hop};
+pub(super) use answered::{edge, hop, unresolved};

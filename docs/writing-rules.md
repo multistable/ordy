@@ -94,7 +94,7 @@ passed
 
 Under each rule the check names the first three breaches that it owes, or fewer where many rules owe some, and says how many more there are. Its line of JSON, which it prints without `--human`, lists more where there is room. `owed, possible:` stands before one that ordy cannot be sure of. `ordy why`, at the end of this section, shows how one comes about. A breach is **paid** once a change takes its import away.
 
-Where a rule's `from` could already load its `to`, two things are new all the same: an import straight from the one into the other, and a route of imports where only a package's `__init__.py` joined them before. Another way round, through other files, stays owed, since the one could load the other already: once a breach is owed, the rule refuses only those two between the one and the other. Here the import goes straight:
+Where a rule's `from` could already load its `to`, two things are new all the same: an import straight from the one into the other, and a route of imports where only a package's `__init__.py` joined them before. Another way round, through other files, stays owed, since the one could load the other already, unless it could only possibly, as a dotted string in a file may make it: a route that makes it certain is new. Once a breach is owed, the rule refuses only those three between the one and the other. Here the import goes straight:
 
 ```python
 # shop/store/api.py
@@ -644,7 +644,7 @@ A `[[forbid]]` and an `[[acyclic]]`. The first four have no default: a forbid ne
 | `mechanisms` | The ways of loading that count, from the list below. | every one |
 | `avoiding` | The way that is allowed: a route through it does not count. | every route counts |
 | `mode` | `"report"`: the rule prints what it finds and refuses nothing. | `"hold"`: it refuses |
-| `possible` | `"hold"`: the rule refuses, too, what the code may load and ordy cannot be sure of. | `"report"`: it only prints that |
+| `possible` | `"hold"`: the rule refuses, too, a route that ordy finds only possible. A call that loads a module whose name ordy can't work out is not refused: the check counts it, under `not checked`. | `"report"`: it only prints that |
 | `tests` | `true`: test files are judged too. | `false` |
 | `universe` | The only files that the rule sees. A route through any other file does not count. | the source files, or every file with `tests = true` |
 | `why`, `fix` | Your words on why the rule stands and what to do instead, printed with each finding. | nothing is printed |

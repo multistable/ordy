@@ -3,12 +3,16 @@
 
 use std::collections::BTreeSet;
 
-use graph::{Certainty, Direction, ExternalId, FileId, Graph, Head, Node, Selector, Set};
+use graph::{
+    Certainty, Direction, ExternalId, FileId, Graph, Head, Node, Reached, Selector, Set,
+    UnresolvedCall,
+};
 
 use super::answer::{Counted, Found, Members};
 use super::ask::{On, Place, given, named, narrowed, one_file, sure};
 use super::asked::{Part, Unasked};
 use super::read::{Read, spelled};
+use crate::calls::UnresolvedCalls;
 
 /// The lenient reading of a selector, which says how surely a member of
 /// its strict reading is in the set: certain where it names the member
@@ -48,11 +52,35 @@ impl Lenient {
     }
 }
 
+/// Returns how many of `calls`, the unresolved calls of `graph`, could add
+/// a member to the answer whose files, the set asked among them, are
+/// `all` before they are narrowed, as `direction` says: on `reach`, those
+/// in its files but the set to avoid's, `avoided`, from which no route goes
+/// on unless it is asked, `asked`; on `dependents`, those in the others
+/// (2.2 and 3.1 of `docs/spec/questions.md`).
+pub(super) fn unchecked(
+    graph: &Graph<'_, Head>,
+    (all, asked, avoided): (&Reached<Head>, &Set<Head>, &Set<Head>),
+    direction: Direction,
+    calls: &[UnresolvedCall],
+) -> UnresolvedCalls {
+    let answered: BTreeSet<FileId<Head>> = all.files.iter().map(|(file, _)| *file).collect();
+    let onward = |file| asked.holds_file(graph, file) || !avoided.holds_file(graph, file);
+    UnresolvedCalls::of(calls, |path| {
+        let file = graph.file(path).filter(|file| answered.contains(file));
+        match direction {
+            Direction::Reach => file.is_some_and(onward),
+            Direction::Dependents => file.is_none(),
+        }
+    })
+}
+
 /// Returns what `reach`, or `dependents`, answers on `graph` of `read`, as
 /// `direction` says: every file and package of the possible graph's
 /// answer, narrowed, each certain where the lenient reading of the
 /// answer's own selector names it too, as a query of that selector says
-/// (3.2 of `docs/spec/questions.md`).
+/// (3.2 of `docs/spec/questions.md`); with, where `calls`, the graph's
+/// unresolved calls, are known, how many of them could add a member.
 ///
 /// # Errors
 ///
@@ -61,8 +89,8 @@ impl Lenient {
 pub(crate) fn reached(
     graph: &Graph<'_, Head>,
     read: &Read,
-    direction: Direction,
-    most: usize,
+    (direction, most): (Direction, usize),
+    calls: Option<&[UnresolvedCall]>,
 ) -> Result<Members, Unasked> {
     let on = On::of(graph, read);
     let asked = on.named(&read.asked, Part::Asked, Place::Kept)?;
@@ -74,6 +102,8 @@ pub(crate) fn reached(
         .transpose()?;
     let dropped = on.given(read.exclude.as_ref(), Part::Exclude, Place::Turned)?;
     let all = graph.reached(&asked, &on.followed, &avoided, direction);
+    let sets = (&all, &asked, &avoided);
+    let unresolved = calls.map(|calls| unchecked(graph, sets, direction, calls));
     let kept_packages: Option<BTreeSet<_>> = kept.as_ref().map(|kept| kept.externals().collect());
     let dropped_packages: BTreeSet<_> = dropped.externals().collect();
     let call = match direction {
@@ -129,6 +159,7 @@ pub(crate) fn reached(
         when: spelled(read.point).to_owned(),
         files,
         packages,
+        unresolved,
         found: Found {
             asked: one_file(graph, &asked),
             to: None,

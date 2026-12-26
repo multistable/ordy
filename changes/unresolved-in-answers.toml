@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["ordy check", "ordy why", "ordy reach", "ordy dependents", "ordy describe", "record.v1", "chain.v1", "set.v2"]
+text = "`ordy check`, `ordy why`, `ordy reach` and `ordy dependents` count the calls that load a module whose name ordy can't work out and whose load could change their answer: `unresolved`, its `calls` and its `files`, in the check's record and in each answer, and, where there is one, a last line, `not checked: 7 calls in 1 file load a module whose name ordy can't work out; `ordy profile` lists them`. A check counts those under each rule that it judges and that follows a way that such a call may take, broken or not. No verdict, breach or exit changes. The help of `reach` and `dependents` no longer says that nothing that could load a file is missed."

@@ -9,6 +9,8 @@ use formats::{
 };
 use serde_json::Value;
 
+use super::question::unchecked;
+
 /// How many characters of a commit's id the rendering shows.
 const SHORT: usize = 12;
 
@@ -409,7 +411,7 @@ fn why(record: &Record) -> Option<&'static str> {
     Some("a rule that the record does not name refuses the change")
 }
 
-/// Returns the rendering of `output` when it is a check's record in the native reading, and `None` for any other output: the first line, the profile's lines, each new breach that it names, how many more there are and of which rules, each finding of the declarations, each rule change, each rule's counts with the first of its owed breaches that no accept takes on, how many rules more there are with their new and owed breaches, and the exit's word, `refused` and why where the record says that the run refuses the change and `--exit-zero` was not given, and `passed` otherwise; then the commands that may follow.
+/// Returns the rendering of `output` when it is a check's record in the native reading, and `None` for any other output: the first line, the profile's lines, each new breach that it names, how many more there are and of which rules, each finding of the declarations, each rule change, each rule's counts with the first of its owed breaches that no accept takes on, how many rules more there are with their new and owed breaches, and the exit's word, `refused` and why where the record says that the run refuses the change and `--exit-zero` was not given, and `passed` otherwise; then how many unresolved calls the rules leave unchecked, where they leave some; then the commands that may follow.
 pub(crate) fn rendering(output: &Output) -> Option<String> {
     let Outcome::Result { args, result } = output.outcome() else {
         return None;
@@ -444,6 +446,8 @@ pub(crate) fn rendering(output: &Output) -> Option<String> {
         Some(why) if !zero => writeln!(text, "refused: {why}"),
         Some(_) | None => writeln!(text, "passed"),
     };
+    let unresolved = record.unresolved.map(formats::Unresolved::value);
+    text.push_str(&unchecked(unresolved.as_ref()).unwrap_or_default());
     following(&mut text, output);
     Some(text)
 }

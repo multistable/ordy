@@ -47,6 +47,7 @@
 
 mod because;
 mod build;
+mod calls;
 mod check;
 mod compatible;
 mod drafted;
@@ -66,6 +67,7 @@ mod spell;
 pub use ::impact::{NEEDED, Quartiles, Typical, Unknown};
 pub use because::Because;
 pub use build::Threads;
+pub use calls::UnresolvedCalls;
 pub use check::Named;
 /// The compatible reading's own words, which a check's report is given in.
 pub use compat;

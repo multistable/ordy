@@ -77,6 +77,7 @@ pub(super) fn example() -> Record {
             fingerprint: vec!["billing/ledger".to_owned(), "billing/http.py".to_owned()],
         }])),
         profile: None,
+        unresolved: None,
         declarations: Vec::new(),
         rule_changes: None,
     }

@@ -133,6 +133,36 @@ fn a_hop_that_keeps_no_line_is_rendered_by_its_file_alone() {
     );
 }
 
+/// The unresolved calls that a check leaves unchecked are counted on a line after the exit's word, of one call in the singular, and of none on no line.
+///
+/// Scenario: the page's example result, which refuses and leaves no call unchecked, is rendered; then with 7 calls in 1 file left unchecked; then with 1 call in 1 file, refusing nothing.
+///
+/// Expected behavior:
+/// - the first holds no `not checked`;
+/// - the second ends `refused: …` then `  not checked: 7 calls in 1 file load a module whose name ordy can't work out; `ordy profile` lists them`;
+/// - the third ends `passed` then `  not checked: 1 call in 1 file loads a module …`.
+#[test]
+fn the_calls_left_unchecked_are_counted_after_the_exit_s_word() {
+    let left = |calls: u64, refuses: bool| {
+        let mut result = example();
+        result["refuses"] = json!(refuses);
+        result["unresolved"] = json!({ "calls": calls, "files": u64::from(calls > 0) });
+        rendered_check(result)
+    };
+
+    let (none, seven, one) = (left(0, true), left(7, true), left(1, false));
+
+    assert!(!none.contains("not checked"), "{none}");
+    assert!(
+        seven.ends_with("refused: a held rule has a new certain breach, or was not judged\n  not checked: 7 calls in 1 file load a module whose name ordy can't work out; `ordy profile` lists them\n"),
+        "{seven}"
+    );
+    assert!(
+        one.ends_with("passed\n  not checked: 1 call in 1 file loads a module whose name ordy can't work out; `ordy profile` lists them\n"),
+        "{one}"
+    );
+}
+
 /// Returns `result`, the result of `ordy check`, as it is rendered.
 fn rendered_check(result: Value) -> String {
     let outcome = Outcome::Result {

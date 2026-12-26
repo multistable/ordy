@@ -115,6 +115,7 @@ fn after_a_list_cut_at_100_the_next_actions_keep_its_source_and_its_test_files()
                 .collect(),
         ),
         packages: Counted::of(Vec::new()),
+        unresolved: None,
         found: Found {
             given,
             ..found(asked, None)

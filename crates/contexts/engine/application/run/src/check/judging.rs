@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use declarations::Placed;
-use graph::{Alignment, Atoms, Base, Carried, Graph, Head, Selector, nameable};
+use graph::{Alignment, Atoms, Base, Carried, Graph, Head, Selector, UnresolvedCall, nameable};
 use rules::{
     Changes, Declaration, Handle, Mode, Rule, Split, Standing, Verdict as Judged, declared,
     undecided, unimportable,
@@ -14,7 +14,9 @@ use super::answer::{Finding, Judgement, Misdeclared, Paid, Totals, Undecided, Ve
 use super::aside::{SetAside, set_aside, taking_nothing};
 use super::finding::{accepting, at_an_ignored_path, found};
 use super::nesting::nesting;
+use super::unresolved::unchecked;
 use crate::build::IgnoredAt;
+use crate::calls::UnresolvedCalls;
 
 /// Why a rule that names the member in hand where none is given is judged
 /// on no graph (1.33 of `docs/spec/rules.md`, 4.3 of
@@ -89,11 +91,18 @@ pub(crate) struct Ruled {
     /// The base's breaches that the head pays and that are named, taken in
     /// turn over the rules as the new ones are, and in the same order.
     pub(crate) paid: Vec<Paid>,
+    /// The head's unresolved calls that stand where a rule that passed on
+    /// what is certain follows (4.1 of `docs/spec/check.md`).
+    pub(crate) unresolved: UnresolvedCalls,
 }
 
 /// The moves that take files of a base to the head's, each from a path of
 /// the base to a path of the head (7.11 of `docs/spec/rules.md`).
 pub(crate) type Moves = Vec<(String, String)>;
+
+/// What a check reads of the head beside its rules, installers, ignored
+/// paths and unresolved calls, and how many of each part a record names.
+pub(crate) type Beside<'b> = ((&'b [String], &'b [IgnoredAt], &'b [UnresolvedCall]), Named);
 
 /// One rule of a check: its place among those judged and what it counts,
 /// or why it was judged on no graph; and what its exceptions mask and
@@ -336,8 +345,9 @@ fn sorted_out<'r>(
 /// missing imports that a rule leaves undecided, with the head's files that
 /// install names, the first of `outside`; each finding of a missing import
 /// whose file would stand at an ignored path with the rule that ignores it,
-/// the second; and what of the declaration of each rule judged matches
-/// nothing. Of `rules`, `refused`, rules judged on no graph with why, and
+/// the second; how many of the head's unresolved calls, the third, stand
+/// where a rule that is not broken follows; and what of the declaration of
+/// each rule judged matches nothing. Of `rules`, `refused`, rules judged on no graph with why, and
 /// `found`, the findings of the declarations that units raise: a declared
 /// rule whose members are units that nest is judged on no graph too, with a
 /// finding of its own (13.10 of `docs/spec/rules.md`). `atoms` are the
@@ -347,7 +357,7 @@ pub(crate) fn ruled_with(
     atoms: &Atoms<'_, Head>,
     bases: &[(Graph<'_, Base>, &Moves)],
     ((rules, made, narrowed, asides), refused, misdeclared): Ruling<'_>,
-    ((installers, ignored), most): ((&[String], &[IgnoredAt]), Named),
+    ((installers, ignored, calls), most): Beside<'_>,
 ) -> Ruled {
     let head = atoms.graph();
     // A rule that units make is no declaration of its own: what of it
@@ -417,6 +427,7 @@ pub(crate) fn ruled_with(
     named.truncate(most.most());
     named.sort_by(|one, other| one.rule.rule.id.cmp(&other.rule.rule.id));
     Ruled {
+        unresolved: unchecked(atoms, (&asked, &changes), calls),
         refuses: each.iter().any(Each::refuses)
             || declarations.iter().any(|found| found.what.refuses()),
         totals,

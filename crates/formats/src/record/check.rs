@@ -214,6 +214,23 @@ impl Split {
     }
 }
 
+/// How many unresolved calls an answer leaves unchecked, and in how many files: those that stand where a load that one might make could change the answer (4.1 of `docs/spec/check.md`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Unresolved {
+    /// How many calls.
+    pub calls: u64,
+    /// How many files hold them.
+    pub files: u64,
+}
+
+impl Unresolved {
+    /// Returns the part as a JSON value: `calls`, then `files`.
+    #[must_use]
+    pub fn value(self) -> serde_json::Value {
+        serde_json::json!({ "calls": self.calls, "files": self.files })
+    }
+}
+
 /// A rule's breaches against the base, counted: the head's new and owed ones, and the base's that the head pays.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Counts {

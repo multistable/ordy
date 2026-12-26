@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The answers of the questions, in the engine's own words: the chain that `why` finds, and the members that `reach`, `dependents` and `select` list.
 
+use crate::calls::UnresolvedCalls;
+
 /// How surely a chain, an edge or a member holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Sure {
@@ -119,6 +121,10 @@ pub struct Chain {
     pub avoiding: Option<String>,
     /// The witness, where there is one.
     pub witness: Option<Witness>,
+    /// Where no certain route was found, the unresolved calls in the files
+    /// that the first set reaches; none where the graph's calls are not
+    /// known (2.2 of `docs/spec/questions.md`).
+    pub unresolved: Option<UnresolvedCalls>,
     /// What the sets name, where each is one node.
     pub found: Found,
 }
@@ -136,6 +142,10 @@ pub struct Members {
     /// The external packages, by their dotted names, in the order of the
     /// names.
     pub packages: Counted,
+    /// The unresolved calls that could add a member, of `reach` and
+    /// `dependents`; none of `select`, and none where the graph's calls are
+    /// not known (3.1 of `docs/spec/questions.md`).
+    pub unresolved: Option<UnresolvedCalls>,
     /// What the set asked of names, where it is one file.
     pub found: Found,
 }

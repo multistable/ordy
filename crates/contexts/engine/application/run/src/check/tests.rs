@@ -113,11 +113,12 @@ pub(crate) fn ruled(
         &[][..],
         Vec::new(),
     );
+    let (installers, ignored) = outside;
     ruled_with(
         &Atoms::of(head),
         bases,
         ruling,
-        (outside, Named::AtMost(NAMED)),
+        ((installers, ignored, &[][..]), Named::AtMost(NAMED)),
     )
 }
 
