@@ -167,11 +167,11 @@ fn a_list_of_members_renders_as_its_counts_and_a_line_for_each_member() {
 
 /// A question's answer counts the unresolved calls that it leaves unchecked on a last line.
 ///
-/// Scenario: `why a.py --to c.py` is answered with no witness and 7 calls in 1 file left unchecked; `reach a.py` with no member and 1 call in 1 file.
+/// Scenario: `why a.py --to c.py` is answered with no witness and 7 calls in 1 file left unchecked; `reach a.py` and `dependents a.py` with no member and 1 call in 1 file.
 ///
 /// Expected behavior:
 /// - `why` renders `no route …`, then `  not checked: 7 calls in 1 file load a module whose name ordy can't work out; `ordy profile` lists them`;
-/// - `reach` ends with its packages' count, then `  not checked: 1 call in 1 file loads …`.
+/// - each of `reach` and `dependents` ends with its packages' count, then `  not checked: 1 call in 1 file loads …`.
 #[test]
 fn a_question_counts_the_calls_that_it_leaves_unchecked_on_a_last_line() {
     let left = |calls, files| Some(UnresolvedCalls { calls, files });
@@ -197,11 +197,13 @@ fn a_question_counts_the_calls_that_it_leaves_unchecked_on_a_last_line() {
         InMemory::new()
             .with_why(".", asking(Some("c.py")), Ok(chain.clone()))
             .with_reach(".", asking(None), Ok(members.clone()))
+            .with_dependents(".", asking(None), Ok(members.clone()))
     };
     let line = "a module whose name ordy can't work out; `ordy profile` lists them\n";
 
     let why = rendered(engine(), &["why", "a.py", "--to", "c.py"]);
-    let reach = rendered(engine(), &["reach", "a.py"]);
+    let [reach, dependents] =
+        ["reach", "dependents"].map(|asked| rendered(engine(), &[asked, "a.py"]));
 
     assert_eq!(
         why,
@@ -209,10 +211,12 @@ fn a_question_counts_the_calls_that_it_leaves_unchecked_on_a_last_line() {
             "no route from //a.py to //c.py, up to mentioned\n  not checked: 7 calls in 1 file load {line}"
         )
     );
-    assert!(
-        reach.ends_with(&format!(
-            "0 packages, 0 of them certain\n  not checked: 1 call in 1 file loads {line}"
-        )),
-        "{reach}"
-    );
+    for members in [reach, dependents] {
+        assert!(
+            members.ends_with(&format!(
+                "0 packages, 0 of them certain\n  not checked: 1 call in 1 file loads {line}"
+            )),
+            "{members}"
+        );
+    }
 }

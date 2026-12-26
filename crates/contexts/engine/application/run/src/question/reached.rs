@@ -55,22 +55,22 @@ impl Lenient {
 /// Returns how many of `calls`, the unresolved calls of `graph`, could add
 /// a member to the answer whose files, the set asked among them, are
 /// `all` before they are narrowed, as `direction` says: on `reach`, those
-/// in its files; on `dependents`, those in the others (3.1 of
-/// `docs/spec/questions.md`).
-fn unchecked(
+/// in its files but the set to avoid's, `avoided`, from which no route goes
+/// on unless it is asked, `asked`; on `dependents`, those in the others
+/// (2.2 and 3.1 of `docs/spec/questions.md`).
+pub(super) fn unchecked(
     graph: &Graph<'_, Head>,
-    all: &Reached<Head>,
+    (all, asked, avoided): (&Reached<Head>, &Set<Head>, &Set<Head>),
     direction: Direction,
     calls: &[UnresolvedCall],
 ) -> UnresolvedCalls {
     let answered: BTreeSet<FileId<Head>> = all.files.iter().map(|(file, _)| *file).collect();
+    let onward = |file| asked.holds_file(graph, file) || !avoided.holds_file(graph, file);
     UnresolvedCalls::of(calls, |path| {
-        let held = graph
-            .file(path)
-            .is_some_and(|file| answered.contains(&file));
+        let file = graph.file(path).filter(|file| answered.contains(file));
         match direction {
-            Direction::Reach => held,
-            Direction::Dependents => !held,
+            Direction::Reach => file.is_some_and(onward),
+            Direction::Dependents => file.is_none(),
         }
     })
 }
@@ -102,7 +102,8 @@ pub(crate) fn reached(
         .transpose()?;
     let dropped = on.given(read.exclude.as_ref(), Part::Exclude, Place::Turned)?;
     let all = graph.reached(&asked, &on.followed, &avoided, direction);
-    let unresolved = calls.map(|calls| unchecked(graph, &all, direction, calls));
+    let sets = (&all, &asked, &avoided);
+    let unresolved = calls.map(|calls| unchecked(graph, sets, direction, calls));
     let kept_packages: Option<BTreeSet<_>> = kept.as_ref().map(|kept| kept.externals().collect());
     let dropped_packages: BTreeSet<_> = dropped.externals().collect();
     let call = match direction {

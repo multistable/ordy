@@ -36,7 +36,7 @@ ordy query <selector> [--at <revision>]
 | `when` | text | always | The point: the one given, or `mentioned`. |
 | `avoiding` | text | where a set to avoid is given | Its canonical form. |
 | `witness` | object | where there is a witness | The witness, below. |
-| `unresolved` | object | always | How many unresolved calls (2.86 of [`graph.md`](graph.md)) could add a route, `calls`, and how many files hold them, `files`: where no certain witness is found, those in the files that the first set reaches, its own among them, avoiding the set to avoid; both `0` where a certain witness is found. |
+| `unresolved` | object | always | How many unresolved calls (2.86 of [`graph.md`](graph.md)) could add a route, `calls`, and how many files hold them, `files`: where no certain witness is found, those in the files that the first set reaches, its own among them, avoiding the set to avoid, save those of the set to avoid that are not the first set's, from which no route goes on; both `0` where a certain witness is found. |
 
 The parts of `witness`:
 
@@ -82,7 +82,7 @@ A result:
 | `when` | text | always | The point of the question: on `reach` and `dependents`, the one given, or `mentioned`; on `query`, which takes none, `mentioned`, the point of each call in its selector that writes none. It reads nothing into `selector`: a call there follows the point that it writes, or `mentioned` where it writes none, so that one `selector` names one set whatever `when` says. |
 | `files` | object | always | The answer's files, as a list of members, below; each member's `path` is from the top. |
 | `packages` | object | always | Its external packages, as a list of members, below; each member's `name` is the package's dotted name. |
-| `unresolved` | object | on `reach` and `dependents` | How many unresolved calls (2.86 of [`graph.md`](graph.md)) could add a member, `calls`, and how many files hold them, `files`: on `reach`, those in the files of the reach before `--only` and `--exclude` narrow it; on `dependents`, those in the files that are neither in the dependents so read nor in the set asked of. Both `0` where there is none. |
+| `unresolved` | object | on `reach` and `dependents` | How many unresolved calls (2.86 of [`graph.md`](graph.md)) could add a member, `calls`, and how many files hold them, `files`: on `reach`, those in the files of the reach before `--only` and `--exclude` narrow it, save those of the set to avoid that are not asked, from which no route goes on; on `dependents`, those in the files that are neither in the dependents so read nor in the set asked of. Both `0` where there is none. |
 
 A list of members:
 
@@ -161,5 +161,5 @@ Each next action is made from what the program found and wrote, never from the c
 | section 2's tables, 2.3, section 3's tables, 3.3, 3.4 | `crates/formats/src/question/tests.rs`, which writes each result out and holds it against the committed schema, a list that this program cuts at 100, one that names 150, which meets the schema too, and a `revision` of each state |
 | the witness and the reach, against a model | `crates/contexts/engine/domain/graph/tests/it/chains.rs`, which holds them to the graph model on drawn graphs |
 | for the program, 1.2 to 1.6, 2.1, 3.1 | `crates/hosts/ordy/tests/it/questions.rs`, on a repository written to the disk, asked from its top and from a folder below it; its `queried.rs`, for `query`; its `called.rs`, for the packages that a file reaches by a call and by a declaration, and the chain into one; its `revision.rs`, at a revision of a repository's history, from its top and from a folder below it, and in a repository with no working tree, with the commit's id in the answer and in each next action (5.2) |
-| `unresolved` of sections 2 and 3 | `crates/contexts/engine/application/run/src/question/tests/unresolved.rs`, for `why` with a certain witness, a possible one and none, `reach` narrowed and not, and `dependents` beside the set asked |
+| `unresolved` of sections 2 and 3 | `crates/contexts/engine/application/run/src/question/tests/unresolved.rs`, for `why` with a certain witness, a possible one and none, and with a set to avoid, `reach` narrowed and not, and `dependents` beside the set asked |
 | 6.1, 6.2 | `crates/faces/cli/src/human/tests/questions.rs`, `a_question_counts_the_calls_that_it_leaves_unchecked_on_a_last_line` among them |

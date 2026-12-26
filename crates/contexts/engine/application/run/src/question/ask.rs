@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A question asked of a frozen graph: its sets named, a set one of whose names names nothing refused, and the witness found (sections 2 and 4 of `docs/spec/questions.md`); `reached.rs` finds the members.
 
-use std::collections::BTreeSet;
-
 use graph::{
     Certainty, Direction, Followed, Graph, Head, Hop as Hopped, Loads, Node, Position, Role,
     Selector, Set, UnresolvedCall, Witness as Witnessed,
@@ -11,6 +9,7 @@ use spelling::distance;
 
 use super::answer::{Chain, Found, Given, Hop, HopWord, Posed, Sure, Witness};
 use super::asked::{Part, Unasked};
+use super::reached::unchecked;
 use super::read::{Read, spelled, strict};
 use crate::Because;
 use crate::calls::UnresolvedCalls;
@@ -392,8 +391,8 @@ pub(super) fn narrowed(
 /// first set to the second, narrowed, avoiding the set to avoid; and,
 /// where `calls`, the graph's unresolved calls, are known and no certain
 /// witness is found, how many of them stand in the files that the first
-/// set reaches, its own among them, where a load could add a route (2.2
-/// of `docs/spec/questions.md`).
+/// set reaches, its own among them and none other of the set to avoid,
+/// where a load could add a route (2.2 of `docs/spec/questions.md`).
 ///
 /// # Errors
 ///
@@ -431,12 +430,8 @@ pub(crate) fn why(
             return UnresolvedCalls::default();
         }
         let reached = graph.reached(&from_set, &on.followed, &avoided, Direction::Reach);
-        let paths: BTreeSet<&str> = reached
-            .files
-            .iter()
-            .filter_map(|(file, _)| graph.path(*file))
-            .collect();
-        UnresolvedCalls::of(calls, |path| paths.contains(path))
+        let sets = (&reached, &from_set, &avoided);
+        unchecked(graph, sets, Direction::Reach, calls)
     });
     Ok(Chain {
         from: read.asked.to_string(),

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The unresolved calls that a question leaves unchecked: of `why`, where no certain witness is found, those in the files that the first set reaches; of `reach`, those in its files before they are narrowed; of `dependents`, those in the files neither in it nor asked (2.2 and 3.1 of `docs/spec/questions.md`).
+//! The unresolved calls that a question leaves unchecked: of `why`, where no certain witness is found, those in the files that the first set reaches, none of the set to avoid but its own; of `reach`, those in its files before they are narrowed; of `dependents`, those in the files neither in it nor asked (2.2 and 3.1 of `docs/spec/questions.md`).
 
 use std::num::NonZeroU32;
 
@@ -28,10 +28,10 @@ fn calls() -> Vec<UnresolvedCall> {
 
 /// `why` counts the calls in the files that the first set reaches where it finds no certain witness; `reach` those in its files before they are narrowed; `dependents` those in the files neither in it nor asked.
 ///
-/// Scenario: on the shop, with its calls, `why shop/cart.py` to `shop/price.py`, to `shop/tax.py`, and, with no call known and with none, again to `shop/tax.py`; `why shop/tax.py --to ext:httpx`; `reach shop/cart.py`, and with `--only shop/tax.py`; `dependents shop/price.py`.
+/// Scenario: on the shop, with its calls, `why shop/cart.py` to `shop/price.py`, to `shop/tax.py`, and, with no call known, with none, and avoiding `shop/price.py`, again to `shop/tax.py`; `why shop/tax.py --to ext:httpx`; `reach shop/cart.py`, and with `--only shop/tax.py`; `dependents shop/price.py`.
 ///
 /// Expected behavior:
-/// - to `shop/price.py`, a certain witness, `why` counts none; to `shop/tax.py`, a possible one, the 3 calls of `shop/price.py` and `shop/tax.py`, and none of the test; with no call known, no count, and with none, none; from `shop/tax.py`, no witness, its own 1;
+/// - to `shop/price.py`, a certain witness, `why` counts none; to `shop/tax.py`, a possible one, the 3 calls of `shop/price.py` and `shop/tax.py`, and none of the test; with no call known, no count, with none, none, and avoiding `shop/price.py`, from which no route goes on, the 1 of `shop/tax.py`; from `shop/tax.py`, no witness, its own 1;
 /// - `reach` counts the same 3, narrowed or not, though the narrowed answer lists one file;
 /// - `dependents`, of 3 files, counts the call of `shop/tax.py` alone, and none of `shop/price.py`, which is asked.
 #[test]
@@ -49,6 +49,10 @@ fn a_question_counts_the_calls_that_could_change_its_answer() {
     let ask = |question: &Question, direction| {
         reached(&graph, &read(question), (direction, 100), Some(&all)).unwrap()
     };
+    let avoiding = Question {
+        avoiding: Some("shop/price.py".to_owned()),
+        ..asking("shop/cart.py", Some("shop/tax.py"))
+    };
     let narrowed = Question {
         only: Some("shop/tax.py".to_owned()),
         ..asking("shop/cart.py", None)
@@ -62,6 +66,8 @@ fn a_question_counts_the_calls_that_could_change_its_answer() {
     assert_eq!(cart("shop/tax.py", Some(&all)), counted(3, 2));
     assert_eq!(cart("shop/tax.py", None), None);
     assert_eq!(cart("shop/tax.py", Some(&[])), counted(0, 0));
+    let avoided = why(&graph, &read(&avoiding), Some(&all)).unwrap();
+    assert_eq!(avoided.unresolved, counted(1, 1));
     assert_eq!(chain("shop/tax.py", "ext:httpx", Some(&all)), counted(1, 1));
     assert_eq!(reach.unresolved, counted(3, 2));
     assert_eq!((only.files.total, only.unresolved), (1, counted(3, 2)));
