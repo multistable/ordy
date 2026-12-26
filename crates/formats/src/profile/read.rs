@@ -384,9 +384,8 @@ impl Profile {
     /// - calls not worked out out of the order of their paths, then of
     ///   their lines, then of what is called, a call twice, an empty path
     ///   or callee, and a line of 0 (2.17 there);
-    /// - where it is given, an `impact` that does not hold together, or
-    ///   that counts more tests than the graph holds test files (2.18
-    ///   there).
+    /// - where it is given, an `impact` that is not of its shape, or whose
+    ///   quartiles no count could be (2.18 there).
     ///
     /// And last, once each field is read, for what does not hold across
     /// them: cycles of either kind that do not fit the source files, a
@@ -432,7 +431,7 @@ impl Profile {
             left_out,
         };
         let unresolved = unresolved::unresolved(object(fields, "unresolved", "unresolved")?)?;
-        let impact = typical::impact(fields, files.test)?;
+        let impact = typical::impact(fields)?;
         coherent(Self {
             producer,
             revision,

@@ -80,23 +80,14 @@ pub(super) fn value(impact: &Typical) -> Value {
     Value::Object(fields)
 }
 
-/// Returns what `fields` state of a typical change, nothing where they state none, held together and to `test_files`, how many test files the graph holds: whole numbers of changes and of tests, no more tests than test files; and three quartiles, the least first, none more than the tests, over one change and one test at least, or a word that is not empty in their place, `no_tests` beside no test alone.
-pub(super) fn impact(
-    fields: &Map<String, Value>,
-    test_files: u64,
-) -> Result<Option<Typical>, ProfileError> {
+/// Returns what `fields` state of a typical change, nothing where they state none: whole numbers of changes and of tests; and three quartiles, the least first, none more than the tests, or a word that is not empty in their place.
+pub(super) fn impact(fields: &Map<String, Value>) -> Result<Option<Typical>, ProfileError> {
     if !fields.contains_key("impact") {
         return Ok(None);
     }
     let part = object(fields, "impact", "impact")?;
     let changes = count(part, "changes", "impact.changes")?;
     let tests = count(part, "tests", "impact.tests")?;
-    if tests > test_files {
-        return Err(refuse(
-            "impact.tests",
-            "no more test modules than `files.test` counts",
-        ));
-    }
     let quartiles = ["lower_quartile", "median", "upper_quartile"];
     let affect = if let Some(why) = part.get("why") {
         let word = why.as_str().filter(|word| !word.is_empty());
@@ -111,21 +102,15 @@ pub(super) fn impact(
         {
             return Err(refuse("impact", "a `why` in the place of the quartiles"));
         }
-        if why == Unknown::NoTests && tests != 0 {
-            return Err(refuse("impact.why", "`no_tests` beside no test alone"));
-        }
         Affect::Unknown(why)
     } else {
         let lower_quartile = count(part, "lower_quartile", "impact.lower_quartile")?;
         let median = count(part, "median", "impact.median")?;
         let upper_quartile = count(part, "upper_quartile", "impact.upper_quartile")?;
-        if !(lower_quartile <= median && median <= upper_quartile && upper_quartile <= tests)
-            || changes == 0
-            || tests == 0
-        {
+        if !(lower_quartile <= median && median <= upper_quartile && upper_quartile <= tests) {
             return Err(refuse(
                 "impact",
-                "quartiles, the least first, none more than `tests`, of one change and one test at least",
+                "quartiles, the least first, none more than `tests`",
             ));
         }
         Affect::Quartiles {

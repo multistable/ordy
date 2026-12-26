@@ -57,19 +57,19 @@ fn a_typical_change_is_written_last_and_read_back_with_a_word_of_an_open_set() {
     );
 }
 
-/// A reader refuses what a profile says of a typical change where it does not hold together, or counts more tests than the graph holds test files.
+/// A reader refuses what a profile says of a typical change where it is not of its shape, or where no count could be its quartiles.
 ///
 /// Scenario: the example's profile, of one test file, is read with an `impact` of each form below, in turn.
 ///
 /// Expected behavior:
 /// - a number in its place is refused at `impact`, and `changes` absent at its own path, each of which the committed schema refuses too, and `tests` written `1.0` there, which the schema takes (2.6);
-/// - 2 tests, of one test file, are refused at `impact.tests`; an empty `why`, and `no_tests` beside 1 test, at `impact.why`;
+/// - an empty `why` is refused at `impact.why`, and the committed schema refuses it too;
 /// - a `why` beside a `median` is refused at `impact`, and so is a `median` absent at its own path, each of which the committed schema refuses too;
-/// - quartiles out of order, an upper quartile past the tests, and quartiles of no change are refused at `impact`.
+/// - quartiles out of order, and an upper quartile past the tests, are refused at `impact`.
 #[test]
-fn a_reader_refuses_a_typical_change_that_does_not_hold_together() {
-    let figures = |changes, lower, median, upper| json!({ "changes": changes, "tests": 1, "lower_quartile": lower, "median": median, "upper_quartile": upper });
-    let refused: [(&str, Value, bool); 11] = [
+fn a_reader_refuses_a_typical_change_of_another_shape_or_of_quartiles_that_no_count_could_be() {
+    let figures = |lower, median, upper| json!({ "changes": 12, "tests": 1, "lower_quartile": lower, "median": median, "upper_quartile": upper });
+    let refused: [(&str, Value, bool); 8] = [
         ("impact", json!(7), true),
         ("impact.changes", json!({ "tests": 1, "why": "few" }), true),
         (
@@ -78,19 +78,9 @@ fn a_reader_refuses_a_typical_change_that_does_not_hold_together() {
             false,
         ),
         (
-            "impact.tests",
-            json!({ "changes": 3, "tests": 2, "why": "few" }),
-            false,
-        ),
-        (
             "impact.why",
             json!({ "changes": 3, "tests": 1, "why": "" }),
             true,
-        ),
-        (
-            "impact.why",
-            json!({ "changes": 12, "tests": 1, "why": "no_tests" }),
-            false,
         ),
         (
             "impact",
@@ -102,9 +92,8 @@ fn a_reader_refuses_a_typical_change_that_does_not_hold_together() {
             json!({ "changes": 12, "tests": 1, "lower_quartile": 0, "upper_quartile": 1 }),
             true,
         ),
-        ("impact", figures(12, 1, 0, 1), false),
-        ("impact", figures(12, 0, 1, 2), false),
-        ("impact", figures(0, 0, 1, 1), false),
+        ("impact", figures(1, 0, 1), false),
+        ("impact", figures(0, 1, 2), false),
     ];
 
     for (field, impact, schema) in refused {
