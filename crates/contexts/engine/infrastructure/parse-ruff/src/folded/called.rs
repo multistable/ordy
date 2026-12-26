@@ -13,8 +13,10 @@
 //! `compile` is given where `exec` runs what it compiles. A method of the
 //! same name on anything else, `client.patch(url)` or a finder's
 //! `find_spec`, is another function. A name alone is the function unless
-//! the file defines it itself, and `exec` unless the file binds it but
-//! from `builtins` (`the_library_s`). Two
+//! the file defines it itself, or imports it only from a module that holds
+//! another function by that name, as `importlib.util` holds a
+//! `resolve_name`; and `exec` unless the file binds it but from `builtins`
+//! (`the_library_s`). Two
 //! calls read their argument as `resolve_name` reads its name where it is
 //! a string: `patch.dict` and `patch.multiple`. pytest's
 //! `monkeypatch.setattr` given two arguments reads its target as
@@ -305,7 +307,8 @@ fn two_arguments(call: &ExprCall) -> bool {
 /// file binds it there, as a builtin's name is, or the scope that binds it
 /// may bind names where the text does not say, as after a star import; or
 /// where one of its bindings is an import, from whatever module, as a
-/// module that re-exports the function is. A name that the file defines
+/// module that re-exports the function is, but one that holds another
+/// function by that name ([`another_s`]). A name that the file defines
 /// itself alone, by a `def`, a class, an assignment, a parameter or a loop,
 /// is another function. `exec`, a builtin, is so only where no binding is
 /// but an import from `builtins`: `exec` imported from elsewhere is
@@ -333,11 +336,20 @@ pub(super) fn the_library_s(scopes: &Scopes<'_>, name: &str, scope: usize) -> bo
     }
     binders.into_iter().flatten().any(|binder| {
         scopes.unseen(binder)
-            || scopes
-                .ways(binder, &named)
-                .iter()
-                .any(|way| matches!(way, How::Import(..)))
+            || scopes.ways(binder, &named).iter().any(|way| match way {
+                How::Import(_, Imports::Name { module }) => !another_s(name, module),
+                How::Import(..) => true,
+                How::Plain(_) | How::Each(_) | How::Other => false,
+            })
     })
+}
+
+/// Returns whether `module`, which a file imports `name` from, holds a
+/// function by that name that names no module: `importlib.util`'s
+/// `resolve_name`, which reads a relative name against a package and
+/// imports nothing, where `pkgutil`'s imports what it names.
+fn another_s(name: &str, module: &str) -> bool {
+    matches!((name, module), ("resolve_name", "importlib.util"))
 }
 
 /// Returns the argument of `call`, a call that `called` says, that names

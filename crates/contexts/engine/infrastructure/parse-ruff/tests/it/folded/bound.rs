@@ -2,8 +2,9 @@
 //! A function that loads modules, called by its name alone: the library's
 //! where the file imports the name, from whatever module, through `global`
 //! and `nonlocal` too, or binds it nowhere, and another function where the
-//! file defines it itself (2.83); and an argument that is an item looked up
-//! in a mapping that the module binds once (2.69).
+//! file defines it itself, or imports it only from a module that holds
+//! another function by that name (2.83); and an argument that is an item
+//! looked up in a mapping that the module binds once (2.69).
 
 use facts::{Callee, Facts, Values};
 
@@ -90,6 +91,33 @@ fn a_function_that_the_file_defines_itself_is_another_function() {
     assert_eq!(
         calls(&facts),
         [(Callee::Import, Some("__import__"), &known(&["pkg.g"]))]
+    );
+}
+
+/// `resolve_name` imported from `importlib.util`, which holds a function by that name that reads a relative name and imports nothing, is another function; imported from `pkgutil` too, it may be `pkgutil`'s.
+///
+/// Scenario: a file writes `from importlib.util import resolve_name` and calls `resolve_name(".sub", "pkg")` and `resolve_name(name, package)`; another writes a `try` of `from pkgutil import resolve_name` whose `except ImportError:` writes `from importlib.util import resolve_name`, and calls `resolve_name("pkg.a:b")`.
+///
+/// Expected behavior:
+/// - the first file keeps no call, and so none that linking reads as unresolved;
+/// - the second keeps `resolve_name` of `pkg.a:b`.
+#[test]
+fn resolve_name_imported_from_importlib_util_is_another_function() {
+    let relative = read(
+        "from importlib.util import resolve_name\nresolve_name(\".sub\", \"pkg\")\ndef absolute(name, package):\n    return resolve_name(name, package)\n",
+    );
+    let either = read(
+        "try:\n    from pkgutil import resolve_name\nexcept ImportError:\n    from importlib.util import resolve_name\nresolve_name(\"pkg.a:b\")\n",
+    );
+
+    assert_eq!(calls(&relative), []);
+    assert_eq!(
+        calls(&either),
+        [(
+            Callee::ResolveName,
+            Some("resolve_name"),
+            &known(&["pkg.a:b"])
+        )]
     );
 }
 
