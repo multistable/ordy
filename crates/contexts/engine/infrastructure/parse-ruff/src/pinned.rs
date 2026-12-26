@@ -36,7 +36,7 @@ use crate::extract::{EXTRACTOR, PINNED, extract};
 use crate::tests::on_the_parser_s_stack;
 
 /// The cases: each a text written to give a part of the facts.
-const CASES: [&str; 34] = [
+const CASES: [&str; 35] = [
     "import os.path\nimport a.b as c\nfrom x import y\nfrom x import y as z\nfrom . import w\nfrom ..p import *\nlazy import heavy\nos.path.join(p)\nc.d.e\n",
     "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    import typed\n",
     "try:\n    import t1\nexcept (ImportError, errors.Bad):\n    import t2\nelse:\n    import t3\nfinally:\n    import t4\n",
@@ -71,6 +71,7 @@ const CASES: [&str; 34] = [
     "import asyncio, os, sys, textwrap\nfrom sys import executable\nCODE = textwrap.dedent(\"\"\"\n    import pkg.f\n    \"\"\")\nRUN = (executable, \"-sm\", \"pkg.g\")\n[sys.executable] + [\"-W\", \"error\", \"-c\", CODE]\nasyncio.create_subprocess_exec(sys.executable, \"-mpytest\", \"tests\", \"--doctest-modules\")\nos.spawnl(os.P_WAIT, sys.executable, sys.executable, \"-scimport pkg.h\")\n(\"bash\", \"-c\", \"echo\")\nexec(compile(\"import pkg.i\", \"<i>\", \"exec\"))\nfrom re import compile\ncompile(\"x\")\n",
     "import importlib\nHOMES = {\"a\": \"pkg.a\", \"b\": \"pkg.b\"}\nROWS = {\"c\": (\"pkg.c\", 1)}\ndef load(kind):\n    importlib.import_module(HOMES.get(kind, \"pkg.z\"))\n    importlib.import_module(ROWS[kind][0])\n",
     "from typing import TYPE_CHECKING\ndef load():\n    run(  # ordy: loads(a.b)\n        [\"x\"],\n    )  # ordy: loads(c.d)\nif TYPE_CHECKING:\n    import t  # ordy: loads(t.u)\n# ordy: loads(e)\n",
+    "import compat\nif compat.TYPE_CHECKING:\n    import n1\nelif TYPE_CHECKING:\n    import n2\n",
 ];
 
 /// The seed of the drawn texts, and how many it draws.
@@ -200,7 +201,7 @@ fn digest(written: &[String]) -> String {
 
 /// What each list of the facts and each alternative of their sums is
 /// written as, one of which some input's facts must hold.
-const CENSUS: [&str; 71] = [
+const CENSUS: [&str; 72] = [
     "parse: Valid",
     "parse: NotUtf8",
     "parse: Invalid(",
@@ -272,6 +273,7 @@ const CENSUS: [&str; 71] = [
     "callee: Patch",
     "called: Some(",
     "pragmas_within: [Some(",
+    "named_guards: [",
 ];
 
 /// What each guard of a body is written as, one of which some input's
@@ -288,7 +290,7 @@ const GUARDS: [&str; 7] = [
 
 /// What the extractor gives over the fixed inputs moves only with the extractor's number, as the pin beside `EXTRACTOR` holds them.
 ///
-/// Scenario: the inputs are the three goldens, the benchmark's sample, 34 cases each written to give a part of the facts (a main guard, its `elif` and its `else`, a declaration in a function's body and under a guard, a `try` clause that catches and one whose handler names a built-in that the file binds, a `for` loop's `else`, a file that installs names, a column past a character of two bytes, `utf-8` and `utf8` declared, `\r\n` line ends, and a folded string of each form, anchor and scope among them), bytes that are not UTF-8, a declared encoding over bytes of ASCII alone and over others, a statement past the bound of depth, a well-formed statement that holds every kind of token that weighs something at the bound and one unit past it, a statement that is not well formed that holds every character and word that weighs something at the bound and one unit past it, and 200 texts that seed 10 draws from the cases; the facts of each are written as Rust writes them for debugging, and sealed, each after its length.
+/// Scenario: the inputs are the three goldens, the benchmark's sample, 35 cases each written to give a part of the facts (a main guard, its `elif` and its `else`, two named guards, a declaration in a function's body and under a guard, a `try` clause that catches and one whose handler names a built-in that the file binds, a `for` loop's `else`, a file that installs names, a column past a character of two bytes, `utf-8` and `utf8` declared, `\r\n` line ends, and a folded string of each form, anchor and scope among them), bytes that are not UTF-8, a declared encoding over bytes of ASCII alone and over others, a statement past the bound of depth, a well-formed statement that holds every kind of token that weighs something at the bound and one unit past it, a statement that is not well formed that holds every character and word that weighs something at the bound and one unit past it, and 200 texts that seed 10 draws from the cases; the facts of each are written as Rust writes them for debugging, and sealed, each after its length.
 ///
 /// Expected behavior:
 /// - where the digest differs from the pin's and `EXTRACTOR` is the pin's number, the test fails, naming both digests and the number, and gives the two ways on: a raise where a reading changed, or the line to write at the same number where none did, with the reason in the change;

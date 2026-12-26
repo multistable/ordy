@@ -228,6 +228,7 @@ fn thirteen_deep(class: &Body, method: &Body, function: &Body, guards: [Guard; 1
         main_guards: Vec::new(),
         calls: Vec::new(),
         pragmas_within: Vec::new(),
+        named_guards: Vec::new(),
     }
 }
 

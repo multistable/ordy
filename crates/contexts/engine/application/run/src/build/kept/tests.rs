@@ -318,11 +318,11 @@ fn the_context_moves_with_each_input_of_linking_that_is_not_the_tree() {
 
 /// The key's context moves with the files that a build reads: one that reads every file keeps the context of a build before the reading of a part, under the whole's extent, and one that reads the files of root packages' folders has a context of its own for each list of folders, under a part's extent.
 ///
-/// Scenario: the context of a run with extractor 5, reader 1 and no root is computed reading every file, and reading the files that the folders of the root packages `a`, of `a.b`, of `a` then `b`, and of `b` then `a` may hold.
+/// Scenario: the context of a run with extractor 5, reader 1 and no root is computed reading every file, and reading the files that the folders of the root packages `a`, of `a.b`, of `a` then `b`, and of `b` then `a` may hold; and with guards told by their names, those that the folder of `a` may hold.
 ///
 /// Expected behavior:
 /// - reading every file gives the context that `context` gives, and the one that `Context::now` gives;
-/// - each of the four readings of root packages gives a context that differs from it, and from each other;
+/// - each of the five readings of root packages gives a context that differs from it, and from each other;
 /// - reading every file gives the whole's extent, and each reading of root packages a part's.
 #[test]
 fn the_context_moves_with_the_files_that_the_build_reads() {
@@ -344,13 +344,15 @@ fn the_context_moves_with_the_files_that_the_build_reads() {
     assert_eq!(every, Context::now(Extractor::new(5), 1, &[]).key());
     let parts: Vec<GraphKey> = read
         .iter()
-        .map(|packages| context_reading(Extractor::new(5), 1, &[], Reads::Packages(packages)))
+        .map(Reads::Packages)
+        .chain(read.first().map(Reads::Named))
+        .map(|reads| context_reading(Extractor::new(5), 1, &[], reads))
         .collect();
     let mut contexts: Vec<ContentId> = parts.iter().map(|part| part.context).collect();
     contexts.push(every.context);
     contexts.sort();
     contexts.dedup();
-    assert_eq!(contexts.len(), 5);
+    assert_eq!(contexts.len(), 6);
     assert_eq!(every.extent, Extent::Whole);
     assert!(parts.iter().all(|part| part.extent == Extent::Part));
 }

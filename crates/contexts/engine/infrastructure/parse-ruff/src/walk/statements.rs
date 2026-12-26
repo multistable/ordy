@@ -71,6 +71,8 @@ pub(crate) struct Read {
     /// Each main guard kept as an enclosure, in the order of their indices
     /// (`within.rs`).
     pub(crate) main_guards: Vec<u32>,
+    /// Each named guard kept so, in that order (`within.rs`).
+    pub(crate) named_guards: Vec<u32>,
     /// Each call that imports, lists or runs modules by their names, at
     /// each place, in the order of where they start (`strings.rs`).
     pub(crate) calls: Vec<facts::Call>,
@@ -207,6 +209,7 @@ pub(crate) fn read<'a>(
     walk.anchor_imports();
     walk.anchor_calls();
     walk.found.catching = walk.catching(statements);
+    walk.found.named_guards.sort_unstable();
     walk.found
 }
 
@@ -220,7 +223,7 @@ impl<'a> Walk<'a> {
 
     /// Reads `statements` as standing in `guard`. The body of an `if` on
     /// `TYPE_CHECKING` does not run while the module loads.
-    fn guarded(&mut self, guard: Guard, statements: &'a [Stmt]) -> Option<u32> {
+    pub(super) fn guarded(&mut self, guard: Guard, statements: &'a [Stmt]) -> Option<u32> {
         let idle = usize::from(guard == Guard::TypeChecking);
         self.within.push((Within::Guard(guard), None));
         self.idle += idle;
@@ -384,22 +387,17 @@ impl<'a> Walk<'a> {
         // before the body, which may bind it.
         let main =
             self.within.is_empty() && self.spelled.names_the_module() && main_test(&branches.test);
-        let guard = self.tested(&branches.test);
-        let kept = self.guarded(guard, &branches.body);
+        let kept = self.branch(Some(&branches.test), &branches.body);
         if let Some(index) = kept.filter(|_| main) {
             self.found.main_guards.push(index);
         }
         for clause in &branches.elif_else_clauses {
             self.statement = clause.range.start().to_usize();
-            let guard = match &clause.test {
-                Some(test) => {
-                    self.loaded(test);
-                    self.every(test);
-                    self.tested(test)
-                }
-                None => Guard::If,
-            };
-            self.guarded(guard, &clause.body);
+            if let Some(test) = &clause.test {
+                self.loaded(test);
+                self.every(test);
+            }
+            self.branch(clause.test.as_ref(), &clause.body);
         }
     }
 

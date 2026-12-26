@@ -7,7 +7,7 @@
 use std::num::NonZeroU32;
 
 use super::super::catching::is_try;
-use super::super::guarded::is_main_branch;
+use super::super::guarded::{is_branch, is_main_branch};
 use super::super::silenced::{not_read, silence};
 use crate::{
     Anchor, Autouse, Body, Cap, Catches, Catching, Chain, Change, Clause, ContentId, Defined,
@@ -36,7 +36,7 @@ pub(super) const OFFSETS: [u64; 5] = [0, 1, 127, 128, u64::MAX];
 
 /// Small bytes, 0 twenty-nine times in thirty-two: drawn from them, the
 /// bytes after a content id often read as facts, a length as 0 and an index
-/// as one that its sum has, even with the lists of minors 1 to 6 to read.
+/// as one that its sum has, even with the lists of minors 1 to 7 to read.
 pub(super) const LOW: [u8; 32] = [
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3,
 ];
@@ -320,8 +320,8 @@ impl Random {
     /// [`TEXTS`], whose every definition and import stands at the top or in
     /// an enclosure that the facts hold, and each of whose `try` clauses is
     /// said to catch half the time, every failure or `ModuleNotFoundError`
-    /// alone as likely, each of whose `if` branches at the top level is a
-    /// main guard half the time, which install names at load half the time,
+    /// alone as likely, each of whose `if` branches is a named guard, and a
+    /// main guard at the top, half the time, which install names half the time,
     /// and each of whose calls and pragmas stands as an import does, whether
     /// or not a file whose text was not read says something.
     fn shaped(&mut self) -> Facts {
@@ -353,6 +353,7 @@ impl Random {
             main_guards: Vec::new(),
             calls: self.some(Self::call),
             pragmas_within: Vec::new(),
+            named_guards: Vec::new(),
         };
         facts.calls.sort_by_key(|call| call.place);
         let tries = facts.enclosures.iter().zip(0_u32..);
@@ -368,7 +369,6 @@ impl Random {
             }
         }
         facts.catching = catching;
-        facts.main_guards = self.main_guards(&facts.enclosures);
         let held = facts.enclosures.len();
         if held > 0 {
             facts.fixtures = self.some(Self::fixture);
@@ -407,10 +407,12 @@ impl Random {
         facts
     }
 
-    /// Puts each call and each pragma of `facts` at the top or in an
+    /// Draws the guards of `facts`, puts each call and each pragma at the top or in an
     /// enclosure that they hold, and names an import that they hold where a
     /// call starts with one.
     fn place_calls_and_pragmas(&mut self, facts: &mut Facts) {
+        facts.main_guards = self.guards(&facts.enclosures, is_main_branch);
+        facts.named_guards = self.guards(&facts.enclosures, is_branch);
         let held = facts.enclosures.len();
         let imports = facts.imports.len();
         for call in &mut facts.calls {
@@ -426,18 +428,16 @@ impl Random {
         facts.pragmas_within = facts.pragmas.iter().map(|_| self.stands(held)).collect();
     }
 
-    /// Returns the main guards of facts whose enclosures are `enclosures`:
-    /// each branch of an `if` at the top level among them, half the time.
-    fn main_guards(&mut self, enclosures: &[Enclosure]) -> Vec<u32> {
-        let ifs = enclosures.iter().zip(0_u32..);
-        let tops = ifs.filter(|(held, _)| is_main_branch(held));
-        let mut main_guards = Vec::new();
-        for (_, branch) in tops {
+    /// Returns the place of each of `enclosures` that `may` admits, half the time.
+    fn guards(&mut self, enclosures: &[Enclosure], may: fn(&Enclosure) -> bool) -> Vec<u32> {
+        let all = enclosures.iter().zip(0_u32..);
+        let mut guards = Vec::new();
+        for (_, guard) in all.filter(|(held, _)| may(held)) {
             if self.below(2) == 0 {
-                main_guards.push(branch);
+                guards.push(guard);
             }
         }
-        main_guards
+        guards
     }
 
     /// Returns facts of any shape that holds together: those of a file

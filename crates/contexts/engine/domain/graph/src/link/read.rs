@@ -134,6 +134,7 @@ pub const MECHANISMS: [&str; 8] = [
 ///     main_guards: Vec::new(),
 ///     calls: Vec::new(),
 ///     pragmas_within: Vec::new(),
+///     named_guards: Vec::new(),
 /// };
 /// let import = Import {
 ///     imported: Imported::Module { module: "billing.ledger".to_owned(), alias: None },

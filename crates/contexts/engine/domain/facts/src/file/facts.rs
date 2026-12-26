@@ -30,8 +30,8 @@ use super::within::{Body, Catching, Clause, Enclosure, Guard, Raised, Within};
 /// order a tree's files are read. The lists from `strings` to `pragmas` are
 /// those that minor 1 of the codec appends, `folded` the one that minor 2
 /// appends, `catching` the one that minor 3 appends, `main_guards` the
-/// one that minor 4 appends, `calls` the one that minor 5 appends, and
-/// `pragmas_within` the one that minor 6 appends: facts read from the
+/// one that minor 4 appends, `calls` the one that minor 5 appends, `pragmas_within`
+/// the one of minor 6, and `named_guards` the one of minor 7: facts read from the
 /// bytes of an earlier minor hold none of what a later one appends, but a
 /// place at the top level for each pragma, and are not [`Facts::whole`] for
 /// an extractor that reads them.
@@ -106,6 +106,8 @@ pub struct Facts {
     /// of a `class`, a `def` or a block among them. A pragma read from the
     /// bytes of an earlier minor stands at the top level.
     pub pragmas_within: Vec<Option<u32>>,
+    /// Each enclosure that is a **named guard**: a [`Guard::If`] whose test is, whole, the name `TYPE_CHECKING` or an attribute so named of any value, which a reader that goes by the name alone takes for a [`Guard::TypeChecking`]. In the order of their indices.
+    pub named_guards: Vec<u32>,
 }
 
 impl Facts {
@@ -148,6 +150,7 @@ impl Facts {
     ///     main_guards: Vec::new(),
     ///     calls: Vec::new(),
     ///     pragmas_within: Vec::new(),
+    ///     named_guards: Vec::new(),
     /// };
     ///
     /// assert_eq!(facts.within(Some(1)), [&class, &Within::Guard(Guard::If)]);
@@ -215,6 +218,7 @@ impl Facts {
     ///     main_guards: Vec::new(),
     ///     calls: Vec::new(),
     ///     pragmas_within: Vec::new(),
+    ///     named_guards: Vec::new(),
     /// };
     ///
     /// assert!(facts.caught(Some(1), Raised::ModuleNotFoundError));
@@ -293,6 +297,7 @@ impl Facts {
     ///     main_guards: vec![0],
     ///     calls: Vec::new(),
     ///     pragmas_within: Vec::new(),
+    ///     named_guards: Vec::new(),
     /// };
     ///
     /// assert!(facts.in_main_guard(Some(0)));

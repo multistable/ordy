@@ -316,10 +316,10 @@ where
     }
 
     /// Returns the graph of [`Building::built_or_written`], the facts of
-    /// the files that `reads` holds read alone, every other file standing
-    /// with facts that say nothing; kept and taken under a key that names
-    /// `reads`, so that a graph of a part is never taken for the whole, nor
-    /// the whole for a part.
+    /// the files that `reads` holds read alone, their guards told as it
+    /// says, every other file standing with facts that say nothing; kept and
+    /// taken under a key that names `reads`, so that no reading's graph is
+    /// taken for another's.
     ///
     /// # Errors
     ///
@@ -372,7 +372,7 @@ where
                 return Ok(head);
             }
         }
-        let read = build::read_listed(
+        let mut read = build::read_listed(
             &listed,
             through,
             tree,
@@ -392,6 +392,7 @@ where
         let (snapshot, said, linked) = if let Some(alike) = alike {
             again(folder, &read, given, alike)?
         } else {
+            reads.told(&mut read.files);
             let declaring = Declaring::of(listed.standing.iter().map(String::as_str));
             let ignored = |path: &TreePath| tree.ignored(path);
             let linked = frozen(folder, &read, given, (&ignored, &declaring), readers)?;

@@ -71,7 +71,7 @@ impl<'g> Context<'g> {
         Self { reads, ..self }
     }
 
-    /// Returns the key's context: the extractor, and the digest of every input, the roots given in their order, and the folders of the root packages where the build reads the files that they may hold alone: a build that reads every file adds nothing, so that its key is the one that a build before the reading of a part kept, and a part's key is never a whole one's, every list in the digest standing after its count; and its extent, a part's where the build reads a part, so that a part's graph is never given for the whole one's.
+    /// Returns the key's context: the extractor, and the digest of every input, the roots given in their order, and the folders of the root packages where the build reads the files that they may hold alone: a build that reads every file adds nothing, so that its key is the one that a build before the reading of a part kept, a part's key is never a whole one's, and that of guards told by their names is neither's, every list in the digest standing after its count; and its extent, a part's where the build reads a part, so that a part's graph is never given for the whole one's.
     pub(crate) fn key(&self) -> GraphKey {
         let mut material = Writer::default();
         material.run(b"ordy graph");
@@ -92,7 +92,7 @@ impl<'g> Context<'g> {
         }
         match self.reads {
             Reads::Every => {}
-            Reads::Packages(packages) => {
+            Reads::Packages(packages) | Reads::Named(packages) => {
                 material.run(b"packages");
                 material.count(packages.folders().len());
                 for folder in packages.folders() {
@@ -100,12 +100,15 @@ impl<'g> Context<'g> {
                 }
             }
         }
+        if let Reads::Named(_) = self.reads {
+            material.run(b"by name");
+        }
         GraphKey {
             extractor: self.extractor,
             context: ContentId::of(material.bytes()),
             extent: match self.reads {
                 Reads::Every => Extent::Whole,
-                Reads::Packages(_) => Extent::Part,
+                Reads::Packages(_) | Reads::Named(_) => Extent::Part,
             },
         }
     }

@@ -2,7 +2,7 @@
 //! The facts as each minor writes them: minor 0's fields, then the lists
 //! that minor 1 appends after them, then the list that minor 2 appends, then
 //! the list that minor 3 appends, then the list that minor 4 appends, then
-//! the list that minor 5 appends, then the list that minor 6 appends, so
+//! the list that minor 5 appends, then the lists that minors 6 and 7 append, so
 //! that the reader reads the bytes of each minor.
 
 use serde::Deserialize;
@@ -91,11 +91,19 @@ pub(super) struct Minor6 {
     pragmas_within: Vec<Option<u32>>,
 }
 
-/// Returns the facts that minor 0's fields and the lists of minors 1 to 6
+/// Holds what minor 7 appends after minor 6's list, in the order of
+/// [`Facts`]: empty in the bytes of an earlier minor, which do not write it.
+#[derive(Default, Deserialize)]
+pub(super) struct Minor7 {
+    /// The named guards.
+    named_guards: Vec<u32>,
+}
+
+/// Returns the facts that minor 0's fields and the lists of minors 1 to 7
 /// hold together.
 pub(super) fn joined(
     (minor0, minor1, minor2): (Minor0, Minor1, Minor2),
-    (minor3, minor4, minor5, minor6): (Minor3, Minor4, Minor5, Minor6),
+    (minor3, minor4, minor5, minor6, minor7): (Minor3, Minor4, Minor5, Minor6, Minor7),
 ) -> Facts {
     Facts {
         header: minor0.header,
@@ -116,5 +124,6 @@ pub(super) fn joined(
         main_guards: minor4.main_guards,
         calls: minor5.calls,
         pragmas_within: minor6.pragmas_within,
+        named_guards: minor7.named_guards,
     }
 }

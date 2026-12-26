@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! What minor 4 appends: the main guards, their bytes written out by hand
+//! What minor 4 appends, the main guards, and minor 7, the named guards: their bytes written out by hand
 //! from postcard's wire format, after the whole of minor 3's fields and
-//! before the empty lists of minor 5 and minor 6; minor
+//! before the lists of minors 5 to 7; minor
 //! 3's bytes of the same file read with the list of minor 4 empty; and the
 //! one check of coherence over what the list holds. The seal is the first
 //! 8 bytes of the SHA-256 of the version and of every byte after the seal,
@@ -22,17 +22,17 @@ const GUARDED: &str = "if __name__ == \"__main__\":\n    import cli\n";
 /// The SHA-256 of [`GUARDED`]'s 42 bytes.
 const GUARDED_ID: &str = "677e1a9c116fbc6106f93ed0bb6de1b76542537a18a4a5fb070b8e45bcad8fd3";
 
-/// The seal of [`GUARDED`]'s facts under version 2.6.
-const GUARDED_SEAL: &str = "490b50326f46f43f";
+/// The seal of [`GUARDED`]'s facts under version 2.7.
+const GUARDED_SEAL: &str = "b0cc74f2b4e7dd42";
 
 /// What the writer and the reader say of facts of a file whose text was not
 /// read that say anything.
 const SAYS_NOTHING: &str = "a file whose text was not read says nothing, and these facts hold an enclosure, a definition, an import, a name list, a cap, a string, a chain, a fixture, a request, a pragma, a folded string, a clause that catches, names installed at load, a main guard or a call";
 
 /// What the writer and the reader say of a main guard that is no branch of
-/// a top-level `if` that the facts hold, or of main guards not each once
+/// a top-level `if` that the facts hold, of a named guard that is no branch of any, or of either not each once
 /// and in order.
-const NO_MAIN: &str = "a main guard is not a branch of an `if` at the module's top level that the facts hold, or the main guards are not each once and in order";
+const NO_MAIN: &str = "a main guard is not a branch of an `if` at the module's top level that the facts hold, a named guard is not one at any depth, or either are not each once and in order";
 
 /// Returns [`GUARDED`]'s facts, under extractor 7: one `if` at the top
 /// level, whose body is a main guard, and `import cli` in it.
@@ -76,6 +76,7 @@ fn guarded() -> Facts {
         main_guards: vec![0],
         calls: Vec::new(),
         pragmas_within: Vec::new(),
+        named_guards: Vec::new(),
     }
 }
 
@@ -108,18 +109,18 @@ fn through_minor_3() -> Vec<u8> {
 ///
 /// Expected behavior:
 /// - the module holds 42 bytes;
-/// - the bytes are exactly the version 2.6, the seal, minor 3's fields, then one main guard, enclosure 0, then the empty lists of minor 5 and minor 6: 78 bytes;
+/// - the bytes are exactly the version 2.7, the seal, minor 3's fields, then one main guard, enclosure 0, then the empty lists of minors 5 to 7: 79 bytes;
 /// - they read back as the facts that wrote them.
 #[test]
 fn minor_4_appends_the_main_guards_after_the_whole_of_minor_3_s_fields() {
     let facts = guarded();
     let expected = [
-        &[0x02, 0x06][..],
+        &[0x02, 0x07][..],
         &hex(GUARDED_SEAL),
         &through_minor_3(),
         &[0x01, 0x00], // one main guard: enclosure 0
         &[0x00],       // no call
-        &[0x00],       // no place of a pragma
+        &[0x00, 0x00], // no place of a pragma, no named guard
     ]
     .concat();
 
@@ -127,7 +128,7 @@ fn minor_4_appends_the_main_guards_after_the_whole_of_minor_3_s_fields() {
 
     assert_eq!(GUARDED.len(), 42);
     assert_eq!(encoded, expected);
-    assert_eq!(encoded.len(), 78);
+    assert_eq!(encoded.len(), 79);
     assert_eq!(Facts::decode(&encoded), Ok(facts));
 }
 
@@ -157,11 +158,37 @@ fn a_reader_of_minor_4_reads_minor_3_s_bytes_with_the_main_guards_empty() {
     assert_eq!(read[1], Err(DecodeError::Trailing { minor: 3, bytes: 2 }));
 }
 
+/// Minor 7 appends the named guards after the whole of minor 6's list, each as its index among the enclosures, and a reader takes none from minor 6's bytes.
+///
+/// Scenario: a module's facts are encoded whose one `if` is a named guard and no main guard, the bytes expected written out from the wire format after minor 3's; then the bytes through minor 6 are sealed under version 2.6 and read, alone and with the named guard after them.
+///
+/// Expected behavior:
+/// - the bytes are the version 2.7, the seal, minor 3's fields, the empty lists of minors 4 to 6, then one named guard, enclosure 0: 79 bytes; and they read back as the facts;
+/// - minor 6's alone read as the facts with no named guard, and with one after them are refused as `Trailing`, minor 6, 2 bytes.
+#[test]
+fn minor_7_appends_the_named_guards_after_the_whole_of_minor_6_s_list() {
+    let mut facts = guarded();
+    facts.named_guards = std::mem::take(&mut facts.main_guards);
+    let through_minor_6 = [&through_minor_3()[..], &[0x00; 3]].concat();
+    let with_one = [&through_minor_6[..], &[0x01, 0x00]].concat();
+
+    let encoded = facts.encode().unwrap();
+    let earlier = |body: &[u8]| Facts::decode(&sealed(&[0x02, 0x06], body));
+    let read = [earlier(&through_minor_6), earlier(&with_one)];
+
+    assert_eq!(encoded, sealed(&[0x02, 0x07], &with_one));
+    assert_eq!(encoded.len(), 79);
+    assert_eq!(Facts::decode(&encoded), Ok(facts.clone()));
+    facts.named_guards.clear();
+    let refused = DecodeError::Trailing { minor: 6, bytes: 2 };
+    assert_eq!(read, [Ok(facts), Err(refused)]);
+}
+
 /// Returns the bytes of `facts` in the wire format, sealed under version
-/// 2.6, with no check: what the crate's own writer writes of no facts that
+/// 2.7, with no check: what the crate's own writer writes of no facts that
 /// do not hold together.
 fn unchecked(facts: &Facts) -> Vec<u8> {
-    sealed(&[0x02, 0x06], &postcard::to_allocvec(facts).unwrap())
+    sealed(&[0x02, 0x07], &postcard::to_allocvec(facts).unwrap())
 }
 
 /// Returns the members that the writer and the reader refuse, each with
@@ -240,22 +267,56 @@ fn a_main_guard_that_the_facts_cannot_hold_is_refused() {
     assert_eq!(kept, Ok(Ok(guarded())));
 }
 
+/// A named guard that the facts cannot hold is refused by the writer and the reader alike, and one inside another enclosure is held.
+///
+/// Scenario: the guard of each of [`refused`]'s facts is made a named one: in a file that is not UTF-8; an `if` inside another; an `if TYPE_CHECKING:`; a function's body; past the enclosure held; and one `if` twice. Each is encoded, and read from bytes written with no check.
+///
+/// Expected behavior:
+/// - the first is refused as a file whose text was not read, which says nothing, the `if` inside another by neither, and the last four in the words of `NO_MAIN`, each by both.
+#[test]
+fn a_named_guard_that_the_facts_cannot_hold_is_refused() {
+    let members = refused().map(|(mut facts, _)| {
+        facts.named_guards = std::mem::take(&mut facts.main_guards);
+        facts
+    });
+
+    let written = members.each_ref().map(|facts| facts.encode().err());
+    let read = members.map(|facts| Facts::decode(&unchecked(&facts)).err());
+
+    let mut said = [Some(NO_MAIN); 6];
+    said[0] = Some(SAYS_NOTHING);
+    said[1] = None;
+    assert_eq!(written, said.map(|said| said.map(EncodeError::Incoherent)));
+    assert_eq!(read, said.map(|said| said.map(DecodeError::Incoherent)));
+}
+
 /// Returns whether a main guard that `facts` hold is no branch of an `if`
-/// at their top level, or whether the main guards are not each once and in
+/// at their top level, or a named guard no branch of any, or whether either are not each once and in
 /// order.
 pub(super) fn guards_astray(facts: &Facts) -> bool {
+    listed_astray(facts, &facts.main_guards, is_main_branch)
+        || listed_astray(facts, &facts.named_guards, is_branch)
+}
+
+/// Returns whether one of `guards` is no enclosure of `facts` that `may` admits, or whether they are not each once and in order.
+fn listed_astray(facts: &Facts, guards: &[u32], may: fn(&Enclosure) -> bool) -> bool {
     let astray = |index: &u32| {
         let held = usize::try_from(*index)
             .ok()
             .and_then(|index| facts.enclosures.get(index));
-        !held.is_some_and(is_main_branch)
+        !held.is_some_and(may)
     };
-    let disordered = facts.main_guards.windows(2).any(|pair| pair[0] >= pair[1]);
-    facts.main_guards.iter().any(astray) || disordered
+    let disordered = guards.windows(2).any(|pair| pair[0] >= pair[1]);
+    guards.iter().any(astray) || disordered
 }
 
 /// Returns whether `enclosure` is a branch of an `if` at the module's top
 /// level, which alone may be a main guard.
 pub(super) fn is_main_branch(enclosure: &Enclosure) -> bool {
-    enclosure.inside.is_none() && enclosure.within == Within::Guard(Guard::If)
+    enclosure.inside.is_none() && is_branch(enclosure)
+}
+
+/// Returns whether `enclosure` is a branch of an `if`, which alone may be a named guard.
+pub(super) fn is_branch(enclosure: &Enclosure) -> bool {
+    enclosure.within == Within::Guard(Guard::If)
 }

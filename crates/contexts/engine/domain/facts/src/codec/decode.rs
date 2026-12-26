@@ -5,7 +5,7 @@
 use std::fmt;
 
 use super::coherent::incoherent;
-use super::minor::{Minor0, Minor1, Minor2, Minor3, Minor4, Minor5, Minor6, joined};
+use super::minor::{Minor0, Minor1, Minor2, Minor3, Minor4, Minor5, Minor6, Minor7, joined};
 use super::seal::{SEAL, seal};
 use super::version::VERSION;
 use crate::file::Facts;
@@ -151,7 +151,13 @@ impl Facts {
         } else {
             postcard::take_from_bytes::<Minor6>(after).map_err(malformed)?
         };
-        let mut facts = joined((minor0, minor1, minor2), (minor3, minor4, minor5, minor6));
+        let (minor7, after) = if minor < 7 {
+            (Minor7::default(), after)
+        } else {
+            postcard::take_from_bytes::<Minor7>(after).map_err(malformed)?
+        };
+        let later_minors = (minor3, minor4, minor5, minor6, minor7);
+        let mut facts = joined((minor0, minor1, minor2), later_minors);
         if minor < 6 {
             // The bytes of an earlier minor place no pragma: each stands at
             // the top level.
