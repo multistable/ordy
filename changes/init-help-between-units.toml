@@ -1,5 +1,0 @@
-# SPDX-License-Identifier: MIT OR Apache-2.0
-kind = "fixed"
-breaks = false
-surfaces = ["ordy describe", "ordy init", "ordy profile"]
-text = "The help of `ordy init` says that the rules of the units that it drafts are kept, and that a new import statement by which a source file of one names a file of another that the one does not read, or that the other does not publish, is a new breach. It said that every rule is kept, where a default rule may be broken already, and that any dependency between two units is a new breach, where a test's import, a load that a comment declares, a call that imports a module by its name, one inside a unit and one on an outside package are none."

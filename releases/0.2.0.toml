@@ -1,0 +1,73 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+version = "0.2.0"
+day = "2026-12-26"
+
+[[change]]
+name = "ascii-alone"
+kind = "fixed"
+breaks = false
+surfaces = ["ordy check", "ordy init", "ordy why", "ordy reach", "ordy dependents", "ordy query", "ordy impact", "ordy profile", "ordy rules migrate", "import ordy", "ordy.grimp"]
+text = "A file that declares `ascii`, `latin-1`, `iso-8859-1`, `cp1252` or another encoding of a short list, and whose every byte is ASCII, is now read: its text is the same in UTF-8. It was not admitted, and its imports were left out of the graph: a rule, a contract or a question now follows them, so that a check may report more."
+
+[[change]]
+name = "found-roots"
+kind = "fixed"
+breaks = false
+surfaces = ["ordy check", "ordy rules migrate", "ordy rules freeze", "ordy init"]
+text = "When `ordy check --compat` and `ordy rules migrate` can't find a root package of the contracts but a folder of the repository holds it, the refusal's fix now gives the line to write at the head of the configuration, as `roots = [\".\", \"backend\"]`, the codebase's roots and then that folder, or asks for each folder where one is not enough. `ordy rules migrate` and `ordy init` take a configuration that holds only `roots`, which they refused. And `ordy rules freeze` refuses a tree in which a file of the root packages was not read whole, with the reason `unread_file`, and makes no file: it wrote its contracts from a graph without the imports of that file."
+
+[[change]]
+name = "guards-by-name"
+kind = "fixed"
+breaks = false
+surfaces = ["ordy check"]
+text = "`ordy check --compat` leaves out what import-linter leaves out where a contract file sets `exclude_type_checking_imports`: every import under an `if TYPE_CHECKING:` or an `if x.TYPE_CHECKING:`, wherever the name comes from. It left out only those whose name is `typing`'s or `typing_extensions`'s, or is assigned `False`, so a project that takes the name from a module of its own was told that contracts were broken which import-linter keeps. ordy's own rules, `ordy rules migrate` and `ordy.grimp` read such a guard as they did."
+
+[[change]]
+name = "init-help-between-units"
+kind = "fixed"
+breaks = false
+surfaces = ["ordy describe", "ordy init", "ordy profile"]
+text = "The help of `ordy init` says that the rules of the units that it drafts are kept, and that a new import statement by which a source file of one names a file of another that the one does not read, or that the other does not publish, is a new breach. It said that every rule is kept, where a default rule may be broken already, and that any dependency between two units is a new breach, where a test's import, a load that a comment declares, a call that imports a module by its name, one inside a unit and one on an outside package are none."
+
+[[change]]
+name = "recording-v0-removed"
+kind = "removed"
+breaks = true
+surfaces = ["recording.v0", "ordy impact"]
+text = "`recording.v0` is removed: `ordy impact` reads only recordings of version 1, whether `--recording` or the policy's `recording` gives them. This affects only a tool of your own that writes `format_version` 0; ordy's recorder, `ordy.recorder`, writes 1. Such a file is no longer used, so every test runs where anything changed, and no test is skipped by mistake. Write `format_version` 1 instead: the fields are the same."
+
+[[change]]
+name = "resolve-name-imports-nothing"
+kind = "fixed"
+breaks = true
+surfaces = ["ordy profile", "ordy impact", "ordy.selection"]
+text = "`resolve_name` imported from `importlib.util` is no longer read as `pkgutil`'s, which imports the module that it names: `importlib.util`'s reads a relative name against a package and imports nothing. So `ordy profile` no longer lists such a call as not worked out, and `ordy impact` no longer owes, on every change, each test that reaches its file, as it did for every test that reaches home-assistant's `homeassistant/block_async_io.py`."
+
+[[change]]
+name = "rule-paths-follow-moves"
+kind = "fixed"
+breaks = false
+surfaces = ["ordy check"]
+text = "`ordy check` keeps a folder's breaches owed where the change renames the folder and the rule that names it: on the base, a path of a rule that names no file there names the files that the change's moves carry to it, so that `git mv p q`, with the rule changed from `//p` to `//q`, owes the breaches of `p` where it called each new and refused the change. A folder split in two new folders, or two joined in a new one, keep their debt so too, and a package's `__init__.py` that git does not pair, being empty or edited, is paired with its folder's. A breach that the change adds in the renamed folder stays new, and so does one of a file moved into a folder that the base holds."
+
+[[change]]
+name = "typical-change"
+kind = "added"
+breaks = false
+surfaces = ["ordy profile", "profile.v2"]
+text = "`ordy profile` says how many tests a typical change can affect, in the new field `impact` and in one line of the rendering, such as: a typical change can affect at least 40 of 600 test modules, 25 of them as soon as they load (last 60 merged changes). It reads the last 60 commits along the first parents that change a source file, and counts, for each, the test modules that can load one of its files. It counts only the loads that ordy is certain of, so each count is a floor. The first number is the median of these counts. The second is the median of a narrower count: of the same tests, those that can load a changed file while they are themselves imported. It leaves out the loads that come later, such as an import inside a function, which may never run. `impact` holds the lower and the upper quartile of each count too. Where it can't say, it says why instead: `cut`, where the history here is cut before ten such changes, as a shallow clone's is; `few`, where fewer are found in the 1,000 commits that it reads at most; and `no_tests`, where there is no test module. It refuses nothing."
+
+[[change]]
+name = "unread-files"
+kind = "fixed"
+breaks = false
+surfaces = ["ordy check", "ordy rules migrate", "registry.v1"]
+text = "`ordy check --compat` judges no contract while a file that import-linter reads of the root packages was not read whole: each contract is `not_judged`, with the first such file and why, and the check exits 1. It said `kept` and exited 0 over a file with a syntax error, at which import-linter 2.15 and 2.18 stop; and over one that declares `latin-1` or the like and holds a character past ASCII, or that holds a statement nested too deep, which import-linter reads and ordy does not, whose imports it left out in silence. Mend the file, or write it as UTF-8. `ordy rules migrate` refuses such a tree with the new reason `unread_file`, code `invalid_input` and exit 6, and writes nothing: it wrote its rules from a graph without the imports of that file."
+
+[[change]]
+name = "unresolved-in-answers"
+kind = "added"
+breaks = false
+surfaces = ["ordy check", "ordy why", "ordy reach", "ordy dependents", "ordy describe", "record.v1", "chain.v1", "set.v2"]
+text = "`ordy check`, `ordy why`, `ordy reach` and `ordy dependents` count the calls that load a module whose name ordy can't work out and whose load could change their answer: `unresolved`, its `calls` and its `files`, in the check's record and in each answer, and, where there is one, a last line, ``not checked: 7 calls in 1 file load a module whose name ordy can't work out; `ordy profile` lists them``. A check counts those under each rule that it judges and that follows a way that such a call may take, broken or not. No verdict, breach or exit changes. The help of `reach` and `dependents` no longer says that nothing that could load a file is missed."
