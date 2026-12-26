@@ -94,7 +94,7 @@ passed
 
 Under each rule the check names the first three breaches that it owes, or fewer where many rules owe some, and says how many more there are. Its line of JSON, which it prints without `--human`, lists more where there is room. `owed, possible:` stands before one that ordy cannot be sure of. `ordy why`, at the end of this section, shows how one comes about. A breach is **paid** once a change takes its import away.
 
-Where a rule's `from` could already load its `to`, two things are new all the same: an import straight from the one into the other, and a route of imports where only a package's `__init__.py` joined them before. Another way round, through other files, stays owed, since the one could load the other already: once a breach is owed, the rule refuses only those two between the one and the other. Here the import goes straight:
+Where a rule's `from` could already load its `to`, two things are new all the same: an import straight from the one into the other, and a route of imports where only a package's `__init__.py` joined them before. Another way round, through other files, stays owed, since the one could load the other already, unless it could only possibly, as a dotted string in a file may make it: a route that makes it certain is new. Once a breach is owed, the rule refuses only those three between the one and the other. Here the import goes straight:
 
 ```python
 # shop/store/api.py

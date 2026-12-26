@@ -6,7 +6,7 @@ What a version of ordy promises, and how each change is recorded.
 
 The number is the program's, `ordy`. ordy judges an adopter's code by the rules that the adopter declares, and selects the tests that a change owes. So its findings can fail an adopter's CI, and its selection decides which of an adopter's tests run. The policy is therefore one sentence:
 
-**The minor number rises for any change that can turn a passing CI red, hide a test that would have run, or change what a script reads. The patch number rises for everything else.**
+**The minor number rises for any change of a stable surface that can turn a passing CI red, hide a test that would have run, or change what a script reads. The patch number rises for everything else.**
 
 The program and the Python package carry that one version. Every other Rust crate is internal: it is numbered `0.0.N`, with one N for all of them, which rises by one with every release that raises the version, and it promises nothing. The two crates that are run or loaded, the program and the extension module of the Python package, take the one version from the workspace. Both lie under `crates/hosts/`, and no crate outside that folder takes it: a release refuses one that does. Cargo treats each `0.0.N` as incompatible with the last, so nobody floats onto a break, and an internal crate needs no exact pin on another.
 
