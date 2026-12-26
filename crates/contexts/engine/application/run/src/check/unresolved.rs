@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The unresolved calls that a check leaves unchecked: those that stand where a rule that passed on what is certain follows, each once (4.1 of `docs/spec/check.md`).
+//! The unresolved calls that a check leaves unchecked: those that stand where a rule that it judges follows, whatever its verdict, each once (4.7 of `docs/spec/check.md`).
 
 use std::collections::BTreeSet;
 
 use graph::{
     Atoms, Certainty, DISCOVERY, FileId, Head, PROGRAM, STRING, Set, Signs, UnresolvedCall,
 };
-use rules::{Changes, Rule, Verdict, universe_set};
+use rules::{Changes, Rule, universe_set};
 
 use crate::calls::UnresolvedCalls;
 
@@ -54,10 +54,10 @@ fn loaded(head: &Atoms<'_, Head>, rule: &Rule) -> Set<Head> {
 }
 
 /// Returns how many of `calls`, the head's unresolved calls, stand where
-/// a rule of `rules` that `changes` does not judge broken follows: of each
-/// rule that such a call could change, the files of its subject and those
-/// that the subject loads; each call once, however many rules it stands
-/// under. A check with no such call walks nothing.
+/// a rule of `rules` that `changes` judges follows, whatever its verdict:
+/// of each rule that such a call could change, the files of its subject
+/// and those that the subject loads; each call once, however many rules it
+/// stands under. A check with no such call walks nothing.
 pub(crate) fn unchecked(
     head: &Atoms<'_, Head>,
     (rules, changes): (&[Rule], &Changes<'_>),
@@ -69,16 +69,11 @@ pub(crate) fn unchecked(
         .filter_map(|call| graph.file(&call.file))
         .collect();
     let mut under: BTreeSet<&str> = BTreeSet::new();
-    let broken = |place| {
-        changes
-            .standing(place)
-            .is_none_or(|it| it.verdict == Verdict::Broken)
-    };
-    let passed = rules
+    let judged = rules
         .iter()
         .enumerate()
-        .filter(|&(place, rule)| counts(rule) && !broken(place));
-    for (_, rule) in passed {
+        .filter(|&(place, rule)| counts(rule) && changes.standing(place).is_some());
+    for (_, rule) in judged {
         if left.is_empty() {
             break;
         }
