@@ -320,3 +320,66 @@ fn a_folder_kept_at_its_old_path_by_a_link_carries_nothing() {
 
     assert_eq!(counted(&judged), (Some(Verdict::Broken), [4, 0, 0], true));
 }
+
+/// An `__init__.py` that a move takes elsewhere is paired by that move alone, and not with that of the folder that its folder moves to: the breaches of the head's new `__init__.py` stay new.
+///
+/// Scenario: on the base `p/__init__.py` imports `db.api`, and `p/a.py` imports nothing; the change renames `p` to `q`, moving `p/__init__.py` with its bytes to `q/core.py`, and adds a `q/__init__.py` that imports `db.api` too; the forbid says `//q` where the base's said `//p`.
+///
+/// Expected behavior:
+/// - the two breaches of `q/core.py`, of `db/__init__.py` and `db/api.py`, are owed, since its move pairs it with `p/__init__.py`;
+/// - the two of `q/__init__.py` are new, and the check is refused.
+#[test]
+fn an_init_that_a_move_takes_elsewhere_leaves_the_new_init_s_breaches_new() {
+    let base = [
+        ("db/__init__.py", ""),
+        ("db/api.py", "x = 1\n"),
+        ("p/__init__.py", "import db.api\nn = 1\n"),
+        ("p/a.py", "y = 2\n"),
+    ];
+    let head = [
+        ("db/__init__.py", ""),
+        ("db/api.py", "x = 1\n"),
+        ("q/__init__.py", "import db.api\n"),
+        ("q/a.py", "y = 2\n"),
+        ("q/core.py", "import db.api\nn = 1\n"),
+    ];
+
+    let judged = checked((&base, ("//p", "//db")), (&head, ("//q", "//db")));
+
+    assert_eq!(counted(&judged), (Some(Verdict::Broken), [2, 2, 0], true));
+    let owed = ["db/__init__.py", "db/api.py"].map(|to| ["q/core.py".to_owned(), to.to_owned()]);
+    assert_eq!(of_the_rule(&judged.owed), owed);
+}
+
+/// A package renamed whose top folder holds its `__init__.py` and a subpackage alone keeps its breach owed: the move of the subpackage's module takes the top folder too, along the names that its two paths end with.
+///
+/// Scenario: on the base `app/x.py` imports `p.s.b`, where `p` holds an empty `__init__.py` and the subpackage `s` alone, and `s` an empty `__init__.py` and `b.py`; the change renames `p` to `q`, `x.py` imports `q.s.b`, and the forbid keeps `//app` from loading `//q` where the base's said `//p`.
+///
+/// Expected behavior:
+/// - the three breaches of `x.py`, of `q/__init__.py`, `q/s/__init__.py` and `q/s/b.py`, are owed, none new or paid, and the check refuses nothing.
+#[test]
+fn a_package_whose_top_folder_holds_subpackages_alone_keeps_its_breach_owed() {
+    let base = [
+        ("app/__init__.py", ""),
+        ("app/x.py", "import p.s.b\n"),
+        ("p/__init__.py", ""),
+        ("p/s/__init__.py", ""),
+        ("p/s/b.py", "b = 1\n"),
+    ];
+    let head = [
+        ("app/__init__.py", ""),
+        ("app/x.py", "import q.s.b\n"),
+        ("q/__init__.py", ""),
+        ("q/s/__init__.py", ""),
+        ("q/s/b.py", "b = 1\n"),
+    ];
+
+    let judged = checked((&base, ("//app", "//p")), (&head, ("//app", "//q")));
+
+    assert_eq!(counted(&judged), (Some(Verdict::Broken), [0, 3, 0], false));
+    let reached = ["q/__init__.py", "q/s/__init__.py", "q/s/b.py"];
+    assert_eq!(
+        of_the_rule(&judged.owed),
+        reached.map(|to| ["app/x.py".to_owned(), to.to_owned()])
+    );
+}

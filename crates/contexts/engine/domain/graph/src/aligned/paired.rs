@@ -73,9 +73,8 @@ pub(super) struct Moved {
 
 /// Returns the `__init__.py` of each folder that the moves `paired` take to
 /// one folder alone, which they take no other folder to, with that of the
-/// folder: a move takes each folder of its first path below which the rest
-/// of the path ends its second to the folder of its second above that end
-/// (7.11 of `docs/spec/rules.md`).
+/// folder: a move takes a folder to a folder wherever its two paths end
+/// alike below them, in whole names (7.11 of `docs/spec/rules.md`).
 fn packages(paired: &[(&str, &str)]) -> Vec<(String, String)> {
     let mut taken: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
     let mut brought: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();

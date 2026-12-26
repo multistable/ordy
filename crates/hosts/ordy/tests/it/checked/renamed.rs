@@ -168,3 +168,40 @@ fn an_exception_of_a_rule_that_follows_a_rename_masks_on_the_base_only_what_it_p
     );
     assert_eq!(printed.status.code(), Some(0));
 }
+
+/// A file that git moves to a folder's `__init__.py` is paired by that move alone, and not with the base's `__init__.py` that the change deletes: the breaches of the new `__init__.py` stay new.
+///
+/// Scenario: `p/__init__.py` imports `db.api`, and `p/core.py`, a body of several functions, and `p/a.py` import nothing; the forbid `drawn` keeps `//p` from loading `//db`. The change renames `p` to `q` with `git mv`, moves `q/core.py` over the importing `q/__init__.py` with `git mv -f`, puts an import of `db.api` above its body, and the forbid names `//q`.
+///
+/// Expected behavior:
+/// - `drawn` has the two breaches of `q/__init__.py`, of `db/api.py` and `db/__init__.py`, new, none owed or paid, and the check exits `4`.
+#[test]
+fn a_file_moved_to_an_init_leaves_the_new_init_s_breaches_new() {
+    let (folder, home) = fresh("renamed-init").unwrap();
+    let rule =
+        |from: &str| format!("[[forbid]]\nid = \"drawn\"\nfrom = \"//{from}\"\nto = \"//db\"\n");
+    let base = rule("p");
+    let base_files = [
+        ("ordy.toml", base.as_str()),
+        ("db/__init__.py", "\"\"\"The store.\"\"\"\n"),
+        ("db/api.py", "x = 1\n"),
+        ("p/__init__.py", "import db.api\n"),
+        ("p/core.py", BODY),
+        ("p/a.py", "a = 1\n"),
+    ];
+    assert!(committed(&folder, &home, &base_files).unwrap());
+    assert!(git(&folder, &home, &["mv", "p", "q"]).unwrap());
+    assert!(git(&folder, &home, &["mv", "-f", "q/core.py", "q/__init__.py"]).unwrap());
+    placed(&folder, "ordy.toml", &rule("q")).unwrap();
+    placed(
+        &folder,
+        "q/__init__.py",
+        &format!("import db.api\n\n\n{BODY}"),
+    )
+    .unwrap();
+
+    let printed = asked(&folder, &home, &["check", "--base", "HEAD"]).unwrap();
+
+    assert_eq!(drawn(&printed).unwrap().0, [2, 0, 0]);
+    assert_eq!(printed.status.code(), Some(4));
+}
