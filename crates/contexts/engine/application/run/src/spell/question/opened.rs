@@ -55,7 +55,7 @@ impl Opened {
     /// The refusals `invalid_point`, `invalid_selector` and
     /// `names_nothing`, in that order, as the command gives them.
     pub fn why(&self, question: &Question) -> Result<Chain, Box<Refused>> {
-        self.asked(Of::Why, question, why)
+        self.asked(Of::Why, question, |graph, read| why(graph, read, None))
     }
 
     /// Returns what the set of `question` reaches, as `ordy reach` answers
@@ -66,7 +66,7 @@ impl Opened {
     /// Those of [`Opened::why`].
     pub fn reach(&self, question: &Question) -> Result<Members, Box<Refused>> {
         self.asked(Of::Reach, question, |graph, read| {
-            reached(graph, read, Direction::Reach, Counted::EVERY)
+            reached(graph, read, (Direction::Reach, Counted::EVERY), None)
         })
     }
 
@@ -78,7 +78,7 @@ impl Opened {
     /// Those of [`Opened::why`].
     pub fn dependents(&self, question: &Question) -> Result<Members, Box<Refused>> {
         self.asked(Of::Dependents, question, |graph, read| {
-            reached(graph, read, Direction::Dependents, Counted::EVERY)
+            reached(graph, read, (Direction::Dependents, Counted::EVERY), None)
         })
     }
 }

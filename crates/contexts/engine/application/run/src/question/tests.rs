@@ -9,6 +9,7 @@ mod certain;
 mod named;
 mod narrowing;
 mod selected;
+mod unresolved;
 
 use super::{
     Chain, Counted, Found, Given, Hop, HopWord, Members, Part, Posed, Question, Read, Sure,
@@ -79,6 +80,7 @@ fn asked_why(question: &Question, home: &str) -> Result<Chain, Unasked> {
     why(
         &Graph::<Head>::of(&snapshot),
         &Read::of(question, home, &Graph::of(&nothing()))?,
+        None,
     )
 }
 
@@ -88,8 +90,8 @@ fn asked_reached(question: &Question, direction: Direction) -> Result<Members, U
     reached(
         &Graph::<Head>::of(&snapshot),
         &Read::of(question, "", &Graph::of(&nothing()))?,
-        direction,
-        Counted::FIRST,
+        (direction, Counted::FIRST),
+        None,
     )
 }
 
@@ -151,6 +153,7 @@ fn the_witness_of_a_question_is_its_chain_hop_by_hop() {
                     ),
                 ],
             }),
+            unresolved: None,
             found: Found {
                 asked: Some("//tests/test_cart.py".to_owned()),
                 to: Some("ext:httpx".to_owned()),
@@ -322,6 +325,7 @@ fn a_reach_lists_every_member_with_how_surely() {
                 ("shop/tax.py", Sure::Possible)
             ]),
             packages: owned(&[("httpx", Sure::Certain)]),
+            unresolved: None,
             found: Found {
                 asked: Some("//shop/cart.py".to_owned()),
                 to: None,

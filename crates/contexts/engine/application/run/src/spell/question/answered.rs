@@ -3,6 +3,7 @@
 
 use formats::{Edge, HopWord as Word, Member, PROGRAM, Refusal, Revision, Selection, echo};
 
+use crate::calls::UnresolvedCalls;
 use crate::engine::{Asked, Engine};
 use crate::question::{
     Chain, Counted, Found, Given, Hop, HopWord, Members, Part, Question, Sure, Unasked, Witness,
@@ -107,6 +108,15 @@ fn revision(given: &Given) -> Revision {
         .map_or(Revision::Working, |id| Revision::Fixed { id })
 }
 
+/// Returns how many unresolved calls an answer leaves unchecked, and in how many files, in the published language.
+pub(in crate::spell) fn unresolved(calls: UnresolvedCalls) -> formats::Unresolved {
+    let count = |many: usize| u64::try_from(many).unwrap_or(u64::MAX);
+    formats::Unresolved {
+        calls: count(calls.calls),
+        files: count(calls.files),
+    }
+}
+
 /// Returns `chain` in the published language, as the program at `version` wrote it.
 fn chain(chain: &Chain, version: &str) -> formats::Chain {
     formats::Chain {
@@ -117,6 +127,7 @@ fn chain(chain: &Chain, version: &str) -> formats::Chain {
         when: chain.when.clone(),
         avoiding: chain.avoiding.clone(),
         witness: chain.witness.as_ref().map(formats::Witness::from),
+        unresolved: chain.unresolved.map(unresolved),
     }
 }
 
@@ -160,6 +171,7 @@ fn selection(members: &Members, version: &str) -> Selection {
         when: members.when.clone(),
         files: listed(&members.files),
         packages: listed(&members.packages),
+        unresolved: members.unresolved.map(unresolved),
     }
 }
 

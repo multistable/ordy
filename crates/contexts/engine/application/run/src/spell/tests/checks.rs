@@ -5,6 +5,7 @@ use declarations::{Altered, Part, RuleChange};
 use rules::{Mode, Place};
 
 use super::super::native::changes::spelled;
+use crate::calls::UnresolvedCalls;
 use crate::check::{Finding, Judged, Named, RuleChanges, Totals};
 use crate::engine::{Asked, InMemory};
 use crate::profile::{Files, Profile, Unread};
@@ -35,6 +36,7 @@ fn judged(finding: Finding) -> Judged {
         new: vec![finding],
         owed: Vec::new(),
         paid: Vec::new(),
+        unresolved: UnresolvedCalls::default(),
         profile: Profile::working([0; 32], Files::default(), Vec::new(), Unread::default()),
         contracts: false,
     }

@@ -6,7 +6,8 @@
 //! declares; [`unread`] the files that the change touches and the head
 //! does not read whole; [`judging`] the rules judged on both graphs and
 //! compared; [`nesting`] whether a rule's member units nest; and
-//! [`message`] the line that says what a breach is.
+//! [`message`] the line that says what a breach is; and [`unresolved`]
+//! the unresolved calls that the rules leave unchecked.
 
 mod answer;
 mod aside;
@@ -18,6 +19,7 @@ mod message;
 mod nesting;
 mod paired;
 mod unread;
+mod unresolved;
 
 #[cfg(test)]
 pub(crate) mod tests;

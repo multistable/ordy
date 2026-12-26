@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 use crate::{
     CHAIN_SCHEMA, Chain, Edge, Hop, HopWord, LISTED, Member, Members, Revision, SET_SCHEMA,
-    Selection, Witness,
+    Selection, Unresolved, Witness,
 };
 
 /// Returns whether `value` meets the committed schema `schema`.
@@ -36,17 +36,18 @@ fn chain(witness: Option<Witness>, avoiding: Option<&str>) -> Chain {
         when: "mentioned".to_owned(),
         avoiding: avoiding.map(str::to_owned),
         witness,
+        unresolved: None,
     }
 }
 
 /// A result of `why` holds `avoiding`, `witness`, `weakest` and a hop's `line` exactly where they are given, and meets its schema each way.
 ///
-/// Scenario: the result of `why` with a witness of two hops, the second into a package with no line, and a set avoided; with a witness of no hop, its start in the second set; and with no witness and no set avoided.
+/// Scenario: the result of `why` with a witness of two hops, the second into a package with no line, and a set avoided; with a witness of no hop, its start in the second set; and with no witness, no set avoided and 7 unresolved calls in 1 file left unchecked.
 ///
 /// Expected behavior:
 /// - the first holds `avoiding`, and a `witness` that is possible, its weakest hop word `later`, from `a.py` to `ext:httpx`, its first hop on line 3 and its second with no `line`;
 /// - the second holds a `witness` of no hop and no `weakest`;
-/// - the third holds neither `avoiding` nor `witness`;
+/// - the third holds neither `avoiding` nor `witness`, and its `unresolved`;
 /// - each of the three meets the committed schema of `why`'s result.
 #[test]
 fn a_result_of_why_holds_each_part_where_it_is_given() {
@@ -73,7 +74,8 @@ fn a_result_of_why_holds_each_part_where_it_is_given() {
         }),
         None,
     );
-    let missing = chain(None, None);
+    let mut missing = chain(None, None);
+    missing.unresolved = Some(Unresolved { calls: 7, files: 1 });
 
     let (two, none, missing) = (two.value(), none.value(), missing.value());
 
@@ -99,6 +101,7 @@ fn a_result_of_why_holds_each_part_where_it_is_given() {
         (missing.get("avoiding"), missing.get("witness")),
         (None, None)
     );
+    assert_eq!(missing["unresolved"], json!({ "calls": 7, "files": 1 }));
     for value in [&two, &none, &missing] {
         assert!(valid(CHAIN_SCHEMA, value), "{value}");
     }
@@ -125,6 +128,7 @@ fn an_answer_at_a_revision_says_its_commit_by_its_id() {
             certainty: Edge::Certain,
         }]),
         packages: Members::of(Vec::new()),
+        unresolved: None,
     };
     let chains = [
         Chain {
@@ -181,6 +185,7 @@ fn a_list_of_members_names_its_first_hundred_and_counts_every_certain_one() {
         when: "mentioned".to_owned(),
         files: Members::of(files),
         packages: Members::of(Vec::new()),
+        unresolved: None,
     };
 
     let value = selection.value();
@@ -228,6 +233,7 @@ fn the_schema_of_a_set_holds_its_lists_to_no_number() {
         when: "mentioned".to_owned(),
         files: Members::of(Vec::new()),
         packages: Members::of(Vec::new()),
+        unresolved: None,
     }
     .value();
     let named: Vec<Value> = (0..150)
@@ -244,10 +250,10 @@ fn the_schema_of_a_set_holds_its_lists_to_no_number() {
 
 /// Each committed schema refuses an answer that lacks what it always holds or gives a certainty of neither kind.
 ///
-/// Scenario: a result of `why` with no `to`, and one whose witness is `likely`; a result of `reach` with no `packages`, and one whose member is `likely`.
+/// Scenario: a result of `why` with no `to`, and one whose witness is `likely`; a result of `reach` with no `packages`, one whose member is `likely`, and one whose unresolved calls are `-1`.
 ///
 /// Expected behavior:
-/// - none of the four meets its schema.
+/// - none of the five meets its schema.
 #[test]
 fn each_schema_refuses_an_answer_that_lacks_a_part_or_misnames_a_certainty() {
     let whole = chain(
@@ -271,6 +277,7 @@ fn each_schema_refuses_an_answer_that_lacks_a_part_or_misnames_a_certainty() {
             certainty: Edge::Certain,
         }]),
         packages: Members::of(Vec::new()),
+        unresolved: None,
     }
     .value();
     let planted = |value: &Value, plant: &dyn Fn(&mut Value)| {
@@ -302,6 +309,12 @@ fn each_schema_refuses_an_answer_that_lacks_a_part_or_misnames_a_certainty() {
             SET_SCHEMA,
             planted(&set, &|value| {
                 value["files"]["members"][0]["certainty"] = json!("likely");
+            }),
+        ),
+        (
+            SET_SCHEMA,
+            planted(&set, &|value| {
+                value["unresolved"] = json!({ "calls": -1, "files": 0 });
             }),
         ),
     ];

@@ -4,6 +4,7 @@
 use declarations::{Emptied, Of, RuleChange};
 use rules::{Mode, Place, Split, Unmatched};
 
+use crate::calls::UnresolvedCalls;
 use crate::profile::Profile;
 use crate::question::{Hop, Sure};
 use crate::resolve::{BaseAsked, Unresolved};
@@ -336,6 +337,9 @@ pub struct Judged {
     /// The base's breaches that the head pays and that are named, taken in
     /// turn over the rules as the new ones are, and in the same order.
     pub paid: Vec<Paid>,
+    /// The head's unresolved calls that stand where a rule that passed on
+    /// what is certain follows, each once (4.1 of `docs/spec/check.md`).
+    pub unresolved: UnresolvedCalls,
     /// The head's profile.
     pub profile: Profile,
     /// Whether the top holds import-linter's contracts, as `--compat` finds

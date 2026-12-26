@@ -78,8 +78,8 @@ fn asked_reached(
     reached(
         &Graph::<Head>::of(snapshot),
         &Read::of(question, "", &Graph::of(&nothing()))?,
-        direction,
-        Counted::FIRST,
+        (direction, Counted::FIRST),
+        None,
     )
 }
 

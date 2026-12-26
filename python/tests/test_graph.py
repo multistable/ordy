@@ -663,14 +663,16 @@ def test_a_question_is_answered_as_its_command_answers_it(opened: Opened, asking
 
     Expected behavior:
     - the answer holds the result's fields, each under its name, but for the
-      three that say what wrote a line and of which files, and the two that
-      say how a line cut a list.
+      three that say what wrote a line and of which files, the two that say
+      how a line cut a list, and the count of the calls left unchecked.
     """
     opened(STORE)
     leaf, sets, parts = asking
     result = cast("dict[str, dict[str, object]]", asked(asking)["result"])
     for writer in ("format_version", "producer", "revision"):
         del result[writer]
+    # The calls that the program leaves unchecked, which an answer does not count.
+    del result["unresolved"]
     for sort in ("files", "packages"):
         if sort in result:
             # How a line cuts its list, which an answer does not.
@@ -702,8 +704,9 @@ def test_a_graph_at_a_revision_is_answered_as_its_command_answers_at_it(
     Expected behavior:
     - the program's line says the commit `HEAD~1` by its id;
     - the answer at `HEAD~1` holds the result's fields, each under its name, but
-      for the three that say what wrote a line and of which files, and the two
-      that say how a line cut a list;
+      for the three that say what wrote a line and of which files, the two
+      that say how a line cut a list, and the count of the calls left
+      unchecked;
     - it is not the answer of the files as they stand, where `app.py` imports
       nothing.
     """
@@ -715,6 +718,8 @@ def test_a_graph_at_a_revision_is_answered_as_its_command_answers_at_it(
     revision = result.pop("revision")
     for writer in ("format_version", "producer"):
         del result[writer]
+    # The calls that the program leaves unchecked, which an answer does not count.
+    del result["unresolved"]
     for sort in ("files", "packages"):
         if sort in result:
             # How a line cuts its list, which an answer does not.

@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use graph::{Builder, Direction, Graph, Snapshot};
+use graph::{Builder, Direction, Graph, Snapshot, UnresolvedCall};
 use ports::{Caches, Parser, Projects, Revisions, Tree, WorkingTrees};
 
 use super::{Building, unbuilt};
@@ -37,8 +37,8 @@ where
     J: Projects,
     C: Caches,
 {
-    /// Returns the graph that `question` asks of, frozen, and the question
-    /// read: its point first, then the working tree of the repository that
+    /// Returns the graph that `question` asks of, frozen, with its
+    /// unresolved calls, and the question read: its point first, then the working tree of the repository that
     /// holds the folder that `asked` names, or, where `asked` names a
     /// revision, the history of that repository and the revision's tree,
     /// then its parts read from the folder's path from the top, then what
@@ -48,7 +48,7 @@ where
         asked: &Asked,
         question: &Question,
         ready: Ready,
-    ) -> Result<(Snapshot, Read), Unasked> {
+    ) -> Result<(Snapshot, Vec<UnresolvedCall>, Read), Unasked> {
         let ready = |words: Read| match ready {
             Some(ready) => ready(&words).map(|()| words),
             None => Ok(words),
@@ -61,13 +61,13 @@ where
             let (history, home) = trees.history_holding(Path::new(folder)).map_err(refused)?;
             let tree = history.tree(name).map_err(refused)?;
             let words = ready(read(folder, question, &home)?.of_revision(&tree.revision()))?;
-            let (snapshot, _, _) = self.built(folder, &tree, asked.roots())?;
-            return Ok((snapshot, words));
+            let (snapshot, said, _) = self.built(folder, &tree, asked.roots())?;
+            return Ok((snapshot, said.unresolved, words));
         }
         let (tree, home) = trees.holding(Path::new(folder)).map_err(refused)?;
         let words = ready(read(folder, question, &home)?)?;
-        let (snapshot, _, _) = self.built(folder, &tree, asked.roots())?;
-        Ok((snapshot, words))
+        let (snapshot, said, _) = self.built(folder, &tree, asked.roots())?;
+        Ok((snapshot, said.unresolved, words))
     }
 
     /// Returns what `reach` or `dependents` answers, as `direction` says.
@@ -77,14 +77,15 @@ where
         question: &Question,
         direction: Direction,
     ) -> Result<Members, Unasked> {
-        let (snapshot, words) = self.asked_of(asked, question, None)?;
-        questions::reached(&Graph::of(&snapshot), &words, direction, Counted::FIRST)
+        let (snapshot, calls, words) = self.asked_of(asked, question, None)?;
+        let graph = Graph::of(&snapshot);
+        questions::reached(&graph, &words, (direction, Counted::FIRST), Some(&calls))
     }
 
     /// Returns what `query` answers: the set that its selector names, once
     /// a list is seen to answer it.
     pub(super) fn queried(&self, asked: &Asked, question: &Question) -> Result<Members, Unasked> {
-        let (snapshot, words) = self.asked_of(asked, question, Some(questions::listable))?;
+        let (snapshot, _, words) = self.asked_of(asked, question, Some(questions::listable))?;
         questions::selected(&Graph::of(&snapshot), &words, Counted::FIRST)
     }
 }

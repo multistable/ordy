@@ -32,11 +32,10 @@ pub struct Reached<R: Role> {
 impl<R: Role> Graph<'_, R> {
     /// Returns the reach, or the dependents, of `asked`, following what
     /// `followed` follows and avoiding `avoided`: every file and external
-    /// package that the possible graph so followed gives, so that none
-    /// that the code could load is missed, each `Certain` where the certain
-    /// graph so followed gives it too, and `Possible` otherwise (3.1 and
-    /// 3.2 of `docs/spec/questions.md`). Of a set of units, its files are
-    /// asked.
+    /// package that the possible graph so followed gives, each `Certain`
+    /// where the certain graph so followed gives it too, and `Possible`
+    /// otherwise (3.1 and 3.2 of `docs/spec/questions.md`). Of a set of
+    /// units, its files are asked.
     #[must_use]
     pub fn reached(
         &self,
@@ -90,6 +89,21 @@ impl<R: Role> View<'_, R> {
         let nodes =
             |set: &Set<R>| -> Nodes<R> { (set.files(&graph).collect(), set.externals().collect()) };
         let (files, externals) = dependents(&Ways::of(self.clone()), nodes(to), &nodes(avoided));
+        Set::of_files(files.iter(), externals.iter())
+    }
+
+    /// Returns the reach of `from` on the view, avoiding `avoided`: the
+    /// files and the external packages of `from`, and every file and
+    /// external package that a file of it reaches by a route that the view
+    /// follows and of which no node but the first and the last is in
+    /// `avoided` (3.21 and 3.22 of `docs/spec/selector.md`). Of a set of
+    /// units, its files are asked.
+    #[must_use]
+    pub fn reach(&self, from: &Set<R>, avoided: &Set<R>) -> Set<R> {
+        let graph = self.graph();
+        let nodes =
+            |set: &Set<R>| -> Nodes<R> { (set.files(&graph).collect(), set.externals().collect()) };
+        let (files, externals) = reach(&Ways::of(self.clone()), nodes(from), &nodes(avoided));
         Set::of_files(files.iter(), externals.iter())
     }
 }

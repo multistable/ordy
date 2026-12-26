@@ -3,7 +3,7 @@
 
 use serde_json::{Map, Value, json};
 
-use crate::{Edge, LISTED, Revision};
+use crate::{Edge, LISTED, Revision, Unresolved};
 
 /// The version of the format of `reach`'s, `dependents`' and `query`'s result, which every such result carries as `format_version`.
 ///
@@ -25,6 +25,8 @@ pub struct Selection {
     pub files: Members,
     /// The set's external packages, each by its dotted name.
     pub packages: Members,
+    /// The unresolved calls that could add a member, where the question is `reach` or `dependents` and the calls of the graph asked are known.
+    pub unresolved: Option<Unresolved>,
 }
 
 /// One member of a set: its path or its name, and whether a chain of certain edges joins it.
@@ -128,6 +130,7 @@ impl Selection {
     ///     when: "mentioned".to_owned(),
     ///     files: Members::of(vec![member("b.py", Edge::Possible), member("a.py", Edge::Certain)]),
     ///     packages: Members::of(Vec::new()),
+    ///     unresolved: None,
     /// };
     ///
     /// assert_eq!(
@@ -145,6 +148,9 @@ impl Selection {
         fields.insert("when".to_owned(), Value::from(self.when.as_str()));
         fields.insert("files".to_owned(), self.files.value("path"));
         fields.insert("packages".to_owned(), self.packages.value("name"));
+        if let Some(unresolved) = self.unresolved {
+            fields.insert("unresolved".to_owned(), unresolved.value());
+        }
         Value::Object(fields)
     }
 }

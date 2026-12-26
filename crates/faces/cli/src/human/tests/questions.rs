@@ -3,7 +3,10 @@
 
 use std::sync::Arc;
 
-use ::run::{Chain, Counted, Found, Hop, HopWord, InMemory, Members, Question, Sure, Witness};
+use ::run::{
+    Chain, Counted, Found, Hop, HopWord, InMemory, Members, Question, Sure, UnresolvedCalls,
+    Witness,
+};
 
 use crate::{answer, tree};
 
@@ -47,6 +50,7 @@ fn a_witness_renders_as_its_strength_and_a_line_for_each_hop() {
         when: "mentioned".to_owned(),
         avoiding: None,
         witness,
+        unresolved: None,
         found: Found::default(),
     };
     let witness = Witness {
@@ -137,6 +141,7 @@ fn a_list_of_members_renders_as_its_counts_and_a_line_for_each_member() {
         when: "mentioned".to_owned(),
         files: Counted::of(files),
         packages: Counted::of(vec![("httpx".to_owned(), Sure::Possible)]),
+        unresolved: None,
         found: Found::default(),
     };
     let engine = InMemory::new().with_reach(".", asking(None), Ok(members));
@@ -157,5 +162,57 @@ fn a_list_of_members_renders_as_its_counts_and_a_line_for_each_member() {
     assert!(
         rendering.ends_with("1 package, 0 of them certain\n  httpx (possible)\n"),
         "{rendering}"
+    );
+}
+
+/// A question's answer counts the unresolved calls that it leaves unchecked on a last line.
+///
+/// Scenario: `why a.py --to c.py` is answered with no witness and 7 calls in 1 file left unchecked; `reach a.py` with no member and 1 call in 1 file.
+///
+/// Expected behavior:
+/// - `why` renders `no route …`, then `  not checked: 7 calls in 1 file load a module whose name ordy can't work out; `ordy profile` lists them`;
+/// - `reach` ends with its packages' count, then `  not checked: 1 call in 1 file loads …`.
+#[test]
+fn a_question_counts_the_calls_that_it_leaves_unchecked_on_a_last_line() {
+    let left = |calls, files| Some(UnresolvedCalls { calls, files });
+    let chain = Chain {
+        from: "//a.py".to_owned(),
+        to: "//c.py".to_owned(),
+        when: "mentioned".to_owned(),
+        avoiding: None,
+        witness: None,
+        unresolved: left(7, 1),
+        found: Found::default(),
+    };
+    let none = Counted::of(Vec::new());
+    let members = Members {
+        selector: "reach(//a.py)".to_owned(),
+        when: "mentioned".to_owned(),
+        files: none.clone(),
+        packages: none,
+        unresolved: left(1, 1),
+        found: Found::default(),
+    };
+    let engine = || {
+        InMemory::new()
+            .with_why(".", asking(Some("c.py")), Ok(chain.clone()))
+            .with_reach(".", asking(None), Ok(members.clone()))
+    };
+    let line = "a module whose name ordy can't work out; `ordy profile` lists them\n";
+
+    let why = rendered(engine(), &["why", "a.py", "--to", "c.py"]);
+    let reach = rendered(engine(), &["reach", "a.py"]);
+
+    assert_eq!(
+        why,
+        format!(
+            "no route from //a.py to //c.py, up to mentioned\n  not checked: 7 calls in 1 file load {line}"
+        )
+    );
+    assert!(
+        reach.ends_with(&format!(
+            "0 packages, 0 of them certain\n  not checked: 1 call in 1 file loads {line}"
+        )),
+        "{reach}"
     );
 }

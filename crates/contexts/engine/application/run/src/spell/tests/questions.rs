@@ -5,6 +5,7 @@ use formats::{Code, Reason};
 
 use super::AT;
 use crate::Because;
+use crate::calls::UnresolvedCalls;
 use crate::engine::{Asked, InMemory, Unanswered};
 use crate::question::{
     Chain, Counted, Found, Hop, HopWord, Members, Part, Question, Sure, Unasked, Witness,
@@ -26,6 +27,7 @@ fn asking(asked: &str) -> Question {
 ///
 /// Expected behavior:
 /// - the result is the chain, its hop holding no `line`, its `when` `later` and its `mechanism` `parent package`;
+/// - its `unresolved` holds the 1 call in 1 file that the answer counts;
 /// - what is found is handed beside it, `//a.py`.
 #[test]
 fn a_chain_is_spelled_with_its_hops_and_what_its_sets_name() {
@@ -52,6 +54,7 @@ fn a_chain_is_spelled_with_its_hops_and_what_its_sets_name() {
                 mechanism: "parent package".to_owned(),
             }],
         }),
+        unresolved: Some(UnresolvedCalls { calls: 1, files: 1 }),
         found: found.clone(),
     };
     let engine = InMemory::new().with_why(".", asking("a.py"), Ok(answer));
@@ -62,6 +65,10 @@ fn a_chain_is_spelled_with_its_hops_and_what_its_sets_name() {
         answered.answer.value()["witness"].to_string(),
         r#"{"certainty":"possible","weakest":"later","start":"a.py","end":"b.py","hops":[{"file":"a.py","imports":"b.py","edge":"possible","when":"later","mechanism":"parent package"}]}"#
     );
+    assert_eq!(
+        answered.answer.value()["unresolved"].to_string(),
+        r#"{"calls":1,"files":1}"#
+    );
     assert_eq!(answered.found, found);
 }
 
@@ -71,7 +78,8 @@ fn a_chain_is_spelled_with_its_hops_and_what_its_sets_name() {
 ///
 /// Expected behavior:
 /// - the result's `files` counts 2 of 2, 1 certain and none cut, and lists `a.py` certain and `b.py` possible;
-/// - its `packages` counts 1 of 1, none certain and none cut, and lists `httpx` possible.
+/// - its `packages` counts 1 of 1, none certain and none cut, and lists `httpx` possible;
+/// - its `unresolved` holds the 3 calls in 2 files that the answer counts.
 #[test]
 fn members_are_spelled_as_the_published_set() {
     let answer = Members {
@@ -82,6 +90,7 @@ fn members_are_spelled_as_the_published_set() {
             ("b.py".to_owned(), Sure::Possible),
         ]),
         packages: Counted::of(vec![("httpx".to_owned(), Sure::Possible)]),
+        unresolved: Some(UnresolvedCalls { calls: 3, files: 2 }),
         found: Found::default(),
     };
     let engine = InMemory::new().with_reach(".", asking("a.py"), Ok(answer));
@@ -99,6 +108,7 @@ fn members_are_spelled_as_the_published_set() {
         value["packages"].to_string(),
         r#"{"count":1,"total":1,"certain":0,"truncated":false,"members":[{"name":"httpx","certainty":"possible"}]}"#
     );
+    assert_eq!(value["unresolved"].to_string(), r#"{"calls":3,"files":2}"#);
 }
 
 /// Each refusal of a question is spelled by its reason, naming the part as its leaf's template writes it, with the set and its name that names nothing, and the sets offered in its place handed beside it.
@@ -200,6 +210,7 @@ fn a_query_is_spelled_as_the_set_and_its_refusals_by_its_selector() {
         when: "mentioned".to_owned(),
         files: Counted::of(vec![("a.py".to_owned(), Sure::Certain)]),
         packages: Counted::of(Vec::new()),
+        unresolved: None,
         found: Found::default(),
     };
     let engine = InMemory::new()

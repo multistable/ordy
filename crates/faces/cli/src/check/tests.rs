@@ -8,7 +8,7 @@ use ::run::judged::{
     BaseAsked, Judged, Judgement, Mode, RuleChanges, Split, Totals, Unjudged, Unresolved,
     Verdict as Judging,
 };
-use ::run::{Checked, Files, InMemory, Profile, Unchecked, Unread};
+use ::run::{Checked, Files, InMemory, Profile, Unchecked, Unread, UnresolvedCalls};
 use formats::Outcome;
 use serde_json::json;
 
@@ -91,6 +91,7 @@ fn judged(commit: &str, judgement: Judgement) -> Judged {
         new: Vec::new(),
         owed: Vec::new(),
         paid: Vec::new(),
+        unresolved: UnresolvedCalls::default(),
         profile: Profile::working([0; 32], Files::default(), Vec::new(), Unread::default()),
         contracts: false,
     }

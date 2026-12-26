@@ -444,8 +444,8 @@ where
     }
 
     fn why(&self, asked: &Asked, question: &Question) -> Result<Chain, Unasked> {
-        let (snapshot, words) = self.asked_of(asked, question, None)?;
-        questions::why(&Graph::of(&snapshot), &words)
+        let (snapshot, calls, words) = self.asked_of(asked, question, None)?;
+        questions::why(&Graph::of(&snapshot), &words, Some(&calls))
     }
 
     fn reach(&self, asked: &Asked, question: &Question) -> Result<Members, Unasked> {

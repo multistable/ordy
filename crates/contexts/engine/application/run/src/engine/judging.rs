@@ -113,9 +113,7 @@ where
             }
         }
         let head = Graph::of(&snapshot);
-        if let Some(policy) = &policy {
-            matched(policy, &head)?;
-        }
+        policy.iter().try_for_each(|it| matched(it, &head))?;
         let file = configuration.as_ref().map(|it| it.file.as_str());
         let plain: Vec<Graph<'_, Base>> = snapshots.iter().map(Graph::of).collect();
         let (made, forest, carried) = units_on(&head, &own.declarations, (&plain, &moved), file)?;
@@ -146,7 +144,7 @@ where
         let changed = check::changed((tree, &said), &bases, &unread, named, named_at);
         check::unread_refused(folder, changed)?;
         let graphs: Vec<_> = base_graphs.into_iter().zip(&moved).collect();
-        let outside = (said.installers.as_slice(), linked.ignored.as_slice());
+        let outside = (&*said.installers, &*linked.ignored, &*said.unresolved);
         let mut told = findings(&atoms, &made, &weighed);
         told.extend(scope.found.iter().map(misdeclared).chain(beneath));
         let (base_files, standing) = self.based(folder, &bases, &made.asides);
@@ -172,6 +170,7 @@ where
             new: checked.new,
             owed: checked.owed,
             paid: checked.paid,
+            unresolved: checked.unresolved,
             profile: build::profiled(&snapshot, &said, &linked, tree.revision()),
             contracts: contracts(tree, projects, folder, None).is_ok(),
         })

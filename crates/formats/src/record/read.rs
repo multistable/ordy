@@ -14,7 +14,7 @@ use crate::depth::levels;
 use crate::version::reads_as;
 use crate::{
     Accept, DEPTH, DeclarationFinding, Edge, Finding, Hop, HopWord, IgnoredPath, LocalFile, Mode,
-    RECORD_VERSION, Record, RuleRecord, Span, State, Verdict,
+    RECORD_VERSION, Record, RuleRecord, Span, State, Unresolved, Verdict,
 };
 
 /// Why a line was not read as a record.
@@ -300,6 +300,22 @@ fn ignored(value: &Value) -> Result<IgnoredPath, RecordError> {
     })
 }
 
+/// Returns the unresolved calls that a check leaves unchecked, `value`: an
+/// object of two whole numbers from 0, `calls` and `files`, none of them
+/// in fewer files than one where there is one, and in no more files than
+/// calls.
+fn unresolved(value: &Value) -> Result<Unresolved, RecordError> {
+    let expected = "an object of `calls` and `files`, whole numbers from 0, in no more files than calls and in one at least where there is one";
+    let count = |key: &str| value.get(key).and_then(Value::as_u64);
+    let (Some(calls), Some(files)) = (count("calls"), count("files")) else {
+        return Err(refuse("unresolved", expected));
+    };
+    if files > calls || (calls > 0) != (files > 0) {
+        return Err(refuse("unresolved", expected));
+    }
+    Ok(Unresolved { calls, files })
+}
+
 /// Returns the places of a cause, `value`: whole numbers from 0.
 fn cause(value: &Value) -> Result<Vec<u64>, RecordError> {
     let refused = || refuse("findings.cause", "a list of whole numbers from 0");
@@ -404,6 +420,7 @@ impl Record {
             .transpose()?;
         let profile = fields.get("profile").map(lines).transpose()?;
         let rule_changes = fields.get("rule_changes").map(rule_changes).transpose()?;
+        let unresolved = fields.get("unresolved").map(unresolved).transpose()?;
         let record = Self {
             producer,
             commit,
@@ -420,6 +437,7 @@ impl Record {
             unaccepted,
             paid,
             profile,
+            unresolved,
         };
         held(&record)?;
         Ok(record)

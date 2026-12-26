@@ -12,7 +12,7 @@ use formats::{CHAIN_SCHEMA, SET_SCHEMA};
 use ordy_cli::{Form, Stream, answer};
 use run::{
     Because, Chain, Counted, Found, Given, Hop, HopWord, InMemory, Members, Part, Posed, Question,
-    Sure, Unasked, Witness,
+    Sure, Unasked, UnresolvedCalls, Witness,
 };
 use serde_json::Value;
 
@@ -89,6 +89,7 @@ fn itself(when: &str) -> Chain {
             end: "app.py".to_owned(),
             hops: Vec::new(),
         }),
+        unresolved: Some(UnresolvedCalls::default()),
         found: Found {
             given: given(when, None),
             ..found(Some("//app.py"), Some("//app.py"))
@@ -113,6 +114,7 @@ fn through() -> Chain {
                 hop("shop/cart.py", Some(1), "ext:httpx"),
             ],
         }),
+        unresolved: Some(UnresolvedCalls::default()),
         found: found(Some("//app.py"), Some("ext:httpx")),
     }
 }
@@ -128,6 +130,7 @@ fn members(selector: &str, when: &str, asked: Option<&str>) -> Members {
             ("shop/tax.py".to_owned(), Sure::Possible),
         ]),
         packages: Counted::of(vec![("httpx".to_owned(), Sure::Certain)]),
+        unresolved: Some(UnresolvedCalls::default()),
         found: Found {
             given: given(when, None),
             ..found(asked, None)
@@ -142,6 +145,7 @@ fn sources() -> Members {
         when: "mentioned".to_owned(),
         files: Counted::of(vec![("app.py".to_owned(), Sure::Certain)]),
         packages: Counted::of(Vec::new()),
+        unresolved: Some(UnresolvedCalls::default()),
         found: Found {
             given: Given {
                 only: Some("kind:source".to_owned()),

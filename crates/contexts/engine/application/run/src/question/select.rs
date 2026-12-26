@@ -76,6 +76,7 @@ pub(crate) fn selected(
             |_| true,
             |package| graph.external_name(package).unwrap_or_default().to_owned(),
         ),
+        unresolved: None,
         found: Found {
             asked: one_file(graph, &strict),
             to: None,

@@ -123,8 +123,8 @@ fn a_kind_and_missing_names_are_no_names_and_are_answered() {
         reached(
             &Graph::<Head>::of(&snapshot),
             &Read::of(&question, "", &Graph::of(&empty))?,
-            Direction::Reach,
-            Counted::FIRST,
+            (Direction::Reach, Counted::FIRST),
+            None,
         )
         .map(|members| listed(&members))
     };
@@ -374,8 +374,8 @@ fn a_nearest_file_whose_path_holds_a_double_quote_is_not_offered() {
             reached(
                 &Graph::<Head>::of(&snapshot),
                 &read,
-                Direction::Reach,
-                Counted::FIRST,
+                (Direction::Reach, Counted::FIRST),
+                None,
             )
         });
 
@@ -415,7 +415,7 @@ fn a_dotted_name_of_a_module_is_offered_as_its_path_and_a_package_as_its_folder(
         let read = Read::of(&asking(asked, None), "", &Graph::of(&empty));
         let graph = Graph::<Head>::of(&snapshot);
         let refused =
-            read.and_then(|read| reached(&graph, &read, Direction::Reach, Counted::FIRST));
+            read.and_then(|read| reached(&graph, &read, (Direction::Reach, Counted::FIRST), None));
         nothing_named(refused).map(|(_, name, nearest)| (name, nearest))
     };
 

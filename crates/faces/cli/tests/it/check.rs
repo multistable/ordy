@@ -14,7 +14,7 @@ use run::judged::{
 };
 use run::{
     Because, Cycle, Files, Hop, HopWord, InMemory, Profile, Root, Roots, Source, Sure, Unanswered,
-    Unchecked, Unread,
+    Unchecked, Unread, UnresolvedCalls,
 };
 
 use compatible::{broken, checked, contract, warned};
@@ -151,6 +151,7 @@ fn example() -> Judged {
         new: vec![finding],
         owed: Vec::new(),
         paid: Vec::new(),
+        unresolved: UnresolvedCalls::default(),
         profile: Profile::working([0; 32], files, cycles, Unread::default()).with_roots(roots),
         contracts: false,
     }

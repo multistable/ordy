@@ -3,7 +3,7 @@
 
 use serde_json::{Map, Value};
 
-use crate::{Edge, Hop, HopWord, Revision};
+use crate::{Edge, Hop, HopWord, Revision, Unresolved};
 
 /// The version of the format of `why`'s result, which every such result carries as `format_version`.
 ///
@@ -27,6 +27,8 @@ pub struct Chain {
     pub avoiding: Option<String>,
     /// The witness, where there is one.
     pub witness: Option<Witness>,
+    /// The unresolved calls that could add a route, where the calls of the graph asked are known.
+    pub unresolved: Option<Unresolved>,
 }
 
 /// A witness: whether it is certain, its weakest hop word, its first and last nodes, and its hops.
@@ -50,7 +52,7 @@ impl Chain {
     /// # Examples
     ///
     /// ```
-    /// use ordy_formats::{Chain, Edge, Hop, HopWord, Revision, Witness};
+    /// use ordy_formats::{Chain, Edge, Hop, HopWord, Revision, Unresolved, Witness};
     ///
     /// let chain = Chain {
     ///     producer: "ordy 0.1.0".to_owned(),
@@ -73,11 +75,12 @@ impl Chain {
     ///             mechanism: "import statement".to_owned(),
     ///         }],
     ///     }),
+    ///     unresolved: Some(Unresolved { calls: 0, files: 0 }),
     /// };
     ///
     /// assert_eq!(
     ///     chain.value().to_string(),
-    ///     r#"{"format_version":1,"producer":"ordy 0.1.0","revision":{"working":{}},"from":"//a.py","to":"ext:httpx","when":"mentioned","witness":{"certainty":"certain","weakest":"at import","start":"a.py","end":"ext:httpx","hops":[{"file":"a.py","line":1,"imports":"ext:httpx","edge":"certain","when":"at import","mechanism":"import statement"}]}}"#
+    ///     r#"{"format_version":1,"producer":"ordy 0.1.0","revision":{"working":{}},"from":"//a.py","to":"ext:httpx","when":"mentioned","witness":{"certainty":"certain","weakest":"at import","start":"a.py","end":"ext:httpx","hops":[{"file":"a.py","line":1,"imports":"ext:httpx","edge":"certain","when":"at import","mechanism":"import statement"}]},"unresolved":{"calls":0,"files":0}}"#
     /// );
     /// ```
     #[must_use]
@@ -94,6 +97,9 @@ impl Chain {
         }
         if let Some(witness) = &self.witness {
             fields.insert("witness".to_owned(), witness.value());
+        }
+        if let Some(unresolved) = self.unresolved {
+            fields.insert("unresolved".to_owned(), unresolved.value());
         }
         Value::Object(fields)
     }

@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The rendering of a question's answer: a witness as a line of its strength and a line for each hop, or no route; a list of members as its counts and a line for each member (6.1 of `docs/spec/questions.md`), made from the output alone.
+//! The rendering of a question's answer: a witness as a line of its strength and a line for each hop, or no route; a list of members as its counts and a line for each member; then how many unresolved calls it leaves unchecked, where it leaves some (6.1 of `docs/spec/questions.md`), made from the output alone.
 
 use std::fmt::Write as _;
 
 use formats::{Outcome, Output, PROGRAM, plain};
 use serde_json::Value;
+
+use super::check::counted;
 
 /// Returns the text at `key` of `value`, written plain, or nothing.
 pub(super) fn text(value: &Value, key: &str) -> Option<String> {
@@ -87,13 +89,29 @@ fn members(rendering: &mut String, what: (&str, &str), listed: &Value, key: &str
     Some(())
 }
 
+/// Returns the line that says how many unresolved calls an answer leaves unchecked, `unresolved`, its `calls` and its `files`, or nothing where it leaves none or holds no such part (2.86 of `docs/spec/graph.md`).
+pub(super) fn unchecked(unresolved: Option<&Value>) -> Option<String> {
+    let count = |key: &str| unresolved?.get(key)?.as_u64();
+    let (calls, files) = (count("calls")?, count("files")?);
+    if calls == 0 {
+        return None;
+    }
+    let load = if calls == 1 { "loads" } else { "load" };
+    Some(format!(
+        "  not checked: {} in {} {load} a module whose name ordy can't work out; `ordy profile` lists them\n",
+        counted(calls, "call", "calls"),
+        counted(files, "file", "files"),
+    ))
+}
+
 /// Returns the rendering of the output of a question that is answered, or nothing for any other output.
 pub(crate) fn rendering(output: &Output) -> Option<String> {
     let Outcome::Result { result, .. } = output.outcome() else {
         return None;
     };
+    let unchecked = unchecked(result.get("unresolved")).unwrap_or_default();
     match output.command().strip_prefix(PROGRAM)?.trim_start() {
-        "why" => witness(result),
+        "why" => witness(result).map(|rendering| rendering + &unchecked),
         "reach" | "dependents" | "query" => {
             let mut rendering = format!("{}\n", text(result, "selector")?);
             members(
@@ -104,7 +122,7 @@ pub(crate) fn rendering(output: &Output) -> Option<String> {
             )?;
             let packages = result.get("packages")?;
             members(&mut rendering, ("package", "packages"), packages, "name")?;
-            Some(rendering)
+            Some(rendering + &unchecked)
         }
         _ => None,
     }

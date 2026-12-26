@@ -296,6 +296,9 @@ impl Record {
         if let Some(profiled) = &self.profile {
             fields.insert("profile".to_owned(), lines(profiled));
         }
+        if let Some(unresolved) = self.unresolved {
+            fields.insert("unresolved".to_owned(), unresolved.value());
+        }
         Value::Object(fields)
     }
 }

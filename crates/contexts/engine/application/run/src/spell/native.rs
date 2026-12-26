@@ -9,7 +9,7 @@ use rules::Split;
 
 use super::declared::declaration;
 use super::profile::spelled as profiled;
-use super::question::hop;
+use super::question::{hop, unresolved};
 use super::refused::Refused;
 use crate::check::{self, Finding, Judged, Judgement, Named};
 use crate::engine::{Asked, Engine};
@@ -215,6 +215,7 @@ fn recorded(judged: &Judged, (named, version): (Named, &str)) -> Record {
             capped: profile.unread.capped,
             environments: profile.unread.left_out.environments,
         }),
+        unresolved: Some(unresolved(judged.unresolved)),
     }
 }
 

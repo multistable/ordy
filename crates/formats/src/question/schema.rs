@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use super::chain::CHAIN_VERSION;
 use super::members::SET_VERSION;
 use crate::profile::revision_schema;
-use crate::record::hop_schema;
+use crate::record::{hop_schema, unresolved_schema};
 use crate::{Edge, HopWord, PROGRAM};
 
 /// The committed JSON Schema of `why`'s result, version 1, as its file holds it.
@@ -55,7 +55,8 @@ pub fn chain_schema() -> Value {
             "to": text(),
             "when": text(),
             "avoiding": text(),
-            "witness": { "$ref": "#/$defs/Witness" }
+            "witness": { "$ref": "#/$defs/Witness" },
+            "unresolved": unresolved_schema()
         },
         "required": ["format_version", "producer", "revision", "from", "to", "when"],
         "$defs": {
@@ -116,7 +117,8 @@ pub fn set_schema() -> Value {
             "selector": text(),
             "when": text(),
             "files": members("The set's files, each by its path from the top: how many are named, how many there are, how many are certain, and the first of them in the order of their paths.", "path"),
-            "packages": members("The set's external packages, each by its dotted name: how many are named, how many there are, how many are certain, and the first of them in the order of their names.", "name")
+            "packages": members("The set's external packages, each by its dotted name: how many are named, how many there are, how many are certain, and the first of them in the order of their names.", "name"),
+            "unresolved": unresolved_schema()
         },
         "required": ["format_version", "producer", "revision", "selector", "when", "files", "packages"],
         "$defs": {

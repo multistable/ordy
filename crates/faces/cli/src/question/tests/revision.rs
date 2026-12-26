@@ -29,6 +29,7 @@ fn the_next_actions_of_a_question_at_a_revision_carry_its_commit_by_its_id() {
                 .collect(),
         ),
         packages: Counted::of(Vec::new()),
+        unresolved: None,
         found: Found {
             given: at(),
             ..found(Some("//a.py"), None)
