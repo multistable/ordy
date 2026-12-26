@@ -252,7 +252,7 @@ A list, of files in each `largest`, in `not_admitted`, in `capped` and in `neste
 
 - The command, beyond the format of its result, from one release to the next: it is in preview.
 - Any measure of structure beyond these counts: the share of the files that are in a cycle, how deep the graph is, and every other measure that a profile may come to hold.
-- What a run of CI ran for a change: a typical change counts the tests that a change can affect by certain edges up to `loaded` (13.3), fewer than or as many as `ordy impact` owes it, which follows every edge, and is no record of a run.
+- What a run of CI ran for a change, and what `ordy impact` owes it: a typical change counts the tests that can load a change's files by certain edges up to `loaded`, on the graph that the profile reads (13.2 and 13.3), and is no record of a run.
 - Which changes were read, which tests each can affect, and how the figure moved from one revision to another: the profile names no change and counts each once (section 13).
 - Which files of the folder its tree lists, such as one that its history ignores (1.12 of [`graph.md`](graph.md)); of those it lists, which are the graph's files is stated (3.4, after 1.13 and 1.14 of [`graph.md`](graph.md)).
 - What a project says of its own tests: a file's kind is read from its path alone, as 1.21 and 1.22 of [`graph.md`](graph.md) state, and from no setting of the project's (section 5 there).
