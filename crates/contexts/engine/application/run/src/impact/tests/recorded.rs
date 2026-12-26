@@ -40,9 +40,9 @@ impl Recordings for Given {
     }
 }
 
-/// Gives one file of the size that it holds, written at the epoch, and counts how many times it is read.
+/// Gives one file of the size that it holds, written at the epoch, read by the reader of the number that it holds, and counts how many times it is read.
 #[derive(Clone)]
-struct Counted(Recording, Arc<AtomicUsize>, u64);
+struct Counted(Recording, Arc<AtomicUsize>, u64, u32);
 
 impl Recordings for Counted {
     fn stamp(&self, _: &Path) -> Option<Stamp> {
@@ -55,7 +55,7 @@ impl Recordings for Counted {
     }
 
     fn reader(&self) -> u32 {
-        1
+        self.3
     }
 }
 
@@ -282,7 +282,7 @@ fn a_default_input_and_a_path_that_the_run_used_are_grounds_and_the_tests_owed_a
 fn a_recording_is_read_once_for_each_stamp_of_its_file() {
     let read = Arc::new(AtomicUsize::new(0));
     let answering = answering(&read);
-    let answer = |size| answering(size).unwrap();
+    let answer = |size| answering(size, 1).unwrap();
 
     let first = answer(1);
     let second = answer(1);
@@ -294,6 +294,33 @@ fn a_recording_is_read_once_for_each_stamp_of_its_file() {
     assert_eq!(second, third);
 }
 
+/// A recording that a run kept under another reader's number is not taken: the file is read again, so that a reader never takes what a reader of another number read, as a recording of version 0 that reader 1 kept, which the reader of today does not read.
+///
+/// Scenario: caches in memory, begun a day after the epoch, and a tree that stands at a place; the shop beside `shop/rates.yaml`, which the change edits; a fresh recording whose test `tests/test_alone.py` opened it, its file written at the epoch with one stamp. Reader 1 answers the change twice, then reader 2 once, then reader 1 once more, each run keeping what it read.
+///
+/// Expected behavior:
+/// - reader 1 reads the file once, and its second run takes what the first kept;
+/// - reader 2 reads the file again;
+/// - reader 1 reads it again too, since what the cache now keeps is reader 2's;
+/// - the four answers are narrowed, and the same.
+#[test]
+fn a_recording_kept_under_another_reader_s_number_is_read_again() {
+    let read = Arc::new(AtomicUsize::new(0));
+    let answering = answering(&read);
+    let answer = |reader| {
+        let answered = answering(1, reader).unwrap();
+        (answered, read.load(Ordering::SeqCst))
+    };
+
+    let runs = [answer(1), answer(1), answer(2), answer(1)];
+
+    let reads = runs.each_ref().map(|(_, reads)| *reads);
+    assert_eq!(reads, [1, 1, 2, 3]);
+    let [first, others @ ..] = runs.map(|(answered, _)| answered);
+    assert_eq!(first.grounds, []);
+    assert_eq!(others, [first.clone(), first.clone(), first]);
+}
+
 /// Returns the fresh recording at `c1` of a whole run, whose test `tests/test_alone.py` opened `shop/rates.yaml`.
 pub(super) fn opened() -> Recording {
     recording(
@@ -303,8 +330,8 @@ pub(super) fn opened() -> Recording {
     )
 }
 
-/// Returns what runs the change that edits `shop/rates.yaml`, in a tree that stands at a place, over caches in memory begun a day after the epoch that each run shares: given the size of the file of the recording [`opened`], written at the epoch; `read` counts each time that the file is read.
-fn answering(read: &Arc<AtomicUsize>) -> impl Fn(u64) -> Result<Impacted, Unimpacted> + use<> {
+/// Returns what runs the change that edits `shop/rates.yaml`, in a tree that stands at a place, over caches in memory begun a day after the epoch that each run shares: given the size of the file of the recording [`opened`], written at the epoch, and the number of the reader that reads it; `read` counts each time that the file is read.
+fn answering(read: &Arc<AtomicUsize>) -> impl Fn(u64, u32) -> Result<Impacted, Unimpacted> + use<> {
     let base = with(&SHOP, "shop/rates.yaml", "rate: 1\n");
     let head = with(&base, "shop/rates.yaml", "rate: 2\n");
     let history = MemoryRevisions::new()
@@ -319,7 +346,7 @@ fn answering(read: &Arc<AtomicUsize>) -> impl Fn(u64) -> Result<Impacted, Unimpa
     let working = tree(Revision::Working, &head).standing_at(place);
     let caches = MemoryCaches::new().begun_at(UNIX_EPOCH + Duration::from_hours(24));
     let read = Arc::clone(read);
-    move |size: u64| {
+    move |size: u64, reader: u32| {
         let outside = Outside {
             trees: MemoryFolders::new()
                 .with(FOLDER, working.clone())
@@ -329,7 +356,7 @@ fn answering(read: &Arc<AtomicUsize>) -> impl Fn(u64) -> Result<Impacted, Unimpa
             caches: caches.clone(),
             threads: Threads::ONE,
         };
-        let counted = Counted(opened(), Arc::clone(&read), size);
+        let counted = Counted(opened(), Arc::clone(&read), size, reader);
         let engine = Building::new(outside).recorded_by(counted);
         let asking = Asking {
             recording: Some(Path::new("run.jsonl")),
