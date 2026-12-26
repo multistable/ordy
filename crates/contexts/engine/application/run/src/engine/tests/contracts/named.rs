@@ -87,7 +87,6 @@ fn a_check_that_tells_a_guard_by_its_name_opens_no_more_files() {
     let (excluding, including) = (checked("True"), checked("False"));
     let migrating = engine("True", old, &MemoryCaches::new());
     let refused = migrating.migrate(&Asked::at("shop"), None).is_err();
-    let migrated = seen_heads()[1].clone();
 
     let opened = [7, 4, 5, 5, 5, 5];
     let linked = [true, false, true, false, true, true];
@@ -98,6 +97,6 @@ fn a_check_that_tells_a_guard_by_its_name_opens_no_more_files() {
     let of = |kept: fn(usize) -> bool| std::array::from_fn(|at| (kept(at), opened[at], linked[at]));
     assert_eq!(answered(&excluding), of(|at| at != 4));
     assert_eq!(answered(&including), of(|_| false));
-    assert_eq!((refused, &migrated), (true, &including[0].2));
-    assert_ne!(migrated, excluding[0].2);
+    assert_eq!((refused, &seen_heads()[1]), (true, &including[0].2));
+    assert_ne!(including[0].2, excluding[0].2);
 }

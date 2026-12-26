@@ -33,8 +33,7 @@ Owns:
 - **bound name**: the name that an import binds in its module, by the one rule that `ImportText::binds` states.
 - **identifier**: a name as Python reads one, by Unicode's table, `identifier`.
 - **body**: the body of a class, a function or a method that a statement stands in, `Body`.
-- **guard**: a block that a statement stands in, of a kind that `Guard` names.
-- **named guard**: a branch whose test is `TYPE_CHECKING` by its name alone, bound to nothing that makes it a guard for type checking, `Facts::named_guards`.
+- **guard**: a block that a statement stands in, of a kind that `Guard` names. A **named guard** tests TYPE_CHECKING by name alone, `Facts::named_guards`.
 - **enclosure**: a body or a guard that statements stand in, held once, `Enclosure`.
 - **clause**: one of the four parts of a `try` statement: `try`, `except` and `else`, each with whether its statement has a `finally` too, and `finally`, `Clause`.
 - **caught**: of a statement, in a `try` clause that catches the class its failure raises (`Raised`), `Catching` with its `Catches`, no function's body between, `Facts::caught`.
@@ -48,10 +47,10 @@ Owns:
 - **fixture**: a `def` that a decorator called `fixture` makes pytest's, with its options as written, `Fixture`; a **request** asks for one, by a parameter, `usefixtures` or `getfixturevalue`, `Request`.
 - **pragma**: a directive to a tool in a comment, `# <tool>: <verb>(<arguments>)`, `Pragma`.
 - **place**: where a thing is written: its line and its column, each counted from 1, the column in Unicode code points, `Place`.
-- **codec**: the bytes that facts are kept in: the version, the seal, then the facts, in postcard's wire format.
+- **codec**: the bytes that facts are kept in: version, seal, facts.
 - **seal**: the first 8 bytes of the SHA-256 of runs of bytes one after the other, `seal`, which finds damage and not forgery.
 - **major**: the first number of the codec's `Version`: a reader reads its own alone.
-- **minor**: the second number of the codec's `Version`: it appends to the one before.
+- **minor**: its second: it appends to the one before.
 
 Reads from below: nothing.
 

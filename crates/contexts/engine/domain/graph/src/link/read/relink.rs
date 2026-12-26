@@ -7,8 +7,7 @@
 //! caller gives the facts of each file wanted before the next: the files
 //! read are those that linking asks, so that a round costs the files that
 //! it reads and links, and one look at each path. Each answer is
-//! linking's own, by the same code: [`link`](super::link) is the same
-//! reading of every file with every file's facts given.
+//! linking's own, by the same code: [`link`](super::link) is the same reading of every file with every file's facts given.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
