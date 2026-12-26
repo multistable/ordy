@@ -7,9 +7,8 @@ use std::path::Path;
 
 use graph::{Declaring, Direction, Graph, Snapshot};
 use ports::{
-    Cache, Caches, Changes, Entry, NotATree, Parser, Projects, ReadThrough, RecordingFile,
-    Recordings, RecordingsError, Revisions, Stamp, Tree, TreeError, TreePath, WorkingTrees,
-    read_through,
+    Cache, Caches, Changes, Entry, NotATree, Parser, Projects, ReadThrough, Recordings,
+    RecordingsError, Revisions, Stamp, Tree, TreeError, TreePath, WorkingTrees, read_through,
 };
 
 use super::asked::Asked;
@@ -22,7 +21,7 @@ use crate::check::{Judged, Named, Unjudged};
 use crate::compatible::{Checked, Unchecked};
 use crate::drafted::Draft;
 use crate::flat::{Frozen, Unfrozen};
-use crate::impact::{Asking, Impacting};
+use crate::impact::{Asking, Impacted, Unimpacted};
 use crate::migrated::{Migrated, Text, Unmigrated};
 use crate::profile::Profile;
 use crate::question::{
@@ -69,7 +68,7 @@ impl Recordings for NoRecordings {
         None
     }
 
-    fn read(&self, file: &Path) -> Result<RecordingFile, RecordingsError> {
+    fn read(&self, file: &Path) -> Result<::impact::Recording, RecordingsError> {
         Err(RecordingsError::Absent {
             file: file.to_path_buf(),
         })
@@ -480,7 +479,7 @@ where
         self.judged(asked, base, named)
     }
 
-    fn impacting(&self, asked: &Asked, asking: &Asking<'_>) -> Impacting {
+    fn impact(&self, asked: &Asked, asking: &Asking<'_>) -> Result<Impacted, Unimpacted> {
         self.impacted(asked, asking)
     }
 }

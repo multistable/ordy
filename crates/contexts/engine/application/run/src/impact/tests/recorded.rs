@@ -9,8 +9,8 @@ use std::time::{Duration, UNIX_EPOCH};
 use impact::{Actor, Ran, Recorded, Recording};
 use parse_ruff::Ruff;
 use ports::{
-    MemoryCaches, MemoryFolders, MemoryProjects, MemoryRevisions, MemoryTree, Place, RecordingFile,
-    Recordings, RecordingsError, Revision, Stamp, TreePath,
+    MemoryCaches, MemoryFolders, MemoryProjects, MemoryRevisions, MemoryTree, Place, Recordings,
+    RecordingsError, Revision, Stamp, TreePath,
 };
 
 use super::{SHOP, owed, these, with};
@@ -18,7 +18,7 @@ use crate::build::Threads;
 use crate::check::tests::{FOLDER, commit, engine, engine_of, tree};
 use crate::engine::{Asked, Building, Engine, Outside};
 use crate::impact::answer::RecordingRead;
-use crate::impact::{Asking, Ground, Impacted, Impacting, Input, Unrecorded};
+use crate::impact::{Asking, Ground, Impacted, Input, Unimpacted, Unrecorded};
 
 /// How many seconds an hour holds.
 pub(super) const HOUR: i64 = 3600;
@@ -31,8 +31,8 @@ impl Recordings for Given {
         Some(stamp(1))
     }
 
-    fn read(&self, _: &Path) -> Result<RecordingFile, RecordingsError> {
-        self.0.clone().map(RecordingFile::from)
+    fn read(&self, _: &Path) -> Result<Recording, RecordingsError> {
+        self.0.clone()
     }
 
     fn reader(&self) -> u32 {
@@ -40,22 +40,22 @@ impl Recordings for Given {
     }
 }
 
-/// Gives one file of the size that it holds, written at the epoch, read by the reader of the number that it holds, and counts how many times it is read.
+/// Gives one file of the size that it holds, written at the epoch, and counts how many times it is read.
 #[derive(Clone)]
-struct Counted(RecordingFile, Arc<AtomicUsize>, u64, u32);
+struct Counted(Recording, Arc<AtomicUsize>, u64);
 
 impl Recordings for Counted {
     fn stamp(&self, _: &Path) -> Option<Stamp> {
         Some(stamp(self.2))
     }
 
-    fn read(&self, _: &Path) -> Result<RecordingFile, RecordingsError> {
+    fn read(&self, _: &Path) -> Result<Recording, RecordingsError> {
         self.1.fetch_add(1, Ordering::SeqCst);
         Ok(self.0.clone())
     }
 
     fn reader(&self) -> u32 {
-        self.3
+        1
     }
 }
 
@@ -281,8 +281,8 @@ fn a_default_input_and_a_path_that_the_run_used_are_grounds_and_the_tests_owed_a
 #[test]
 fn a_recording_is_read_once_for_each_stamp_of_its_file() {
     let read = Arc::new(AtomicUsize::new(0));
-    let (answering, file) = (answering(&read), opened().into());
-    let answer = |size| answering(&file, (size, 1), None).outcome.unwrap();
+    let answering = answering(&read);
+    let answer = |size| answering(size).unwrap();
 
     let first = answer(1);
     let second = answer(1);
@@ -303,10 +303,8 @@ pub(super) fn opened() -> Recording {
     )
 }
 
-/// Returns what runs the change that edits `shop/rates.yaml`, in a tree that stands at a place, over caches in memory begun a day after the epoch that each run shares: given a file of a recording, written at the epoch, the size of its file and the number of the reader that reads it, and the test asked about, where one is; `read` counts each time that a file is read.
-pub(super) fn answering(
-    read: &Arc<AtomicUsize>,
-) -> impl Fn(&RecordingFile, (u64, u32), Option<&str>) -> Impacting + use<> {
+/// Returns what runs the change that edits `shop/rates.yaml`, in a tree that stands at a place, over caches in memory begun a day after the epoch that each run shares: given the size of the file of the recording [`opened`], written at the epoch; `read` counts each time that the file is read.
+fn answering(read: &Arc<AtomicUsize>) -> impl Fn(u64) -> Result<Impacted, Unimpacted> + use<> {
     let base = with(&SHOP, "shop/rates.yaml", "rate: 1\n");
     let head = with(&base, "shop/rates.yaml", "rate: 2\n");
     let history = MemoryRevisions::new()
@@ -321,7 +319,7 @@ pub(super) fn answering(
     let working = tree(Revision::Working, &head).standing_at(place);
     let caches = MemoryCaches::new().begun_at(UNIX_EPOCH + Duration::from_hours(24));
     let read = Arc::clone(read);
-    move |file: &RecordingFile, (size, reader): (u64, u32), test: Option<&str>| {
+    move |size: u64| {
         let outside = Outside {
             trees: MemoryFolders::new()
                 .with(FOLDER, working.clone())
@@ -331,13 +329,13 @@ pub(super) fn answering(
             caches: caches.clone(),
             threads: Threads::ONE,
         };
-        let counted = Counted(file.clone(), Arc::clone(&read), size, reader);
+        let counted = Counted(opened(), Arc::clone(&read), size);
         let engine = Building::new(outside).recorded_by(counted);
         let asking = Asking {
             recording: Some(Path::new("run.jsonl")),
-            ..Asking::of(None, test)
+            ..Asking::of(None, None)
         };
-        engine.impacting(&Asked::at(FOLDER), &asking)
+        engine.impact(&Asked::at(FOLDER), &asking)
     }
 }
 

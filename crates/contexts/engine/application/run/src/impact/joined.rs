@@ -15,8 +15,8 @@ use crate::question::{hop, sure};
 use crate::resolve::Resolved;
 
 use super::answer::{
-    Cause, Deprecation, End, Ground, Impacted, Input, Link, Owed, Owing, RecordingRead, Unimpacted,
-    Unrecorded, Widened, Widening,
+    Cause, End, Ground, Impacted, Input, Link, Owed, Owing, RecordingRead, Unimpacted, Unrecorded,
+    Widened, Widening,
 };
 use super::asked;
 
@@ -32,8 +32,6 @@ pub(crate) type Against<'base, 'head> = (Alignment<'base, 'head>, BTreeSet<Strin
 pub(crate) struct Given {
     /// The recording, where one was given and reads.
     pub(crate) read: Option<Recording>,
-    /// The recording, where its file states a deprecated version.
-    pub(crate) deprecation: Option<Deprecation>,
     /// Why no recording explains the change, where none does.
     pub(crate) unrecorded: Option<Unrecorded>,
 }

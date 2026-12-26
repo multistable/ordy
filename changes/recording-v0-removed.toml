@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+kind = "removed"
+breaks = true
+surfaces = ["recording.v0", "ordy impact"]
+text = "`recording.v0` is removed: the published reader and `ordy impact --recording` read version 1 alone. This affects a recorder of one's own that still writes version 0: `ordy impact` meets its file as it meets one of any other version that it does not read, so that the decision is `everything`, on the ground `unrecorded`, nothing is refused and nothing is written on standard error; and the published reader refuses it as of a version that it does not read. Such a recorder is to write `format_version` 1, whose fields are the same."

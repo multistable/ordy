@@ -47,4 +47,4 @@ pub use schema::{
     Before, DESCRIPTION_SCHEMA, Generated, OUTPUT_SCHEMA, Owed, REGISTRY, REGISTRY_SCHEMA,
     description_schema, generated, output_schema, owed, registry, registry_schema,
 };
-pub use text::{plain, quoted};
+pub use text::plain;

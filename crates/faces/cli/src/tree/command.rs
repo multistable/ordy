@@ -35,9 +35,6 @@ pub const OPTIONS: [(&str, &str); 3] = [
 /// What a leaf gives when it runs: its outcome, and the commands that may follow.
 pub type Ran = (Outcome, Vec<NextAction>);
 
-/// What a leaf that writes notes gives when it runs: what it ran to, and each note for standard error, one line each with no line feed, which no output holds (1.4 of `docs/spec/output.md`).
-pub type Noted = (Ran, Vec<String>);
-
 /// How a leaf's own words become its arguments, by name.
 pub type Resolve = fn(&[String]) -> Map<String, Value>;
 
@@ -59,7 +56,7 @@ pub struct Asking<'a> {
 }
 
 /// How a leaf that asks runs: with what it is handed, and with its arguments.
-type Asks = dyn Fn(Asking<'_>, Map<String, Value>) -> Noted + Send + Sync;
+type Asks = dyn Fn(Asking<'_>, Map<String, Value>) -> Ran + Send + Sync;
 
 /// A leaf of the tree as the program holds it: what it declares, how its words become arguments, how it runs, and a command line that provokes each refusal it lists.
 #[derive(Clone)]
@@ -105,22 +102,6 @@ impl Command {
         leaf: Leaf,
         resolve: Resolve,
         run: impl Fn(Asking<'_>, Map<String, Value>) -> Ran + Send + Sync + 'static,
-    ) -> Self {
-        Self::noting(leaf, resolve, move |asking, args| {
-            (run(asking, args), Vec::new())
-        })
-    }
-
-    /// Returns the command of a leaf that asks, as [`Command::asking`] does, whose `run` gives each note for standard error beside what it ran to.
-    ///
-    /// It is the command of a leaf whose run may say something that no
-    /// output holds, as `impact` says that the recording that it read is of a
-    /// deprecated version.
-    #[must_use]
-    pub fn noting(
-        leaf: Leaf,
-        resolve: Resolve,
-        run: impl Fn(Asking<'_>, Map<String, Value>) -> Noted + Send + Sync + 'static,
     ) -> Self {
         Self {
             leaf,
@@ -221,9 +202,9 @@ impl Command {
         (self.resolve)(words)
     }
 
-    /// Runs the leaf with what `asking` hands it and with `args`, the arguments that its own words gave, and returns what it gives, with each note for standard error.
+    /// Runs the leaf with what `asking` hands it and with `args`, the arguments that its own words gave, and returns what it gives.
     #[must_use]
-    pub fn run(&self, asking: Asking<'_>, args: Map<String, Value>) -> Noted {
+    pub fn run(&self, asking: Asking<'_>, args: Map<String, Value>) -> Ran {
         (self.run)(asking, args)
     }
 }

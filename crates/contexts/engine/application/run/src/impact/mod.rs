@@ -17,8 +17,8 @@ mod touched;
 mod tests;
 
 pub use answer::{
-    Asking, Cause, Deprecation, End, Ground, Impacted, Impacting, Input, Link, Owed, Owing,
-    RecordingRead, Sought, Unimpacted, Unrecorded, Widened, Widening,
+    Asking, Cause, End, Ground, Impacted, Input, Link, Owed, Owing, RecordingRead, Sought,
+    Unimpacted, Unrecorded, Widened, Widening,
 };
 pub(crate) use asked::path;
 pub(crate) use joined::{Against, Given, impacted};

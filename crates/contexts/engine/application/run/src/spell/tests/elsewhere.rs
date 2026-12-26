@@ -7,7 +7,7 @@ use crate::compatible::{Checked, Unchecked};
 use crate::drafted::Draft;
 use crate::engine::{Asked, Engine, Unanswered};
 use crate::flat::{Frozen, Unfrozen};
-use crate::impact::{Asking, Impacting};
+use crate::impact::{Asking, Impacted, Unimpacted};
 use crate::migrated::{Migrated, Unmigrated};
 use crate::profile::Profile;
 use crate::question::{Chain, Members, Question, Unasked};
@@ -71,8 +71,8 @@ impl Engine for Elsewhere {
         Err(Unresolved::of(Self::unknown(), Side::Head).into())
     }
 
-    fn impacting(&self, _: &Asked, _: &Asking<'_>) -> Impacting {
-        Err(Unresolved::of(Self::unknown(), Side::Head).into()).into()
+    fn impact(&self, _: &Asked, _: &Asking<'_>) -> Result<Impacted, Unimpacted> {
+        Err(Unresolved::of(Self::unknown(), Side::Head).into())
     }
 }
 

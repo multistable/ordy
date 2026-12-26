@@ -10,13 +10,10 @@
 
 use serde_json::{Value, json};
 
-use super::recorded::{DEPRECATED_RECORDING_VERSION, RECORDING_VERSION, Use};
+use super::recorded::{RECORDING_VERSION, Use};
 
 /// The committed JSON Schema of a line of a recording, version 1, as its file holds it.
 pub const RECORDING_SCHEMA: &str = include_str!("../../schemas/recording.v1.json");
-
-/// The committed JSON Schema of a line of a recording of version 0, deprecated, as its file holds it.
-pub const DEPRECATED_RECORDING_SCHEMA: &str = include_str!("../../schemas/recording.v0.json");
 
 /// The dialect that the schema is written in.
 const DIALECT: &str = "https://json-schema.org/draft/2020-12/schema";
@@ -52,17 +49,7 @@ fn named(key: &str, says: &str, never: &[&str]) -> Value {
 /// Returns the JSON Schema of a line of a recording, version 1.
 #[must_use]
 pub fn recording_schema() -> Value {
-    schema_of(RECORDING_VERSION)
-}
-
-/// Returns the JSON Schema of a line of a recording of version 0, deprecated: version 1's, with its version.
-#[must_use]
-pub fn deprecated_recording_schema() -> Value {
-    schema_of(DEPRECATED_RECORDING_VERSION)
-}
-
-/// Returns the JSON Schema of a line of a recording of `version`, whose fields are the same in each version.
-fn schema_of(version: u32) -> Value {
+    let version = RECORDING_VERSION;
     let places = json!({ "type": "array", "items": { "type": "integer", "minimum": 0 } });
     let uses: serde_json::Map<String, Value> = Use::ALL
         .iter()
