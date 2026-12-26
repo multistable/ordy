@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The engine in memory, the engine that builds the graph asked over the in-memory forms of the ports, and what a question is asked of; `refused.rs`, each refusal of a working tree; `marked.rs`, the external packages of the standard library; `questions.rs`, the questions `why`, `reach` and `dependents`; `kept.rs`, what a profile keeps for the next run; `kept_graph.rs` and `kept_stamps.rs`, the graph that a run takes from the last run of its place, and when it does not; `contracts.rs`, what a check in the compatible reading reads, and the graph that it keeps apart.
+//! The engine in memory, the engine that builds the graph asked over the in-memory forms of the ports, and what a question is asked of; `refused.rs`, each refusal of a working tree; `marked.rs`, the external packages of the standard library; `questions.rs`, the questions `why`, `reach` and `dependents`; `kept.rs`, what a profile keeps for the next run; `kept_graph.rs` and `kept_stamps.rs`, the graph that a run takes from the last run of its place, and when it does not; `contracts.rs`, what a check in the compatible reading reads, and the graph that it keeps apart; `typical.rs`, what a profile says of a typical change.
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
@@ -31,6 +31,7 @@ mod possible;
 mod questions;
 mod refused;
 mod revisions;
+mod typical;
 
 /// Returns a profile of `source` source files and nothing else.
 fn of(source: u64) -> Profile {

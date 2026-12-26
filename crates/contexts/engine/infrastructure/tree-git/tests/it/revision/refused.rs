@@ -17,7 +17,7 @@ use crate::room::room;
 
 /// Returns a clone of `folder`, named `name` in its home, made through
 /// the protocol of files with `options` and no checkout.
-fn cloned(folder: &Folder, name: &str, options: &[&str]) -> std::path::PathBuf {
+pub(super) fn cloned(folder: &Folder, name: &str, options: &[&str]) -> std::path::PathBuf {
     let into = folder.home().join(name);
     let from = format!("file://{}", folder.path().display());
     let mut words: Vec<&OsStr> = ["clone", "--quiet", "--no-checkout"]

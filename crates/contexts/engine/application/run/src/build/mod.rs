@@ -7,7 +7,8 @@
 //! each file read ahead by `facts.rs` on the engine's readers, `readers.rs`, as many as `threads.rs` holds,
 //! `link.rs` the codebase's roots and the codebase linked under them, each
 //! file of the kind that the graph reads from its path, into the content of
-//! a graph, `profiled.rs` the profile of the frozen graph, `kept/` the
+//! a graph, `profiled.rs` the profile of the frozen graph and what it says
+//! of a typical change, `kept/` the
 //! graph kept for the next run of the tree's place, and taken where the key
 //! of what linking read is the same, and `overlaid.rs` a head's graph
 //! written from its base's.
@@ -36,7 +37,7 @@ pub(crate) use listed::{Listed, Said, listed, standing};
 #[cfg(test)]
 pub(crate) use overlaid::refusing_overlays;
 pub(crate) use overlaid::{Base, overlaid};
-pub(crate) use profiled::profiled;
+pub(crate) use profiled::{profiled, typical};
 #[cfg(test)]
 pub(crate) use read::Stated;
 #[cfg(test)]

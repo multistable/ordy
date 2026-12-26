@@ -7,6 +7,7 @@ use formats::{
 };
 
 use facts::ContentId;
+use impact::{Quartiles, Typical, Unknown};
 use ports::Revision;
 
 use crate::engine::{Asked, Engine};
@@ -167,6 +168,30 @@ pub(super) fn spelled(profile: &Profile, version: &str) -> formats::Profile {
             cut_at_bound: unread.cut_at_bound(),
         },
         unresolved: Bounded::of(profile.unresolved().iter().map(unresolved).collect()),
+        impact: profile.impact().map(typical),
+    }
+}
+
+/// Returns `impact` as the published profile writes what it says of a typical change.
+fn typical(impact: &Typical) -> formats::Typical {
+    let affect = match impact.affect {
+        Ok(Quartiles {
+            lower,
+            median,
+            upper,
+        }) => formats::Affect::Quartiles {
+            lower_quartile: lower,
+            median,
+            upper_quartile: upper,
+        },
+        Err(Unknown::NoTests) => formats::Affect::Unknown(formats::Unknown::NoTests),
+        Err(Unknown::Cut) => formats::Affect::Unknown(formats::Unknown::Cut),
+        Err(Unknown::Few) => formats::Affect::Unknown(formats::Unknown::Few),
+    };
+    formats::Typical {
+        changes: impact.changes,
+        tests: impact.tests,
+        affect,
     }
 }
 

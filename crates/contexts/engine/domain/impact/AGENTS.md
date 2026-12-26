@@ -1,5 +1,5 @@
 Which tests a change owes: a selection, why each test is in it, and the policy that may only widen it.
-A crate of the engine's `domain`. Of what its line names it holds the tests that a change owes by the graph, each with why and its chain, what pulls them, and the touched files that no test reaches; a recording, asked by path, whose uses the stage `recorded` joins to the walk; the grounds as data, the default inputs, the ceiling and how long a recording stays fresh; and a repository's own policy of selection as data, whose stage only widens. It depends on `graph` alone, and its tests on the reference model.
+A crate of the engine's `domain`. Of what its line names it holds the tests that a change owes by the graph, each with why and its chain, what pulls them, and the touched files that no test reaches; a recording, asked by path, whose uses the stage `recorded` joins to the walk; the grounds as data, the default inputs, the ceiling and how long a recording stays fresh; and a repository's own policy of selection as data, whose stage only widens. It says too how many tests a typical change can affect. It depends on `graph` alone, and its tests on the reference model.
 
 ## Rules
 
@@ -32,17 +32,18 @@ Owns:
 - **group**: the group of a default input, `Group`.
 - **policy**: a repository's own policy of selection, `Policy`, its entries, `Declared`, `Owes` and `StandsFor`, the paths an entry holds, `Paths`, what a path stands for, `Stand`, and what its stage adds, `Staged`.
 - **parts**: the text of a recording's paths and its ends, marks and places, which a cache lays out, `Parts`.
+- **typical**: what a profile says of a typical change, `Typical`: the `Quartiles` of the tests that the last `Changes` of a history can affect, or why that is `Unknown`.
 
 Reads from below: graph, base, head, alignment, difference, edge, certain, possible, point, hop word, mechanism, route, witness and test module, as [`graph`](../graph/AGENTS.md) defines them.
 
-Reads from the specification: start, owed, chain, cause, untested, may load any file, ground, default input, ceiling and fresh, as [`docs/spec/impact.md`](../../../../../docs/spec/impact.md) defines them.
+Reads from the specification: start, owed, chain, cause, untested, may load any file, ground, default input, ceiling and fresh, as [`docs/spec/impact.md`](../../../../../docs/spec/impact.md) defines them; a change that counts, can affect and the quartiles, as section 13 of [`docs/spec/profile.md`](../../../../../docs/spec/profile.md) does.
 
 Never says: rule, breach, verdict; reads, of a use, which is opened, loaded, listed or checked; a test runner's name.
 
 ## Commands
 
 ```sh
-cargo nextest run -p ordy-impact  # the selection against the model's, and a case for each end
+cargo nextest run -p ordy-impact  # the selection against the model's, a case for each end, and a typical change
 cargo test --doc -p ordy-impact  # the doc example
 ```
 

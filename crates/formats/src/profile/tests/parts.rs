@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The roots, the imports and the cycles that only possible edges close, as a reader reads them and refuses what does not hold together; and, in `unresolved.rs`, the graph's digest and the calls whose names their files do not work out.
+//! The roots, the imports and the cycles that only possible edges close, as a reader reads them and refuses what does not hold together; in `unresolved.rs`, the graph's digest and the calls whose names their files do not work out; and in `typical.rs`, what a profile says of a typical change.
 
 use serde_json::{Value, json};
 
 use super::example::{DETAIL, Plant, drop_at_the_top, example, planted, refused_at, whole};
 use crate::{Listed, Possible, Profile, RootSource};
 
+mod typical;
 mod unresolved;
 
 /// A profile with the roots, the imports and the cycles that only possible edges close reads back as it was written.

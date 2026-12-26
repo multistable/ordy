@@ -1,0 +1,147 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! A typical change by hand: the quartiles of one, two, three, four and sixty counts; which commits are changes that count; and the bounds of the reading, with what each end says.
+
+use graph::{Builder, Certainty, Graph, Head, Kind, Loads, Snapshot};
+
+use super::{Changes, Quartiles, Unknown, quartiles};
+
+/// Returns the quartiles of `counts`, the least first.
+fn told(counts: &[u64]) -> [u64; 3] {
+    let Quartiles {
+        lower,
+        median,
+        upper,
+    } = quartiles(counts.to_vec());
+    [lower, median, upper]
+}
+
+/// Returns the graph of `rates.py` and `tax.py`, and of `tests`, each of which imports `rates.py`.
+fn kept(tests: &[&str]) -> Snapshot {
+    let mut builder = Builder::default();
+    builder.file("rates.py", Kind::Source);
+    builder.file("tax.py", Kind::Source);
+    for test in tests {
+        builder.file(test, Kind::Test);
+        let loads = (Certainty::Certain, Loads::AtImport);
+        builder.edge(test, "rates.py", loads.0, loads.1, "import statement", None);
+    }
+    Snapshot::open(builder.freeze().unwrap().into_bytes()).unwrap()
+}
+
+/// Returns what `changes` say, the history cut.
+fn cut(mut changes: Changes<'_, '_>) -> super::Typical {
+    changes.cut();
+    changes.typical()
+}
+
+/// Returns `paths` as the paths of a commit.
+fn commit(paths: &[&str]) -> Vec<String> {
+    paths.iter().map(|path| (*path).to_owned()).collect()
+}
+
+/// Each quartile is the count at the rank of its quarter of the counts, rounded up, so the median of an even number is the lower of the two in the middle.
+///
+/// Scenario: the quartiles of one count, of two, of three and of four, each given out of order, and of the sixty counts 1 to 60, given from the most.
+///
+/// Expected behavior:
+/// - of `7`, all three are `7`;
+/// - of `9, 3`, they are `3`, `3` and `9`;
+/// - of `5, 1, 3`, `1`, `3` and `5`;
+/// - of `4, 2, 1, 3`, `1`, `2` and `3`;
+/// - of 1 to 60, `15`, `30` and `45`: the 15th, the 30th and the 45th.
+#[test]
+fn each_quartile_is_the_count_at_the_rank_of_its_quarter_rounded_up() {
+    let sixty: Vec<u64> = (1..=60).rev().collect();
+
+    assert_eq!(told(&[7]), [7, 7, 7]);
+    assert_eq!(told(&[9, 3]), [3, 3, 9]);
+    assert_eq!(told(&[5, 1, 3]), [1, 3, 5]);
+    assert_eq!(told(&[4, 2, 1, 3]), [1, 2, 3]);
+    assert_eq!(told(&sixty), [15, 30, 45]);
+}
+
+/// A commit is a change that counts where the head holds one of its files as a source file, and a change counts the tests that can load any of its files.
+///
+/// Scenario: on the graph of `rates.py`, `tax.py` and `test_rates.py`, which imports `rates.py`, five commits are read: one of `rates.py`; one of `test_rates.py` alone; one of no file, as a commit that deletes alone gives; one of `README.md` and `gone.py`, which the head does not hold; and one of `tax.py` and `test_rates.py`.
+///
+/// Expected behavior:
+/// - the first and the last are the changes, each affected by the one test, the last through the test itself;
+/// - two changes are too few: the history whole, they say `few`, and cut, `cut`, each with the two changes and the one test.
+#[test]
+fn a_commit_is_a_change_where_the_head_holds_one_of_its_files_as_a_source_file() {
+    let kept = kept(&["test_rates.py"]);
+    let head: Graph<'_, Head> = Graph::of(&kept);
+    let mut changes = Changes::new(&head);
+    let read = [
+        commit(&["rates.py"]),
+        commit(&["test_rates.py"]),
+        commit(&[]),
+        commit(&["README.md", "gone.py"]),
+        commit(&["tax.py", "test_rates.py"]),
+    ];
+
+    for paths in &read {
+        assert!(changes.read(paths).is_continue());
+    }
+
+    assert_eq!(changes.affected(), [1, 1]);
+    let whole = changes.typical();
+    assert_eq!(
+        (whole.changes, whole.tests, whole.affect),
+        (2, 1, Err(Unknown::Few))
+    );
+    let cut = cut(changes);
+    assert_eq!(
+        (cut.changes, cut.tests, cut.affect),
+        (2, 1, Err(Unknown::Cut))
+    );
+}
+
+/// The reading breaks at the sixtieth change or at the thousandth commit, ten changes are told whether the history is cut or not, and a head with no test module says so first.
+///
+/// Scenario: on the graph with its test, sixty commits of `rates.py` are read; then, afresh, a thousand commits of no file; then ten commits of `tax.py`, the history cut after them, and nine; and on the graph with no test, twelve commits of `rates.py`.
+///
+/// Expected behavior:
+/// - the sixtieth change breaks the reading, and the sixty say `1`, `1` and `1`;
+/// - the thousandth commit breaks it, with no change, which is `few`;
+/// - ten changes of a cut history say `0`, `0` and `0`, and nine say `cut`;
+/// - twelve changes on a head with no test module say `no_tests`, with no test.
+#[test]
+fn the_reading_breaks_at_sixty_changes_or_a_thousand_commits() {
+    let (tested, untested) = (kept(&["test_rates.py"]), kept(&[]));
+    let (head, bare): (Graph<'_, Head>, Graph<'_, Head>) =
+        (Graph::of(&tested), Graph::of(&untested));
+    let read = |graph, paths: &[&str], times: usize| {
+        let mut changes = Changes::new(graph);
+        let broke: Vec<bool> = (0..times)
+            .map(|_| changes.read(&commit(paths)).is_break())
+            .collect();
+        (changes, broke.iter().position(|broke| *broke))
+    };
+    let every = |count| {
+        Ok(Quartiles {
+            lower: count,
+            median: count,
+            upper: count,
+        })
+    };
+
+    let (sixty, broke) = read(&head, &["rates.py"], 60);
+    assert_eq!((broke, sixty.typical().affect), (Some(59), every(1)));
+    let (empty, broke) = read(&head, &[], 1_000);
+    assert_eq!(
+        (broke, empty.typical().affect),
+        (Some(999), Err(Unknown::Few))
+    );
+    let (ten, nine) = (
+        read(&head, &["tax.py"], 10).0,
+        read(&head, &["tax.py"], 9).0,
+    );
+    assert_eq!(cut(ten).affect, every(0));
+    assert_eq!(cut(nine).affect, Err(Unknown::Cut));
+    let bare = cut(read(&bare, &["rates.py"], 12).0);
+    assert_eq!(
+        (bare.changes, bare.tests, bare.affect),
+        (12, 0, Err(Unknown::NoTests))
+    );
+}

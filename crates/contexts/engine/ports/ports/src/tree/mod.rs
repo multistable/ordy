@@ -7,9 +7,10 @@
 //! the files a tree is, `changes.rs` what changed between two trees,
 //! `ends.rs` the reading of a file but for its line ends,
 //! `error.rs` each request that cannot be answered, `memory.rs` the
-//! in-memory form, and `through.rs` the reading of a tree through its
-//! links, from its entries alone, which no adapter does: the application
-//! reads a codebase from it.
+//! in-memory form, `walked.rs` how a walk along a history's first parents
+//! ended, and `through.rs` the reading of a tree through its links, from
+//! its entries alone, which no adapter does: the application reads a
+//! codebase from it.
 
 mod changes;
 mod ends;
@@ -22,6 +23,7 @@ mod place;
 mod port;
 mod revision;
 mod through;
+mod walked;
 
 #[cfg(test)]
 mod tests;
@@ -37,3 +39,4 @@ pub use place::{Place, SETTLED, Stamp, nanoseconds};
 pub use port::{DefaultBase, OFFERED, ORIGIN, Revisions, Tree, WorkingTrees};
 pub use revision::Revision;
 pub use through::{LeftOut, NotATree, NotThrough, ReadThrough, Standing, read_through};
+pub use walked::Walked;

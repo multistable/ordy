@@ -8,7 +8,8 @@
 //! machine; `merged.rs` the commits that a check is asked between; `made.rs` when a commit was made; `refused.rs` the
 //! histories that are cut, the names that name nothing, the objects
 //! that a repository does not hold, and which refusal is given where a
-//! revision both lacks an object and records a refused path. `objects.rs` writes the objects that
+//! revision both lacks an object and records a refused path; `walked.rs`
+//! the walk back along the first parents. `objects.rs` writes the objects that
 //! `git` itself would not.
 
 mod guarded;
@@ -19,5 +20,6 @@ mod named;
 mod objects;
 mod odd;
 mod refused;
+mod walked;
 
 pub(crate) use objects::{recorded, tree_of, written};

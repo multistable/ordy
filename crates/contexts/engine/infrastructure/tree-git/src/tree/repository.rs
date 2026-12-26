@@ -286,6 +286,14 @@ impl Revisions for Repository {
         self.inner.is_shallow().unwrap_or(false)
     }
 
+    fn first_parents(
+        &self,
+        name: &str,
+        each: &mut dyn FnMut(Vec<String>) -> std::ops::ControlFlow<()>,
+    ) -> ports::Walked {
+        crate::revision::first_parents(&self.inner, name, each)
+    }
+
     fn default_base(&self) -> Result<ports::DefaultBase, TreeError> {
         crate::revision::default_base(&self.inner)
     }

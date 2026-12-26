@@ -4,8 +4,8 @@
 use std::fmt::Write as _;
 
 use formats::{
-    Bounded, Listed, NotThrough, Outcome, Output, Profile, Project, Revision, RootSource, Why,
-    plain,
+    Affect, Bounded, Listed, NotThrough, Outcome, Output, Profile, Project, Revision, RootSource,
+    Typical, Unknown, Why, plain,
 };
 
 /// How many files of one list the rendering shows, at most.
@@ -28,6 +28,32 @@ fn grouped(number: u64) -> String {
 fn counted(number: u64, one: &str, many: &str) -> String {
     let what = if number == 1 { one } else { many };
     format!("{} {what}", grouped(number))
+}
+
+/// Returns the line that says how many tests a typical change can affect, or why that is not known.
+fn typical(impact: &Typical) -> String {
+    let (merged, needed) = (
+        counted(impact.changes, "merged change", "merged changes"),
+        run::NEEDED,
+    );
+    match &impact.affect {
+        Affect::Quartiles { median, .. } => format!(
+            "  a typical change can affect {} of {} (last {merged})\n",
+            grouped(*median),
+            counted(impact.tests, "test module", "test modules"),
+        ),
+        Affect::Unknown(Unknown::Cut) => format!(
+            "  a typical change: not known, the history here is cut after {merged} to source files, and {needed} are needed\n"
+        ),
+        Affect::Unknown(Unknown::Few) => format!(
+            "  a typical change: not known, {merged} to source files {} found, and {needed} are needed\n",
+            if impact.changes == 1 { "was" } else { "were" },
+        ),
+        Affect::Unknown(Unknown::NoTests) => {
+            "  a typical change: not known, there is no test module\n".to_owned()
+        }
+        Affect::Unknown(Unknown::Other(_)) => "  a typical change: not known\n".to_owned(),
+    }
 }
 
 /// Writes the paths of `listed` to `text`, each on a line of its own after `margin`, the first [`SHOWN`] at most, and then how many more the list counts.
@@ -308,6 +334,9 @@ pub(crate) fn rendering(output: &Output) -> Option<String> {
         counted(profile.files.test, "test file", "test files"),
         grouped(profile.files.through_links),
     );
+    if let Some(impact) = &profile.impact {
+        text.push_str(&typical(impact));
+    }
     if let Some(largest) = &profile.cycles.largest {
         text.push_str("  the largest cycle:\n");
         list(&mut text, "    ", largest);

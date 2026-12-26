@@ -23,6 +23,10 @@
 //! only for files that may load any file, [`Widened`], with those files; and
 //! [`pulled`], how many tests each such file pulls on every change.
 //!
+//! [`Changes`] reads a history's last changes back from its head, and says
+//! of a [`Typical`] one how many tests it can affect, by its
+//! [`Quartiles`], or why that is [`Unknown`].
+//!
 //! # Examples
 //!
 //! ```
@@ -60,6 +64,7 @@ mod pulled;
 mod recording;
 mod seen;
 mod selection;
+mod typical;
 mod untested;
 mod walk;
 mod widened;
@@ -72,4 +77,5 @@ pub use pulled::pulled;
 pub use recording::{Actor, Parts, Ran, Recorded, Recording, Use, Used};
 pub use seen::{Touch, Touches};
 pub use selection::{Cause, Chains, Selection, select};
+pub use typical::{CHANGES, COMMITS, Changes, NEEDED, Quartiles, Typical, Unknown};
 pub use widened::{Widened, Widening};

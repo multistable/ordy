@@ -9,7 +9,8 @@ use graph::{
     Certainty, Followed, Found, Graph, Head, IMPORT_STATEMENT, Kind, Point, Rooted, Snapshot,
     StatedRoot,
 };
-use ports::{Reading, Revision};
+use impact::{Changes, Typical};
+use ports::{Reading, Revision, Revisions, TreeError, Walked};
 
 use super::link::Linked;
 use super::listed::Said;
@@ -251,6 +252,23 @@ pub(crate) fn profiled(
         .with_imports(imports)
         .with_possible(possible)
         .with_unresolved(unresolved(&graph, read))
+}
+
+/// Returns what the profile of `snapshot` says of a typical change, read back along the first parents from the commit that `name` names in `history`, which cannot be read further where it cannot be opened (section 13 of `docs/spec/profile.md`).
+pub(crate) fn typical<H: Revisions>(
+    history: Result<H, TreeError>,
+    name: &str,
+    snapshot: &Snapshot,
+) -> Typical {
+    let head: Graph<'_, Head> = Graph::of(snapshot);
+    let mut changes = Changes::new(&head);
+    let walked = history.map_or(Walked::Cut, |history| {
+        history.first_parents(name, &mut |paths| changes.read(&paths))
+    });
+    if walked == Walked::Cut {
+        changes.cut();
+    }
+    changes.typical()
 }
 
 /// Returns the digest of the graph that `snapshot` freezes, with what the
