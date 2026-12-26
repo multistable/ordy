@@ -2,4 +2,4 @@
 kind = "removed"
 breaks = true
 surfaces = ["recording.v0", "ordy impact"]
-text = "`recording.v0` is removed: the published reader and `ordy impact --recording` read version 1 alone. This affects a recorder of one's own that still writes version 0: `ordy impact` meets its file as it meets one of any other version that it does not read, so that the decision is `everything`, on the ground `unrecorded`, nothing is refused and nothing is written on standard error; and the published reader refuses it as of a version that it does not read. Such a recorder is to write `format_version` 1, whose fields are the same."
+text = "`recording.v0` is removed: `ordy impact` reads only recordings of version 1, whether `--recording` or the policy's `recording` gives them. This affects only a tool of your own that writes `format_version` 0; ordy's recorder, `ordy.recorder`, writes 1. Such a file is no longer used, so every test runs where anything changed, and no test is skipped by mistake. Write `format_version` 1 instead: the fields are the same."
