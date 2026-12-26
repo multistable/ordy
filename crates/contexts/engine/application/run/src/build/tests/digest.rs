@@ -62,7 +62,7 @@ fn two_trees_that_have_one_graph_have_one_digest() {
 
 /// Each thing that the graph holds, and each call not worked out and file not read whole beside it, moves the digest.
 ///
-/// Scenario: the shop is profiled as it is, and once with each of these: an import added to `shop/rates.py`; the import of `tests/test_orders.py` moved one line down; a file added that nothing loads; a blank line added before the call of `tests/test_open.py`, which moves the call and no statement of the graph; and `shop/rates.py` declaring the encoding `latin-1` on its first line, so that it is not admitted, where a comment on that line leaves the digest as it was.
+/// Scenario: the shop is profiled as it is, and once with each of these: an import added to `shop/rates.py`; the import of `tests/test_orders.py` moved one line down; a file added that nothing loads; a blank line added before the call of `tests/test_open.py`, which moves the call and no statement of the graph; and `shop/rates.py` declaring the encoding `utf-7` on its first line, so that it is not admitted, where a comment on that line leaves the digest as it was.
 ///
 /// Expected behavior:
 /// - the six digests are six.
@@ -75,7 +75,7 @@ fn each_thing_that_the_graph_holds_moves_the_digest() {
         with("tests/test_orders.py", "\nimport shop.orders\n"),
         with("shop/new.py", "NEW = 1\n"),
         with("tests/test_open.py", open),
-        with("shop/rates.py", "# -*- coding: latin-1 -*-\nRATE = 1\n"),
+        with("shop/rates.py", "# -*- coding: utf-7 -*-\nRATE = 1\n"),
     ];
 
     let digests: BTreeSet<[u8; 32]> = trees.iter().map(|files| digest(files, None)).collect();

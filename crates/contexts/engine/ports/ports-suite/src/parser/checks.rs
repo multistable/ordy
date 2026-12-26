@@ -23,8 +23,9 @@ pub(super) const REFUSED: &[u8] = b"def (\n";
 const VALID: &[u8] = "# -*- coding: utf-8 -*-\nx = '\u{e9}'\n".as_bytes();
 
 /// The file that the check reads of its own that declares an encoding
-/// other than UTF-8 on its first line, and whose bytes are UTF-8.
-pub(super) const ENCODED: &[u8] = b"# coding: latin-1\nimport os\n";
+/// other than UTF-8 on its first line, and whose bytes are UTF-8, a letter
+/// of two bytes among them.
+pub(super) const ENCODED: &[u8] = "# coding: latin-1\nx = '\u{e9}'\n".as_bytes();
 
 /// The file that the check reads of its own that declares an encoding
 /// other than UTF-8 on its second line, under a program line, and holds a
@@ -49,7 +50,7 @@ const OWN: [&[u8]; 6] = [
 /// bytes; `import os`, and on a second line a string that holds `é` and
 /// then, at offset 17, a byte that is not UTF-8; `def (`; a file that
 /// declares `utf-8` between `-*-` and holds `é`; a file that declares
-/// `latin-1` on its first line; and one that declares `latin-1` on its
+/// `latin-1` on its first line and holds `é`; and one that declares `latin-1` on its
 /// second, under a program line, and holds a byte that is not UTF-8. It
 /// checks that:
 ///
@@ -81,7 +82,8 @@ const OWN: [&[u8]; 6] = [
 /// What it does not hold, of a file of the caller's: that a file which
 /// declares an encoding is read as encoded. A parser that reads such a
 /// file's text passes where the bytes are UTF-8, since Python reads UTF-8
-/// under more names than `declared_encoding` holds; and where the bytes
+/// under more names than `declared_encoding` holds, and a file of ASCII
+/// alone as the same text in many encodings; and where the bytes
 /// are not, both answers pass, encoded and not UTF-8 from the offset.
 /// `parse-ruff`, the engine's parser, reads the declaration first, and
 /// answers encoded.

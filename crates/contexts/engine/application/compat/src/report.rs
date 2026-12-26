@@ -86,3 +86,25 @@ pub struct Report {
     /// the graph's files are its modules already.
     pub unseen: Unseen,
 }
+
+impl Report {
+    /// Returns the report with no contract judged, for the reason `why`: each
+    /// keeps its id, its name and its type alone, whatever it was answered.
+    #[must_use]
+    pub fn unjudged(mut self, why: &str) -> Self {
+        for contract in &mut self.contracts {
+            *contract = Checked {
+                id: std::mem::take(&mut contract.id),
+                name: std::mem::take(&mut contract.name),
+                kind: std::mem::take(&mut contract.kind),
+                verdict: Verdict::NotJudged(why.to_owned()),
+                pairs: Vec::new(),
+                cycles: Vec::new(),
+                undeclared: Vec::new(),
+                ignored: 0,
+                warnings: Vec::new(),
+            };
+        }
+        self
+    }
+}

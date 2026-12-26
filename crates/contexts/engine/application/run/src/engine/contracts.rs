@@ -18,6 +18,13 @@ use crate::compatible::{Checked, Unchecked};
 use crate::migrated::{Migrated, Unmigrated};
 use crate::question::{Unanswered, unanswered};
 
+mod unread;
+
+pub(super) use unread::UnreadFile;
+
+/// A file of contracts by its path, and what they are judged on: the graph, its roots' folders, in the order that stands for Python's path, and the file's options.
+type JudgedOn<'a, 'bytes> = (&'a str, &'a Graph<'bytes, Head>, &'a [String], &'a Options);
+
 impl<W, P, J, C, R> Building<W, P, J, C, R>
 where
     W: WorkingTrees,
@@ -78,7 +85,7 @@ where
         self.migrated_on(asked, &tree, file)
     }
 
-    /// Returns the check of the folder that `asked` names in the compatible reading, of `tree`, with the file of contracts that `file` names, or the first that holds them: the file read first, as import-linter reads it, so that a check with no contracts builds nothing; then the graph of the working tree there, which the contracts are judged on: the graph of a whole reading, taken or linked anew, where the tree's place keeps one under the roots given, so that a check keeps it for the reading after it as it would have been kept; else, or where that build is refused, every file listed and the facts read of those alone that the root packages' folders may hold and of every `__init__.py`. Either graph gives the same answer, so the answer never depends on what the cache keeps.
+    /// Returns the check of the folder that `asked` names in the compatible reading, of `tree`, with the file of contracts that `file` names, or the first that holds them: the file read first, as import-linter reads it, so that a check with no contracts builds nothing; then the graph of the working tree there, which the contracts are judged on: the graph of a whole reading, taken or linked anew, where the tree's place keeps one under the roots given, so that a check keeps it for the reading after it as it would have been kept; else, or where that build is refused, every file listed and the facts read of those alone that the root packages' folders may hold and of every `__init__.py`. Either graph gives the same answer, so the answer never depends on what the cache keeps. Where a file of the root packages was not read whole, no contract is judged.
     ///
     /// # Errors
     ///
@@ -100,7 +107,7 @@ where
             .roots_of((tree, &through), folder, asked.roots())
             .map_err(|unjudged| unconfigured(folder, unjudged))?;
         let listed = (entries.as_slice(), &through);
-        let (snapshot, _, linked) =
+        let (snapshot, said, linked) =
             self.built_checked(folder, (tree, listed), &roots, &packages)?;
         // The roots, in their order, stand for Python's path, on which grimp finds the root packages.
         let folders: Vec<String> = linked
@@ -110,12 +117,17 @@ where
             .map(|root| root.folder)
             .collect();
         let graph = Graph::<Head>::of(&snapshot);
+        let on = (file.as_str(), &graph, folders.as_slice(), &options);
         let report = compat::check(&graph, &folders, &options, self.readers()).map_err(|why| {
             Unchecked::Unread {
                 file: file.clone(),
                 why,
             }
         })?;
+        let report = match self.unread_of((tree, &said), on)? {
+            Some(unread) => report.unjudged(&unread.why),
+            None => report,
+        };
         Ok(Checked { file, report })
     }
 
@@ -124,7 +136,9 @@ where
     /// # Errors
     ///
     /// Those of [`Building::compatible`], as [`Unmigrated::Unchecked`];
-    /// [`Unchecked::Unread`] where the contracts migrate to no rules; and
+    /// [`Unchecked::Unread`] where the contracts migrate to no rules,
+    /// [`Unchecked::UnreadFile`] where a file of the root packages was not
+    /// read whole; and
     /// those of what is written, in the order of `migrating::texts`.
     fn migrated_on<T: Tree + Sync>(
         &self,
@@ -142,7 +156,7 @@ where
             .roots_of((tree, &through), folder, asked.roots())
             .map_err(|unjudged| Unchecked::from(unconfigured(folder, unjudged)))?;
         let listed = (entries.as_slice(), &through);
-        let (snapshot, _, linked) = self
+        let (snapshot, said, linked) = self
             .built_checked(folder, (tree, listed), &roots, &packages)
             .map_err(Unchecked::from)?;
         let folders: Vec<String> = linked
@@ -152,6 +166,10 @@ where
             .map(|root| root.folder)
             .collect();
         let graph = Graph::<Head>::of(&snapshot);
+        let on = (file.as_str(), &graph, folders.as_slice(), &options);
+        if let Some(UnreadFile { file, why }) = self.unread_of((tree, &said), on)? {
+            return Err(Unchecked::UnreadFile { file, why }.into());
+        }
         let migration =
             compat::migrate(&graph, &folders, &given).map_err(|why| Unchecked::Unread {
                 file: file.clone(),
@@ -164,6 +182,26 @@ where
             migration,
             texts,
         })
+    }
+
+    /// Returns the first file of the root packages of the contracts that `on` holds that was not read whole of `tree`, as `said` says of its codebase; none where each was.
+    ///
+    /// # Errors
+    ///
+    /// [`Unchecked::Unread`], where a root package is not found.
+    fn unread_of<T: Tree + Sync>(
+        &self,
+        (tree, said): (&T, &Said),
+        (file, graph, folders, options): JudgedOn<'_, '_>,
+    ) -> Result<Option<UnreadFile>, Unchecked> {
+        if said.not_admitted.is_empty() && said.capped.is_empty() {
+            return Ok(None);
+        }
+        let files = compat::read_files(graph, folders, options).map_err(|why| {
+            let file = file.to_owned();
+            Unchecked::Unread { file, why }
+        })?;
+        Ok(self.unread_file((tree, said), |path| files.contains(path)))
     }
 
     /// Returns the graph of `tree`, the tree at `folder`, whose entries and the reading through its links `listed` gives, that a check of the root packages whose folders `packages` holds judges, under the roots `given`: that of a whole reading, taken or linked anew, where the tree's place keeps one under those roots; else, or where that build is refused, that of the files that the folders may hold and of every `__init__.py`.

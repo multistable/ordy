@@ -56,7 +56,7 @@ fn the_parser_in_memory_reads_each_file_by_its_content_alone() {
     let latin_1 = || ParseStatus::Encoded {
         encoding: "latin-1".to_owned(),
     };
-    let on_the_first_line: &[u8] = b"# coding: latin-1\nimport os\n";
+    let on_the_first_line: &[u8] = "# coding: latin-1\nx = '\u{e9}'\n".as_bytes();
     let on_the_second: &[u8] =
         b"#!/usr/bin/env python\n# -*- coding: latin-1 -*-\nword = 'caf\xe9'\n";
     let parser = MemoryParser::new(saying(ParseStatus::Valid))

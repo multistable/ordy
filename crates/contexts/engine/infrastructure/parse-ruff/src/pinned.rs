@@ -134,6 +134,7 @@ fn inputs() -> Vec<Vec<u8>> {
     .collect();
     inputs.push(b"import a\n\xff\xfe\n".to_vec());
     inputs.push(b"# -*- coding: latin-1 -*-\nimport a\n".to_vec());
+    inputs.push(b"# -*- coding: latin-1 -*-\nimport caf\xe9\n".to_vec());
     inputs.push(
         format!(
             "import a\nx = {}{}\nimport b\n",
@@ -287,7 +288,7 @@ const GUARDS: [&str; 7] = [
 
 /// What the extractor gives over the fixed inputs moves only with the extractor's number, as the pin beside `EXTRACTOR` holds them.
 ///
-/// Scenario: the inputs are the three goldens, the benchmark's sample, 34 cases each written to give a part of the facts (a main guard, its `elif` and its `else`, a declaration in a function's body and under a guard, a `try` clause that catches and one whose handler names a built-in that the file binds, a `for` loop's `else`, a file that installs names, a column past a character of two bytes, `utf-8` and `utf8` declared, `\r\n` line ends, and a folded string of each form, anchor and scope among them), bytes that are not UTF-8, a declared encoding, a statement past the bound of depth, a well-formed statement that holds every kind of token that weighs something at the bound and one unit past it, a statement that is not well formed that holds every character and word that weighs something at the bound and one unit past it, and 200 texts that seed 10 draws from the cases; the facts of each are written as Rust writes them for debugging, and sealed, each after its length.
+/// Scenario: the inputs are the three goldens, the benchmark's sample, 34 cases each written to give a part of the facts (a main guard, its `elif` and its `else`, a declaration in a function's body and under a guard, a `try` clause that catches and one whose handler names a built-in that the file binds, a `for` loop's `else`, a file that installs names, a column past a character of two bytes, `utf-8` and `utf8` declared, `\r\n` line ends, and a folded string of each form, anchor and scope among them), bytes that are not UTF-8, a declared encoding over bytes of ASCII alone and over others, a statement past the bound of depth, a well-formed statement that holds every kind of token that weighs something at the bound and one unit past it, a statement that is not well formed that holds every character and word that weighs something at the bound and one unit past it, and 200 texts that seed 10 draws from the cases; the facts of each are written as Rust writes them for debugging, and sealed, each after its length.
 ///
 /// Expected behavior:
 /// - where the digest differs from the pin's and `EXTRACTOR` is the pin's number, the test fails, naming both digests and the number, and gives the two ways on: a raise where a reading changed, or the line to write at the same number where none did, with the reason in the change;

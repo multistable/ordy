@@ -78,6 +78,8 @@ pub enum Reason {
     UnknownKey,
     /// A file that the change added or changed is not read whole.
     UnreadChange,
+    /// A file that what the command writes rests on is not read whole.
+    UnreadFile,
     /// The files that a command writes cannot be written where it writes them.
     UnwritableOutput,
     /// The test asked about is one that the policy's suite leaves out, so the command never judges whether a change owes it.
@@ -98,6 +100,16 @@ const NO_UNIT_IS_KNOWN: &str = "The selector holds a unit, and a question knows 
 /// The message of `holds_missing`: why a query lists no missing name.
 const MISSING_NAMES: &str =
     "The selector holds missing names, which a query does not list, since no edge reaches one.";
+
+/// The message of `unread_file`: why nothing is written.
+const NOTHING_WRITTEN_FROM_IT: &str =
+    "A file whose imports the command writes from was not read whole, so nothing was written.";
+
+/// The fix of `unread_file`: a file that is read whole.
+const MEND_THE_FILE: &str = "Mend the file that `file` names, as `why` says, so that it is read whole, as UTF-8 text that Python's grammar reads within the caps, and ask again.";
+
+/// The fix of `invalid_point`: the points that there are.
+const A_POINT: &str = "Give `at-import`, `loaded` or `mentioned`, or leave the point out.";
 
 /// The fix of `names_nothing`: a name of the codebase, one offered first, and how each sort of name is written.
 const A_NAME_OF_THE_CODEBASE: &str = "Name a file, a folder, a unit or an external package of the codebase, or one that this refusal offers: a file or a folder by its path, `shop/orders.py` and not `shop.orders`; a unit as `unit:` and its name; an external package as `ext:` and its name, as `ext:requests`.";
@@ -139,7 +151,7 @@ const NO_FILE_THERE: &str =
 
 impl Reason {
     /// Every member of the registry, in the order of the sum.
-    pub const ALL: [Self; 37] = [
+    pub const ALL: [Self; 38] = [
         Self::UnknownCommand,
         Self::UnknownOption,
         Self::UnknownName,
@@ -171,6 +183,7 @@ impl Reason {
         Self::InvalidConfiguration,
         Self::UnknownKey,
         Self::UnreadChange,
+        Self::UnreadFile,
         Self::UnwritableOutput,
         Self::OutsideSuite,
         Self::AlreadyDeclared,
@@ -214,6 +227,7 @@ impl Reason {
             Self::InvalidConfiguration => "invalid_configuration",
             Self::UnknownKey => "unknown_key",
             Self::UnreadChange => "unread_change",
+            Self::UnreadFile => "unread_file",
             Self::UnwritableOutput => "unwritable_output",
             Self::OutsideSuite => "outside_suite",
             Self::AlreadyDeclared => "already_declared",
@@ -262,6 +276,7 @@ impl Reason {
             | Self::InvalidConfiguration
             | Self::UnknownKey
             | Self::UnreadChange
+            | Self::UnreadFile
             | Self::OutsideSuite => Code::InvalidInput,
             Self::UnreadableFolder
             | Self::NotATree
@@ -323,6 +338,7 @@ impl Reason {
             Self::UnreadChange => {
                 "A file that the change added or changed was not read whole, so the graph may lack its imports."
             }
+            Self::UnreadFile => NOTHING_WRITTEN_FROM_IT,
             Self::UnwritableOutput => {
                 "A file that the command writes cannot be written there: of `--out`, an earlier list of tests is taken away, or emptied where it cannot be, and stays only where the system lets it be neither; of `rules migrate` and `init`, no file is left written in part."
             }
@@ -398,9 +414,7 @@ impl Reason {
             Self::MissingOption => {
                 "Give the part that `option` names, as the command's template writes it."
             }
-            Self::InvalidPoint => {
-                "Give `at-import`, `loaded` or `mentioned`, or leave the point out."
-            }
+            Self::InvalidPoint => A_POINT,
             Self::InvalidSelector => {
                 "Write the selector as the specification's written form says, mending it at the byte `at`; on a command line, quote it where it holds a space or a `*`."
             }
@@ -432,6 +446,7 @@ impl Reason {
             Self::UnreadChange => {
                 "Mend each such file so that it is read whole, as UTF-8 text that Python's grammar reads within the caps, and check again: `files` names the first of them and `count` counts them all; `ordy profile` names, under `unread`, the first 100 at most of the files of the working tree that are not read whole."
             }
+            Self::UnreadFile => MEND_THE_FILE,
             Self::UnwritableOutput => A_FILE_TO_WRITE,
             Self::OutsideSuite => A_TEST_OF_THE_SUITE,
             Self::AlreadyDeclared => AN_EMPTY_CONFIGURATION,

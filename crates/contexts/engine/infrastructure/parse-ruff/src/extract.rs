@@ -19,7 +19,7 @@ use crate::walk::{Read, read};
 /// to what is read, to the parser's pin, to the version of one of Unicode's
 /// tables that the parser reads names with, to the grammar that a file is
 /// read under, or to a bound.
-pub const EXTRACTOR: Extractor = Extractor::new(17);
+pub const EXTRACTOR: Extractor = Extractor::new(18);
 
 /// What [`extract`] gives over the fixed inputs of `src/pinned.rs`, as a
 /// digest, with the number of the extractor that gave it. A change to what
@@ -29,7 +29,7 @@ pub const EXTRACTOR: Extractor = Extractor::new(17);
 /// changed, by the toolchain, the random generator, the seal or the inputs,
 /// is written again at the same number, with the reason in that change.
 #[cfg(test)]
-pub(crate) const PINNED: (u32, &str) = (17, "b968275c65e03286");
+pub(crate) const PINNED: (u32, &str) = (18, "af4acf1ad88e9cc3");
 
 /// The crates of Unicode's tables that the parser reads names with, each at
 /// the version that [`EXTRACTOR`] was made with: which characters a name
@@ -58,8 +58,10 @@ pub(crate) const STACK: usize = 16 << 20;
 /// The parse status says how far the bytes were read:
 ///
 /// - a file that declares an encoding other than UTF-8, in a comment on its
-///   first or its second line as Python reads one, is not read, and neither
-///   are bytes that are not UTF-8: the facts hold nothing but their header;
+///   first or its second line as Python reads one, is not read, save where
+///   every byte is ASCII and the encoding, by a short list of names, reads
+///   each as that character; and neither are bytes that are not UTF-8: the
+///   facts of a file not read hold nothing but their header;
 /// - a file of more bytes than the parser counts, 4,294,967,295, is not read
 ///   either, and is refused on its first line in the parser's words;
 /// - any other file is read whole under the grammar of Python 3.15, whatever

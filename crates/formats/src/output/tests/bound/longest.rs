@@ -68,6 +68,7 @@ pub(super) fn longest(reason: Reason, text: &str) -> Refusal {
             let files: Vec<String> = std::iter::repeat_n(t.to_owned(), 10).collect();
             Refusal::unread_change(t, &files, 100)
         }
+        Reason::UnreadFile => Refusal::unread_file(t, t),
         Reason::UnwritableOutput => Refusal::unwritable_output(t, t),
         Reason::OutsideSuite => Refusal::outside_suite("--test", t, t),
         Reason::AlreadyDeclared => Refusal::already_declared(t, u32::MAX, t),
@@ -111,6 +112,7 @@ pub(super) const fn own(reason: Reason) -> &'static [&'static str] {
         | Reason::NoDefaultBase
         | Reason::NoContractFile
         | Reason::InvalidContractFile
+        | Reason::UnreadFile
         | Reason::TwoConfigurations
         | Reason::UnwritableOutput
         | Reason::OutputExists

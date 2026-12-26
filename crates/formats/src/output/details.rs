@@ -100,6 +100,18 @@ const OF_A_CONTRACT_FILE: &[(&str, &str)] = &[
     ),
 ];
 
+/// The keys of the details of `unread_file`.
+const OF_AN_UNREAD_FILE: &[(&str, &str)] = &[
+    (
+        "file",
+        "The first such file in the order of their paths, by its path from the repository's top.",
+    ),
+    (
+        "why",
+        "Why it was not read whole, and how many such files there are where there are several.",
+    ),
+];
+
 /// The keys of the details of `invalid_configuration`.
 const OF_A_CONFIGURATION: &[(&str, &str)] = &[
     (
@@ -256,6 +268,7 @@ impl Reason {
             | Self::InvalidConfiguration
             | Self::UnknownKey
             | Self::UnreadChange
+            | Self::UnreadFile
             | Self::UnwritableOutput
             | Self::OutsideSuite
             | Self::AlreadyDeclared
@@ -293,7 +306,7 @@ impl Reason {
             Self::InvalidPath => &["folder", "revision", "path", "why"],
             Self::NoDefaultBase => &["folder", "remote"],
             Self::NoContractFile => &["folder", "file"],
-            Self::InvalidContractFile => &["file", "why"],
+            Self::InvalidContractFile | Self::UnreadFile => &["file", "why"],
             Self::InvalidConfiguration | Self::OutputExists => &["file"],
             Self::UnknownKey | Self::AlreadyDeclared => &["file", "key"],
             Self::OutsideSuite => &["selector", "suite"],
@@ -346,6 +359,7 @@ impl Reason {
             Self::InvalidConfiguration => OF_A_CONFIGURATION,
             Self::UnknownKey => OF_A_KEY,
             Self::UnreadChange => OF_A_CHANGE,
+            Self::UnreadFile => OF_AN_UNREAD_FILE,
             Self::UnwritableOutput => OF_AN_OUTPUT,
             Self::OutsideSuite => &[
                 ("option", "The option that named the test, `--test`."),

@@ -76,6 +76,7 @@ impl Refused {
             Unchecked::Unread { file, why } => {
                 Refusal::invalid_contract_file(&echo(&file), &echo(&why))
             }
+            Unchecked::UnreadFile { file, why } => Refusal::unread_file(&echo(&file), &echo(&why)),
         };
         Self::alone(refusal)
     }

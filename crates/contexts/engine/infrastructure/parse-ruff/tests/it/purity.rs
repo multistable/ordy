@@ -54,7 +54,7 @@ fn facts_are_pure_the_same_bytes_give_the_same_facts_in_any_order() {
 fn the_facts_state_the_extractor_and_the_content_id_of_the_bytes_read() {
     let read = FILES.map(extracted);
 
-    assert_eq!(EXTRACTOR, Extractor::new(17));
+    assert_eq!(EXTRACTOR, Extractor::new(18));
     for (facts, file) in read.iter().zip(FILES) {
         assert_eq!(facts.header.extractor, EXTRACTOR, "{file:?}");
         assert_eq!(facts.header.content, ContentId::of(file), "{file:?}");

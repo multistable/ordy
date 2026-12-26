@@ -467,4 +467,10 @@ impl Refusal {
     pub fn invalid_contract_file(file: &str, why: &str) -> Self {
         Self::of(Reason::InvalidContractFile, &[file, why])
     }
+
+    /// Returns the refusal of a command that writes from the imports of `file`, a file that was not read whole, for the reason `why`.
+    #[must_use]
+    pub fn unread_file(file: &str, why: &str) -> Self {
+        Self::of(Reason::UnreadFile, &[file, why])
+    }
 }
