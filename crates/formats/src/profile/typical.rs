@@ -96,7 +96,7 @@ pub(super) fn value(impact: &Typical) -> Value {
     Value::Object(fields)
 }
 
-/// Returns what `fields` state of a typical change, nothing where they state none: whole numbers of changes and of tests; and three quartiles, the least first, none more than the tests, and three more in `at_import`, the least first, each no more than its own of the three; or a word that is not empty in their place.
+/// Returns what `fields` state of a typical change, nothing where they state none. They state whole numbers of changes and of tests, and then either a word that is not empty or six quartiles: three, the least first, none more than the tests, and three in `at_import`, the least first, each no more than its own of the first three.
 pub(super) fn impact(fields: &Map<String, Value>) -> Result<Option<Typical>, ProfileError> {
     if !fields.contains_key("impact") {
         return Ok(None);
