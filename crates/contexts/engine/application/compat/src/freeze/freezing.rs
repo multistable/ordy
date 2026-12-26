@@ -343,6 +343,7 @@ pub fn freeze<R: Role>(graph: &Graph<'_, R>, declarations: &Declarations) -> Fro
         text,
         contracts,
         listed: drafts.listed,
+        read: names.read_of(&roots),
     }
 }
 

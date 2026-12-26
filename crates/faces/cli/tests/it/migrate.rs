@@ -60,8 +60,10 @@ fn migrated() -> Migrated {
     }
 }
 
-/// Returns `engine`, answering the migrations that the leaf's example and refusing lines ask: the current folder's contracts migrate as [`migrated`] gives them; `app.py`, named, does not read as a contract file; `shop` holds none; `moved` declares a rule; `stood` holds a local file where one is made; git ignores the file that `blocked`'s migration makes; `doubled` holds two configurations; `miskeyed`'s holds a key that no version knows; and `jumbled`'s is no TOML.
+/// Returns `engine`, answering the migrations that the leaf's example and refusing lines ask: the current folder's contracts migrate as [`migrated`] gives them; `app.py`, named, does not read as a contract file; `shop` holds none; `moved` declares a rule; `unparsed` holds a file that the grammar refuses; `stood` holds a local file where one is made; git ignores the file that `blocked`'s migration makes; `doubled` holds two configurations; `miskeyed`'s holds a key that no version knows; and `jumbled`'s is no TOML.
 pub(crate) fn planted(engine: InMemory) -> InMemory {
+    let [local, bad, doubled] = ["lib/ordy.toml", "lib/bad.py", "doubled"].map(str::to_owned);
+    let why = "Syntax error in lib/bad.py, line 1: def (".to_owned();
     let refused = [
         (
             "moved",
@@ -72,11 +74,10 @@ pub(crate) fn planted(engine: InMemory) -> InMemory {
             },
         ),
         (
-            "stood",
-            Unmigrated::OutputExists {
-                file: "lib/ordy.toml".to_owned(),
-            },
+            "unparsed",
+            Unmigrated::Unchecked(Unchecked::UnreadFile { file: bad, why }),
         ),
+        ("stood", Unmigrated::OutputExists { file: local }),
         (
             "blocked",
             Unmigrated::Unwritten {
@@ -88,9 +89,7 @@ pub(crate) fn planted(engine: InMemory) -> InMemory {
         ),
         (
             "doubled",
-            Unmigrated::Unread(Unjudged::TwoConfigurations {
-                folder: "doubled".to_owned(),
-            }),
+            Unmigrated::Unread(Unjudged::TwoConfigurations { folder: doubled }),
         ),
         (
             "miskeyed",
@@ -126,6 +125,7 @@ pub(crate) fn planted(engine: InMemory) -> InMemory {
             Err(Unmigrated::Unchecked(Unchecked::Unread {
                 file: "app.py".to_owned(),
                 why: "File contains no section headers.".to_owned(),
+                cure: None,
             })),
         );
     refused

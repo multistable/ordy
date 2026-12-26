@@ -7,12 +7,16 @@ use crate::output::bound::{ECHO, cut, halved};
 use crate::record::shown_value;
 use crate::{Code, ListedRule, Quoting, Reason, Shown};
 
+mod roots;
+
 /// What an output carries when it refuses: its `error`, with the code, the reason, the message and the details, and its `fix`.
 ///
 /// A refusal is made by the constructor of its reason, such as
 /// [`Refusal::unknown_option`], which takes the values that its details
-/// carry, so that its message and its fix are the registry's own text and
-/// its details hold the keys that the reason declares. One read from a line
+/// carry, so that its message is the registry's own text, and so is its fix,
+/// save where [`Refusal::naming_roots`] or [`Refusal::replacing_roots`]
+/// gives it one, and its details hold
+/// the keys that the reason declares. One read from a line
 /// holds what the line carried, and its reason may be one that this version
 /// does not know.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -466,5 +470,11 @@ impl Refusal {
     #[must_use]
     pub fn invalid_contract_file(file: &str, why: &str) -> Self {
         Self::of(Reason::InvalidContractFile, &[file, why])
+    }
+
+    /// Returns the refusal of a command that writes from the imports of `file`, a file that was not read whole, for the reason `why`.
+    #[must_use]
+    pub fn unread_file(file: &str, why: &str) -> Self {
+        Self::of(Reason::UnreadFile, &[file, why])
     }
 }

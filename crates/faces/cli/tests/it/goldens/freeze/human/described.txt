@@ -229,6 +229,11 @@ result:
         exit_class: 3
         fix: Declare a rule that a contract of import-linter says, such as a forbid between paths or a unit with `layers`, and ask again: a rule that only reports, follows the imports up to `at-import`, grants, or whose members are units, has none.
       -
+        reason: unread_file
+        code: invalid_input
+        exit_class: 6
+        fix: Mend the file that `file` names, as `why` says, so that it is read whole, as UTF-8 text that Python's grammar reads within the caps, and ask again.
+      -
         reason: output_exists
         code: refused
         exit_class: 4

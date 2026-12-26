@@ -319,6 +319,11 @@ result:
         exit_class: 4
         fix: Take the declarations away, with the line that `line` names first, or write the rules by hand beside them: the command writes only into a configuration that declares nothing.
       -
+        reason: unread_file
+        code: invalid_input
+        exit_class: 6
+        fix: Mend the file that `file` names, as `why` says, so that it is read whole, as UTF-8 text that Python's grammar reads within the caps, and ask again.
+      -
         reason: output_exists
         code: refused
         exit_class: 4

@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["ordy check", "ordy init", "ordy why", "ordy reach", "ordy dependents", "ordy query", "ordy impact", "ordy profile", "ordy rules migrate", "import ordy", "ordy.grimp"]
+text = "A file that declares `ascii`, `latin-1`, `iso-8859-1`, `cp1252` or another encoding of a short list, and whose every byte is ASCII, is now read: its text is the same in UTF-8. It was not admitted, and its imports were left out of the graph: a rule, a contract or a question now follows them, so that a check may report more."

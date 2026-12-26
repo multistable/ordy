@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The compatible reading asked of a folder, in the engine's own words: what a check answers, and what refuses it (`docs/spec/compat.md`, section 2).
 
-use compat::Report;
+use compat::{Report, Roots};
 
 use crate::question::Unanswered;
 
@@ -12,6 +12,15 @@ pub struct Checked {
     pub file: String,
     /// The report of its contracts.
     pub report: Report,
+}
+
+/// What would find the root packages that the codebase's roots lack: the key `roots` of its configuration.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Cure {
+    /// What is known of the roots that find them all.
+    pub roots: Roots,
+    /// Whether the configuration states the key, whose value then gives way.
+    pub stated: bool,
 }
 
 /// Why a check gives no report.
@@ -31,6 +40,15 @@ pub enum Unchecked {
         /// The file, by its path from the top.
         file: String,
         /// Why, in import-linter's words where it has them.
+        why: String,
+        /// What would find every root package, where one that a folder holds is missing.
+        cure: Option<Cure>,
+    },
+    /// A file whose imports a migration is written from was not read whole.
+    UnreadFile {
+        /// The first such file, by its path from the top.
+        file: String,
+        /// Why it was not, and how many such files there are.
         why: String,
     },
 }

@@ -73,7 +73,7 @@ pub(crate) struct Table<R: Role> {
 }
 
 /// The graph's files by their paths, as a folder's walk meets them.
-struct Paths<'bytes, R: Role> {
+pub(super) struct Paths<'bytes, R: Role> {
     /// Each file, by its path.
     files: BTreeMap<&'bytes str, FileId<R>>,
 }
@@ -96,7 +96,7 @@ fn python(file: &str) -> bool {
 
 impl<'bytes, R: Role> Paths<'bytes, R> {
     /// Returns the files of `graph`, each by its path.
-    fn of(graph: &Graph<'bytes, R>) -> Self {
+    pub(super) fn of(graph: &Graph<'bytes, R>) -> Self {
         Self {
             files: graph
                 .files()
@@ -180,6 +180,42 @@ impl<'bytes, R: Role> Paths<'bytes, R> {
             };
         }
         None
+    }
+
+    /// Returns whether the path `folders` holds something of the name
+    /// `package`, that a root package may be or not.
+    pub(super) fn names(&self, folders: &[String], package: &str) -> bool {
+        self.spec(folders, package).is_some()
+    }
+
+    /// Returns whether grimp takes each of `packages`, found on the path
+    /// `folders`, for a root package.
+    pub(super) fn finds(&self, folders: &[String], packages: &[String]) -> bool {
+        let mut specs = packages.iter().map(|name| self.spec(folders, name));
+        specs.all(|spec| {
+            matches!(
+                spec,
+                Some((Spec::Regular(_), false) | (Spec::Namespace(_), _))
+            )
+        })
+    }
+
+    /// Returns each folder of the codebase that holds a folder named as the
+    /// first part of `package` is, but for one that is a package itself,
+    /// which Python's path does not name.
+    pub(super) fn holding(&self, package: &str) -> BTreeSet<String> {
+        let first = package.split('.').next().unwrap_or_default();
+        let (first, mut holding) = (format!("/{first}/"), BTreeSet::new());
+        for path in self.files.keys() {
+            let path = format!("/{path}");
+            for (at, _) in path.match_indices('/') {
+                if path.get(at..).is_some_and(|rest| rest.starts_with(&first)) {
+                    holding.insert(path.get(1..at).unwrap_or(TOP).to_owned());
+                }
+            }
+        }
+        holding.retain(|folder| !self.holds(&joined(folder, "__init__.py")));
+        holding
     }
 
     /// Gives `table` the modules that grimp's finder names in `folder`, a

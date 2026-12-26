@@ -388,6 +388,16 @@
       }
     },
     {
+      "name": "unread_file",
+      "code": "invalid_input",
+      "message": "A file whose imports the command writes from was not read whole, so nothing was written.",
+      "fix": "Mend the file that `file` names, as `why` says, so that it is read whole, as UTF-8 text that Python's grammar reads within the caps, and ask again.",
+      "details": {
+        "file": "The first such file in the order of their paths, by its path from the repository's top.",
+        "why": "Why it was not read whole, and how many such files there are where there are several."
+      }
+    },
+    {
       "name": "unwritable_output",
       "code": "generic",
       "message": "A file that the command writes cannot be written there: of `--out`, an earlier list of tests is taken away, or emptied where it cannot be, and stays only where the system lets it be neither; of `rules migrate` and `init`, no file is left written in part.",

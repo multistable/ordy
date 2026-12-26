@@ -16,7 +16,7 @@ use crate::migrate::run::OUT;
 pub(crate) const PATH: &str = "rules migrate";
 
 /// The command lines that the leaf states will be refused, each with its reason: of the folders that `check`'s lines name; of `moved`, whose `ordy.toml` declares a rule; of `stood`, whose local file stands where one is made; of `blocked`, whose local file git ignores; of `miskeyed`, whose configuration holds a key that no version knows; of `doubled`, which holds two configurations, and `jumbled`, whose `ordy.toml` is no TOML; `shop`, which holds no contracts; `app.py`, which `--config` names, a file that does not read as one; `--config` with no file; `--nope`, an option that the leaf does not take; `ORDY_OUTPUT=loud`, a value that the variable does not take; and the word `$'a\\xff'`, as a shell spells its bytes `a` and `0xff`, which is no text.
-const REFUSING: [(Reason, &str); 19] = [
+const REFUSING: [(Reason, &str); 20] = [
     (Reason::UnknownFolder, "ordy rules migrate nope"),
     (Reason::NoRepository, "ordy rules migrate /tmp"),
     (Reason::InsideRepository, "ordy rules migrate shop/billing"),
@@ -33,6 +33,7 @@ const REFUSING: [(Reason, &str); 19] = [
     (Reason::InvalidConfiguration, "ordy rules migrate jumbled"),
     (Reason::UnknownKey, "ordy rules migrate miskeyed"),
     (Reason::AlreadyDeclared, "ordy rules migrate moved"),
+    (Reason::UnreadFile, "ordy rules migrate unparsed"),
     (Reason::OutputExists, "ordy rules migrate stood"),
     (Reason::UnwritableOutput, "ordy rules migrate blocked"),
     (Reason::InvalidOptionUse, "ordy rules migrate --config"),

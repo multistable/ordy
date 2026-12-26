@@ -53,4 +53,4 @@ pub use normal::{Normal, Normalized, normalized};
 pub use options::Options;
 pub use queries::{Dependency, Externals, Layer, ModuleGraph, Route, TypeChecking, Unqueried};
 pub use report::{Checked, Pair, Report, Unseen, Verdict};
-pub use table::{Packages, Unbuilt};
+pub use table::{Packages, Roots, Unbuilt, read_files, roots_that_find};

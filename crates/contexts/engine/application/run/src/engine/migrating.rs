@@ -27,7 +27,7 @@ const TABLE: [&str; 2] = ["tool", "ordy"];
 
 /// The keys of a configuration that declare nothing: no rule, unit,
 /// template, exception or accept.
-const SAYING_NOTHING: [&str; 3] = ["format_version", "decline", "impact"];
+const SAYING_NOTHING: [&str; 4] = ["format_version", "decline", "impact", "roots"];
 
 /// A tree with its entries and the reading of it through its links.
 type Listed<'a, T> = (&'a T, (&'a [Entry], &'a ReadThrough<'a>));

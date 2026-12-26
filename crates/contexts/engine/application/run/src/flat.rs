@@ -32,6 +32,14 @@ pub enum Unfrozen {
         /// The folder asked of.
         folder: String,
     },
+    /// A file whose imports the flat file is written from was not read
+    /// whole.
+    UnreadFile {
+        /// The first such file, by its path from the top.
+        file: String,
+        /// Why it was not, and how many such files there are.
+        why: String,
+    },
     /// The declarations hold no rule that a contract says, so that the
     /// flat file would hold no contract.
     NothingToFreeze {
