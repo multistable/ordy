@@ -58,6 +58,8 @@ From 0.1.3, `--compat` says how many files of your packages import-linter does n
 
 From 0.2.0, `--compat` judges no contract while a file of your packages is not read whole: each is not judged, with the file and why, and the check exits `1`. import-linter stops at a syntax error too; it reads a file that declares `latin-1` or the like, which ordy reads only where the file holds ASCII alone.
 
+If the check stops with `Could not find package 'app' in your Python path`, your package stands in a folder that ordy didn't take for a root, as one that a `PYTHONPATH` in your CI names. Name that folder in `roots`, at the head of an `ordy.toml` at the repository's top or in `[tool.ordy]` of `pyproject.toml`: for the package `app` at `backend/app/__init__.py`, `roots = [".", "backend"]`. The key takes the place of the roots that ordy found, so write those first, as `ordy profile` lists them under `roots.used`, and your other rules still see the files that they saw. From 0.2.0, the refusal's `fix` gives the whole line when one folder more is the whole answer and the list is short and plain enough to quote, and otherwise asks you for each folder that your root packages are imported from.
+
 A contract of a type you wrote yourself, one that `contract_types` names, is never run: it is not judged, with that reason, and the check exits `1`.
 
 ## 3. Into ordy's own rules

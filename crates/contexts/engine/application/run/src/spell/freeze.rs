@@ -71,6 +71,9 @@ fn refused(folder: &str, unfrozen: Unfrozen) -> Refused {
             let refusal = Refusal::nothing_to_freeze(&echo(folder), left_out(&listed));
             Refused::alone(refusal)
         }
+        Unfrozen::UnreadFile { file, why } => {
+            Refused::alone(Refusal::unread_file(&echo(&file), &echo(&why)))
+        }
         Unfrozen::OutputExists { file } => Refused::alone(Refusal::output_exists(&echo(&file))),
     }
 }
@@ -79,7 +82,7 @@ fn refused(folder: &str, unfrozen: Unfrozen) -> Refused {
 ///
 /// # Errors
 ///
-/// The refusal, in the published language: those of [`native`](crate::native()) that what stands gives, `two_configurations`, `invalid_configuration` and `unknown_key` among them; `no_configuration`; `nothing_to_freeze`; and `output_exists`. A refusal is handed in a box, since it is larger than an error is carried.
+/// The refusal, in the published language: those of [`native`](crate::native()) that what stands gives, `two_configurations`, `invalid_configuration` and `unknown_key` among them; `no_configuration`; `unread_file`; `nothing_to_freeze`; and `output_exists`. A refusal is handed in a box, since it is larger than an error is carried.
 pub fn freeze(
     engine: &dyn Engine,
     asked: &Asked,

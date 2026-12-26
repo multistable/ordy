@@ -15,7 +15,7 @@ use crate::line::ECHO;
 pub(crate) const PATH: &str = "rules freeze";
 
 /// The command lines that the leaf states will be refused, each with its reason: of the folders that `rules migrate`'s lines name; of `shop`, which declares nothing; `app.py`, which stands, and `app.py/flat.ini`, beneath a file, each named by `--out`; no `--out`, and one that names a TOML file; `--nope`, an option that the leaf does not take; `ORDY_OUTPUT=loud`, a value that the variable does not take; and the word `$'a\\xff'`, as a shell spells its bytes `a` and `0xff`, which is no text.
-const REFUSING: [(Reason, &str); 19] = [
+const REFUSING: [(Reason, &str); 20] = [
     (
         Reason::UnknownFolder,
         "ordy rules freeze nope --out flat.ini",
@@ -57,6 +57,10 @@ const REFUSING: [(Reason, &str); 19] = [
     (
         Reason::NothingToFreeze,
         "ordy rules freeze moved --out flat.ini",
+    ),
+    (
+        Reason::UnreadFile,
+        "ordy rules freeze unfrozen --out flat.ini",
     ),
     (Reason::OutputExists, "ordy rules freeze --out app.py"),
     (

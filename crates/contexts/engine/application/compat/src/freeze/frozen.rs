@@ -18,6 +18,9 @@ pub struct Frozen {
     /// What of the declarations it writes otherwise than they say, or not
     /// at all, in the order of their places.
     pub listed: Vec<Listed>,
+    /// The path of each file that import-linter reads of the file's root
+    /// packages, on whose imports the text rests.
+    pub read: BTreeSet<String>,
 }
 
 /// A contract that the flat file writes.

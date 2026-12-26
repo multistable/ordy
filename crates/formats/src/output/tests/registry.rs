@@ -300,6 +300,40 @@ fn each_constructor_gives_its_reason_s_code_texts_and_declared_keys() {
     }
 }
 
+/// A refusal's fix names the roots that find every root package as the whole line to write, in place of the one that the configuration states where it states one, and asks for them, quoting none, where they are none, hold a character that a shell or a sentence could read, or are too long.
+///
+/// Scenario: the refusal of a file of contracts is given the roots `.` and `backend`; one of 126 characters, whose text with its quotes is 128; none; `my app`; `a"b`; and one of 127; each where the configuration states no `roots` and where it states them.
+///
+/// Expected behavior:
+/// - the first fix says to write `roots = [".", "backend"]` at the head of the configuration, or in place of the `roots` that it holds, and that of 126 characters holds its own;
+/// - each other fix is one and the same, which says that one folder may not be enough and quotes no root: it says to write first the roots that `ordy profile` lists, or to keep those that the configuration holds.
+#[test]
+fn a_fix_names_the_roots_that_find_every_root_package_where_they_are_safe_to_quote() {
+    let fix = |roots: &[&str], stated: bool| {
+        let roots: Vec<String> = roots.iter().map(|root| (*root).to_owned()).collect();
+        let refusal = Refusal::invalid_contract_file("a", "b");
+        let refusal = if stated {
+            refusal.replacing_roots(&roots)
+        } else {
+            refusal.naming_roots(&roots)
+        };
+        refusal.fix().to_owned()
+    };
+    let (most, more) = ("a".repeat(126), "a".repeat(127));
+
+    let named = "Write `roots = [\".\", \"backend\"]` at the head of the configuration at the repository's top, an `ordy.toml` where none stands, and ask again: every root package is found so.";
+    let replaced = "Write `roots = [\".\", \"backend\"]` in place of the `roots` of the configuration at the repository's top, and ask again: every root package is found so.";
+    let asked = "Write in `roots`, at the head of the configuration at the repository's top, an `ordy.toml` where none stands, the roots that `ordy profile` lists under `roots.used`, then each folder that the root packages are imported from, and ask again: one folder may not be enough.";
+    let kept = "Write in the `roots` of the configuration at the repository's top, after those that it holds, each folder that the root packages are imported from, and ask again: one folder may not be enough.";
+    for (stated, named, asked) in [(false, named, asked), (true, replaced, kept)] {
+        assert_eq!(fix(&[".", "backend"], stated), named);
+        assert!(fix(&[&most], stated).contains(&most));
+        for unnamed in [&[][..], &["my app"], &["a\"b"], &[&more]] {
+            assert_eq!(fix(unnamed, stated), asked, "{unnamed:?}");
+        }
+    }
+}
+
 /// Every text of the registry is a full sentence that says none of the words a message never says, and no fix repeats its message.
 ///
 /// Scenario: the message, the fix and the meaning of each key of every reason, and the meaning of every code and every exit class, are read.

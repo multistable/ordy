@@ -9,7 +9,7 @@ use ports::{Caches, Parser, Projects, Tree, TreePath, WorkingTrees};
 
 use super::asked::Asked;
 use super::building::{Building, through};
-use super::contracts::from_top;
+use super::contracts::{UnreadFile, from_top};
 use super::judging::{configured, matched};
 use crate::check::Unjudged;
 use crate::flat::{Frozen, Unfrozen};
@@ -51,8 +51,10 @@ where
     /// gives, as [`Unfrozen::Unread`]; [`Unfrozen::NoConfiguration`], where
     /// no configuration declares a rule or a unit;
     /// [`Unfrozen::OutputExists`], where a file of the tree stands at `out`;
-    /// and [`Unfrozen::NothingToFreeze`], where the declarations hold no
-    /// rule that a contract says.
+    /// [`Unfrozen::UnreadFile`], where a file of the root packages that the
+    /// flat file names was not read whole; and
+    /// [`Unfrozen::NothingToFreeze`], where the declarations hold no rule
+    /// that a contract says.
     pub(super) fn frozen(&self, asked: &Asked, out: &str) -> Result<Frozen, Unfrozen> {
         let folder = asked.folder();
         let unread = |unanswered| Unjudged::from(unbuilt(Side::Head)(unanswered));
@@ -76,7 +78,7 @@ where
             return Err(Unfrozen::OutputExists { file });
         }
         let roots = self.roots_of((&tree, &listed), folder, asked.roots())?;
-        let (snapshot, _, _) = self
+        let (snapshot, said, _) = self
             .built_through(folder, &tree, (&entries, &listed), &roots)
             .map_err(unread)?;
         let head = Graph::<Head>::of(&snapshot);
@@ -84,6 +86,10 @@ where
             matched(policy, &head)?;
         }
         let frozen = compat::freeze(&head, &declarations);
+        let rests = |path: &str| frozen.read.contains(path);
+        if let Some(UnreadFile { file, why }) = self.unread_file((&tree, &said), rests) {
+            return Err(Unfrozen::UnreadFile { file, why });
+        }
         if frozen.contracts.is_empty() {
             return Err(Unfrozen::NothingToFreeze {
                 folder: folder.to_owned(),

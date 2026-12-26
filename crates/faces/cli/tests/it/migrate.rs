@@ -125,6 +125,7 @@ pub(crate) fn planted(engine: InMemory) -> InMemory {
             Err(Unmigrated::Unchecked(Unchecked::Unread {
                 file: "app.py".to_owned(),
                 why: "File contains no section headers.".to_owned(),
+                cure: None,
             })),
         );
     refused

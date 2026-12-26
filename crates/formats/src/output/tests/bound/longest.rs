@@ -2,7 +2,7 @@
 //! Each reason's refusal at its longest, and the keys of its details that hold the program's own words, as the registry's page states them.
 
 use super::quoting;
-use crate::output::bound::cut;
+use crate::output::bound::{ECHO, cut};
 use crate::{ListedRule, Quoting, Reason, Refusal, Shown};
 
 /// Returns the first ten of `total` rules left out, as many as `ordy rules freeze` names at most, each of whose texts is `text`.
@@ -56,7 +56,9 @@ pub(super) fn longest(reason: Reason, text: &str) -> Refusal {
         Reason::NoDefaultBase => Refusal::no_default_base(t, t),
         Reason::NoMergeBase => Refusal::no_merge_base(t, t, "--base"),
         Reason::NoContractFile => Refusal::no_contract_file(t, t),
-        Reason::InvalidContractFile => Refusal::invalid_contract_file(t, t),
+        Reason::InvalidContractFile => {
+            Refusal::invalid_contract_file(t, t).naming_roots(&["a".repeat(ECHO - 2)])
+        }
         Reason::TwoConfigurations => Refusal::two_configurations(t),
         Reason::InvalidConfiguration => {
             let why = Quoting::new(|most| quoting(t, most));
