@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Two graphs aligned: the files of a base and of a head paired by their paths and across the moves of a change, the one bridge between the ids of the two; their external packages paired by their names; and their difference, the edges that each holds and the other does not.
 //!
-//! `paired.rs` pairs the files, `packages.rs` the external packages, and
-//! `difference.rs` reads the difference from the alignment.
+//! `paired.rs` pairs the files, `carried.rs` gives the base's files that
+//! its moves pair by their paths on the head, `packages.rs` pairs the
+//! external packages, and `difference.rs` reads the difference from the
+//! alignment.
 //!
 //! What it keeps to, each with what holds it:
 //!
@@ -13,6 +15,11 @@
 //!   types, by `tests/it/overlays/aligned.rs` against the paths of drawn
 //!   graphs, and by `aligned/tests.rs` for the moves that pair and those
 //!   that pair nothing.
+//! - A base given the files that the moves carry names, by a path or a
+//!   glob that names no file of its own, the files that the alignment
+//!   pairs with the head's files that it names, and by one that names a
+//!   file what it names (7.1 of `docs/spec/rules.md`). Held by
+//!   `aligned/tests/carried.rs`, by hand and on drawn graphs.
 //! - The difference reads the files by their paths alone, so that a move
 //!   changes nothing of it. Held by `aligned/tests.rs`.
 //! - A package of the base and one of the head are paired where their
@@ -33,6 +40,7 @@
 //!   by their manners and their targets, is not read edge by edge. Held by
 //!   nothing yet.
 
+mod carried;
 mod difference;
 mod packages;
 mod paired;
@@ -40,6 +48,7 @@ mod paired;
 #[cfg(test)]
 mod tests;
 
+pub use carried::Carried;
 pub use difference::Difference;
 pub use packages::Packages;
 pub use paired::Alignment;

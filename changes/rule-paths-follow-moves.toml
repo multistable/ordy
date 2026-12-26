@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["ordy check"]
+text = "`ordy check` keeps a folder's breaches owed where the change renames the folder and the rule that names it: on the base, a path of a rule that names no file there names the files that the change's moves carry to it, so that `git mv p q`, with the rule changed from `//p` to `//q`, owes the breaches of `p` where it called each new and refused the change. A folder split in two new folders, or two joined in a new one, keep their debt so too, and a package's `__init__.py` that git does not pair, being empty or edited, is paired with its folder's. A breach that the change adds in the renamed folder stays new, and so does one of a file moved into a folder that the base holds."

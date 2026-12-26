@@ -88,8 +88,20 @@ fn paths<'bytes, R: Role>(
 /// Returns the files of `graph` that `path`, a path or a glob from the top,
 /// names, in the order of their paths: a path's own file and the files under
 /// it, each found by binary search; or, of the files whose paths begin with
-/// what a glob writes before its first `*`, those that it stands for.
+/// what a glob writes before its first `*`, those that it stands for. Where
+/// it names none on a base given moves, the files that they carry to the
+/// head's paths that it names (7.1 of `docs/spec/rules.md`).
 pub(super) fn named<R: Role>(graph: &Graph<'_, R>, path: &str) -> Vec<FileId<R>> {
+    let found = own(graph, path);
+    match graph.carried {
+        Some(carried) if found.is_empty() => carried.named(|to| path::names(path, to)),
+        Some(_) | None => found,
+    }
+}
+
+/// Returns the files of `graph` that `path` names among its own, as
+/// [`named`] finds them.
+fn own<R: Role>(graph: &Graph<'_, R>, path: &str) -> Vec<FileId<R>> {
     let paths = paths(graph);
     if !path.contains('*') {
         let (own, under) = paths.at_and_under(path);

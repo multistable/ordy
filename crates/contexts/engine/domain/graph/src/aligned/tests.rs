@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The tests of two graphs aligned, made by hand: files paired by their paths, and the difference of their edges and of their edges into external packages.
+//! The tests of two graphs aligned, made by hand: files paired by their paths, and the difference of their edges and of their edges into external packages; in `carried.rs`, the base's files that the moves carry, and in `folders.rs`, an `__init__.py` paired with its folder's.
 
 use std::collections::BTreeSet;
 
 use crate::{Alignment, Base, Builder, Certainty, FileId, Graph, Head, Kind, Loads, Snapshot};
+
+mod carried;
+mod folders;
 
 /// The label of an import statement.
 const STATEMENT: &str = "import statement";

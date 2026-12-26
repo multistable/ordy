@@ -174,7 +174,7 @@ mod stdlib;
 mod view;
 
 pub use algo::{Direction, Hop, Node, Reached, Witness};
-pub use aligned::{Alignment, Difference, Packages};
+pub use aligned::{Alignment, Carried, Difference, Packages};
 pub use build::{
     AskedBy, Borne, BuildError, Builder, Declarations, DeclaredLoad, Ignored, Statements,
     UnresolvedCall, Way,

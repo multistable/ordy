@@ -4,6 +4,7 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::Carried;
 use crate::graph::Graph;
 use crate::id::{Base, FileId, Head};
 use crate::snapshot::{Section, Sections, place};
@@ -56,18 +57,55 @@ pub struct Alignment<'base, 'head> {
     /// The files paired across a move, each by its place: for each file
     /// of the base that a move takes to the head, the head's file, and for
     /// each such file of the head, the base's.
-    moved: Moved,
+    pub(super) moved: Moved,
 }
 
 /// The files of two graphs paired across moves, each by its place.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-struct Moved {
+pub(super) struct Moved {
     /// The base's files that a move takes to the head, each with the
     /// head's file.
     heads: BTreeMap<u32, u32>,
     /// The head's files that a move brings from the base, each with the
     /// base's file.
-    bases: BTreeMap<u32, u32>,
+    pub(super) bases: BTreeMap<u32, u32>,
+}
+
+/// Returns the `__init__.py` of each folder that the moves `paired` take to
+/// one folder alone, which they take no other folder to, with that of the
+/// folder: a move takes a folder to a folder wherever its two paths end
+/// alike below them, in whole names (7.11 of `docs/spec/rules.md`).
+fn packages(paired: &[(&str, &str)]) -> Vec<(String, String)> {
+    let mut taken: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    let mut brought: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    for &(mut from, mut to) in paired {
+        while from != to && name(from) == name(to) {
+            (from, to) = (folder(from), folder(to));
+            taken.entry(from).or_default().insert(to);
+            brought.entry(to).or_default().insert(from);
+        }
+    }
+    let init = |folder: &str| {
+        format!("{folder}/__init__.py")
+            .trim_start_matches('/')
+            .to_owned()
+    };
+    taken
+        .iter()
+        .filter_map(|(from, to)| Some((*from, *to.first().filter(|_| to.len() == 1)?)))
+        .filter(|(_, to)| brought.get(to).is_some_and(|from| from.len() == 1))
+        .map(|(from, to)| (init(from), init(to)))
+        .collect()
+}
+
+/// Returns the folder that holds `path`, the empty one at the top.
+fn folder(path: &str) -> &str {
+    path.rsplit_once('/').map_or("", |(folder, _)| folder)
+}
+
+/// Returns the last name of `path`.
+fn name(path: &str) -> &str {
+    path.rsplit_once('/').map_or(path, |(_, name)| name)
 }
 
 /// How the files of two graphs are paired.
@@ -114,8 +152,10 @@ impl<'base, 'head> Alignment<'base, 'head> {
     /// the base holds a file at its first path and none at its second, the
     /// head a file at its second and none at its first, and no other move
     /// names either path, a move given twice read once; any other move
-    /// pairs nothing. So the answer is the same whatever order the moves
-    /// are given in (7.11 and 8.1 of `docs/spec/rules.md`).
+    /// pairs nothing; and an `__init__.py` that no move names is paired as
+    /// a move pairs with that of the one folder that the moves take its own
+    /// to, which they take no other to. So the answer is the same whatever
+    /// order the moves are given in (7.11 and 8.1 of `docs/spec/rules.md`).
     #[must_use]
     pub fn moved<'m>(mut self, moves: impl IntoIterator<Item = (&'m str, &'m str)>) -> Self {
         let given: BTreeSet<(&str, &str)> = moves.into_iter().collect();
@@ -125,21 +165,35 @@ impl<'base, 'head> Alignment<'base, 'head> {
             *named.entry(to).or_default() += 1;
         }
         let once = |path: &str| named.get(path) == Some(&1);
-        let (base, head) = (self.base, self.head);
-        let mut across = Moved::default();
+        self.moved = Moved::default();
+        let mut paired = Vec::new();
         for (from, to) in given {
-            let ends = (base.file(from), head.file(to));
-            let (Some(old), Some(new)) = ends else {
-                continue;
-            };
-            let apart = head.file(from).is_none() && base.file(to).is_none();
-            if apart && once(from) && once(to) {
-                across.heads.insert(old.index(), new.index());
-                across.bases.insert(new.index(), old.index());
+            if once(from) && once(to) && self.pair(from, to) {
+                paired.push((from, to));
             }
         }
-        self.moved = across;
+        for (from, to) in packages(&paired) {
+            if !named.contains_key(from.as_str()) && !named.contains_key(to.as_str()) {
+                self.pair(&from, &to);
+            }
+        }
         self
+    }
+
+    /// Pairs the base's file at `from` with the head's at `to`, where the
+    /// base holds a file at `from` and none at `to`, and the head one at
+    /// `to` and none at `from`; returns whether it did.
+    fn pair(&mut self, from: &str, to: &str) -> bool {
+        let (base, head) = (self.base, self.head);
+        let (Some(old), Some(new)) = (base.file(from), head.file(to)) else {
+            return false;
+        };
+        let apart = head.file(from).is_none() && base.file(to).is_none();
+        if apart {
+            self.moved.heads.insert(old.index(), new.index());
+            self.moved.bases.insert(new.index(), old.index());
+        }
+        apart
     }
 
     /// Returns the base.
@@ -152,6 +206,21 @@ impl<'base, 'head> Alignment<'base, 'head> {
     #[must_use]
     pub const fn head(&self) -> Graph<'head, Head> {
         self.head
+    }
+
+    /// Returns the same alignment, its base reading what `carried` carries,
+    /// as [`Graph::with_moves`] reads it: the pairing is the same.
+    #[must_use]
+    pub fn carrying<'carried>(self, carried: &'carried Carried) -> Alignment<'carried, 'head>
+    where
+        'base: 'carried,
+    {
+        Alignment {
+            base: self.base.with_moves(carried),
+            head: self.head,
+            files: self.files,
+            moved: self.moved,
+        }
     }
 
     /// Returns whether a move pairs any file of the two graphs.

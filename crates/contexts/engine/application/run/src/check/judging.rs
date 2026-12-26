@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use declarations::Placed;
-use graph::{Alignment, Atoms, Base, Graph, Head, Selector, nameable};
+use graph::{Alignment, Atoms, Base, Carried, Graph, Head, Selector, nameable};
 use rules::{
     Changes, Declaration, Handle, Mode, Rule, Split, Standing, Verdict as Judged, declared,
     undecided, unimportable,
@@ -359,6 +359,15 @@ pub(crate) fn ruled_with(
     let asked: Vec<Rule> = judged.iter().map(within).collect();
     let aligned = aligned(head, bases);
     let set = set_aside(head, &aligned, &asked, asides);
+    // A rule's paths are read on a base through its moves, and an
+    // exception's on the base's own paths alone, since 16.2 of
+    // `docs/spec/rules.md` pairs what an exception masks across them.
+    let carried: Vec<Carried> = aligned.iter().map(Alignment::carried).collect();
+    let aligned: Vec<Alignment<'_, '_>> = aligned
+        .into_iter()
+        .zip(&carried)
+        .map(|(aligned, carried)| aligned.carrying(carried))
+        .collect();
     let changes = Changes::set_aside(head, &aligned, (&asked, &set.asides));
     let stands = judged.iter().enumerate().map(|(place, rule)| Each {
         rule,
