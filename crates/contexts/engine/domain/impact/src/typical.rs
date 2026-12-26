@@ -19,8 +19,8 @@ pub const NEEDED: usize = 10;
 /// How many commits are read at most, so that no history makes a profile slow, however few of its commits touch a source file (13.6).
 pub const COMMITS: usize = 1_000;
 
-/// The edges by which a test can affect a change: every edge, possible ones with certain ones, followed up to `loaded` (13.3).
-const AFFECTED: (Certainty, Point) = (Certainty::Possible, Point::Loaded);
+/// The edges by which a test can affect a change: certain ones, followed up to `loaded`, so that the count is at least what it could affect (13.3).
+const AFFECTED: (Certainty, Point) = (Certainty::Certain, Point::Loaded);
 
 /// The edges by which a test loads a change's file as soon as it loads: certain ones, followed up to `at-import` (13.3).
 const AT_IMPORT: (Certainty, Point) = (Certainty::Certain, Point::AtImport);

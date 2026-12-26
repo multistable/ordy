@@ -107,15 +107,15 @@ fn a_commit_is_a_change_where_the_head_holds_one_of_its_files_as_a_source_file()
     );
 }
 
-/// A change can affect a test that loads one of its files only later, by an import inside a function, or only by a possible edge, and that test is not among those that it can affect as soon as they load; a test that imports it at import, certainly, is in both counts.
+/// A change can affect a test that loads one of its files only later, by an import inside a function, and that test is not among those that it can affect as soon as they load; one that may load it by a possible edge alone is in neither count, and one that imports it at import, certainly, is in both.
 ///
 /// Scenario: on the graph of `rates.py`, `tax.py`, `fees.py` and `test_rates.py`, which imports `rates.py` at import, `tax.py` inside a function, and may import `fees.py` at import, twelve commits are read, of `tax.py`, `rates.py` and `fees.py` in turn.
 ///
 /// Expected behavior:
-/// - by every edge up to `loaded`, each change can affect the one test, and by the certain graph up to `at-import`, a change of `rates.py` alone;
-/// - the twelve say `1`, `1` and `1`, and `0`, `0` and `1` as soon as they load.
+/// - by the certain graph up to `loaded`, a change of `tax.py` or `rates.py` can affect the one test, and up to `at-import`, a change of `rates.py` alone; a change of `fees.py`, none in either;
+/// - the twelve say `0`, `1` and `1`, and `0`, `0` and `1` as soon as they load.
 #[test]
-fn a_file_loaded_only_later_or_possibly_is_in_the_first_count_alone() {
+fn a_file_reached_only_later_is_in_the_first_count_alone_and_a_possible_one_in_neither() {
     let mut builder = built(&["test_rates.py"]);
     let (test, why) = ("test_rates.py", "import statement");
     let possibly = (Certainty::Possible, Loads::AtImport);
@@ -130,9 +130,9 @@ fn a_file_loaded_only_later_or_possibly_is_in_the_first_count_alone() {
     }
     let at_import = [0, 1, 0].repeat(4);
 
-    assert_eq!(changes.affected(AFFECTED), [1; 12]);
+    assert_eq!(changes.affected(AFFECTED), [1, 1, 0].repeat(4));
     assert_eq!(changes.affected(AT_IMPORT), at_import);
-    let (loaded, at_import) = (quartiles(vec![1, 1, 1]), quartiles(vec![0, 0, 1]));
+    let (loaded, at_import) = (quartiles(vec![0, 1, 1]), quartiles(vec![0, 0, 1]));
     assert_eq!(changes.typical().affect, Ok(Affected { loaded, at_import }));
 }
 

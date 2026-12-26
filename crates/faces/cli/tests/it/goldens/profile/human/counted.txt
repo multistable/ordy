@@ -1,6 +1,6 @@
 7 files, 2 cycles at import, the largest of 3 files
   6 source files, 1 test file, 0 at paths through links
-  a typical change can affect 1 of 1 test module, 0 of them as soon as they load (last 60 merged changes)
+  a typical change can affect at least 1 of 1 test module, 0 of them as soon as they load (last 60 merged changes)
   the largest cycle:
     src/billing/invoice.py
     src/billing/ledger.py

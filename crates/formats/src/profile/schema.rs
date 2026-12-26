@@ -163,7 +163,7 @@ fn unresolved() -> Value {
 /// Returns the schema of what a profile says of a typical change: how many changes were read and how many tests there are, then three quartiles and those of `at_import`, or why in their place.
 fn impact() -> Value {
     json!({
-        "description": "How many tests a typical change can affect: of the last changes read, each quartile of how many tests each can affect, with those of how many of them load one of its files as soon as they load, or why that is not known, in a word of an open set.",
+        "description": "At least how many tests a typical change can affect: of the last changes read, each quartile of how many tests each can affect by the imports that are certain, with those of how many of them load one of its files as soon as they load, or why that is not known, in a word of an open set.",
         "type": "object",
         "properties": {
             "changes": from(0),

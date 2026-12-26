@@ -30,7 +30,7 @@ fn counted(number: u64, one: &str, many: &str) -> String {
     format!("{} {what}", grouped(number))
 }
 
-/// Returns the line that says how many tests a typical change can affect, and how many of them as soon as they load, or why that is not known.
+/// Returns the line that says at least how many tests a typical change can affect, and how many of them as soon as they load, or why that is not known.
 fn typical(impact: &Typical) -> String {
     let (merged, needed) = (
         counted(impact.changes, "merged change", "merged changes"),
@@ -40,7 +40,7 @@ fn typical(impact: &Typical) -> String {
         Affect::Quartiles {
             median, at_import, ..
         } => format!(
-            "  a typical change can affect {} of {}, {} of them as soon as they load (last {merged})\n",
+            "  a typical change can affect at least {} of {}, {} of them as soon as they load (last {merged})\n",
             grouped(*median),
             counted(impact.tests, "test module", "test modules"),
             grouped(at_import.median),
