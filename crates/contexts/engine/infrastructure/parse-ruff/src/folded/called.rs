@@ -339,7 +339,7 @@ pub(super) fn the_library_s(scopes: &Scopes<'_>, name: &str, scope: usize) -> bo
             || scopes.ways(binder, &named).iter().any(|way| match way {
                 How::Import(_, Imports::Name { module }) => !another_s(name, module),
                 How::Import(..) => true,
-                _ => false,
+                How::Plain(_) | How::Each(_) | How::Other => false,
             })
     })
 }
