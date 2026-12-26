@@ -178,7 +178,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.x"
-      - run: pip install ordy==0.1.3
+      - run: pip install ordy==0.2.0
       - run: ordy check --base HEAD^1 --human
 ```
 
