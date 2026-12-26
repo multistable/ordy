@@ -2,4 +2,4 @@
 kind = "fixed"
 breaks = false
 surfaces = ["ordy check"]
-text = "`ordy check --compat` leaves out what import-linter leaves out where a contract file sets `exclude_type_checking_imports`: every import under an `if TYPE_CHECKING:` or an `if x.TYPE_CHECKING:`, wherever the name comes from. It left out only those whose name is `typing`'s or is assigned `False`, so a project that takes the name from a module of its own was told that contracts were broken which import-linter keeps. ordy's own rules, `ordy rules migrate` and `ordy.grimp` read such a guard as they did."
+text = "`ordy check --compat` leaves out what import-linter leaves out where a contract file sets `exclude_type_checking_imports`: every import under an `if TYPE_CHECKING:` or an `if x.TYPE_CHECKING:`, wherever the name comes from. It left out only those whose name is `typing`'s or `typing_extensions`'s, or is assigned `False`, so a project that takes the name from a module of its own was told that contracts were broken which import-linter keeps. ordy's own rules, `ordy rules migrate` and `ordy.grimp` read such a guard as they did."
