@@ -107,30 +107,32 @@ fn a_commit_is_a_change_where_the_head_holds_one_of_its_files_as_a_source_file()
     );
 }
 
-/// A change can affect a test that loads one of its files only later, by an import inside a function, and that test is not among those that it can affect as soon as they load; a test that imports it at import is in both counts.
+/// A change can affect a test that loads one of its files only later, by an import inside a function, or only by a possible edge, and that test is not among those that it can affect as soon as they load; a test that imports it at import, certainly, is in both counts.
 ///
-/// Scenario: on the graph of `rates.py`, `tax.py` and `test_rates.py`, which imports `rates.py` at import and `tax.py` inside a function, twelve commits are read, of `tax.py` and of `rates.py` in turn.
+/// Scenario: on the graph of `rates.py`, `tax.py`, `fees.py` and `test_rates.py`, which imports `rates.py` at import, `tax.py` inside a function, and may import `fees.py` at import, twelve commits are read, of `tax.py`, `rates.py` and `fees.py` in turn.
 ///
 /// Expected behavior:
-/// - by the certain graph up to `loaded`, each change can affect the one test, and up to `at-import`, a change of `rates.py` alone;
+/// - by every edge up to `loaded`, each change can affect the one test, and by the certain graph up to `at-import`, a change of `rates.py` alone;
 /// - the twelve say `1`, `1` and `1`, and `0`, `0` and `1` as soon as they load.
 #[test]
-fn a_test_that_loads_a_file_only_later_is_not_among_those_affected_as_soon_as_they_load() {
+fn a_file_loaded_only_later_or_possibly_is_in_the_first_count_alone() {
     let mut builder = built(&["test_rates.py"]);
     let (test, why) = ("test_rates.py", "import statement");
+    let possibly = (Certainty::Possible, Loads::AtImport);
+    builder.file("fees.py", Kind::Source);
     builder.edge(test, "tax.py", Certainty::Certain, Loads::Later, why, None);
+    builder.edge(test, "fees.py", possibly.0, possibly.1, why, None);
     let kept = frozen(builder);
     let head: Graph<'_, Head> = Graph::of(&kept);
     let mut changes = Changes::new(&head);
-    for path in ["tax.py", "rates.py"].repeat(6) {
+    for path in ["tax.py", "rates.py", "fees.py"].repeat(4) {
         assert!(changes.read(&commit(&[path])).is_continue());
     }
-    let at_import = [0, 1].repeat(6);
+    let at_import = [0, 1, 0].repeat(4);
 
     assert_eq!(changes.affected(AFFECTED), [1; 12]);
     assert_eq!(changes.affected(AT_IMPORT), at_import);
-    let (loaded, at_import) = (quartiles(vec![1; 12]), quartiles(at_import));
-    assert_eq!(told(&[0, 1].repeat(6)), [0, 0, 1]);
+    let (loaded, at_import) = (quartiles(vec![1, 1, 1]), quartiles(vec![0, 0, 1]));
     assert_eq!(changes.typical().affect, Ok(Affected { loaded, at_import }));
 }
 

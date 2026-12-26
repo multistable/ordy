@@ -24,9 +24,8 @@
 //! [`pulled`], how many tests each such file pulls on every change.
 //!
 //! [`Changes`] reads a history's last changes back from its head, and says
-//! of a [`Typical`] one how many tests it can affect, and how many of them
-//! as soon as they load, [`Affected`], by the [`Quartiles`] of each, or why
-//! that is [`Unknown`].
+//! of a [`Typical`] one how many tests it can affect, both counts by their
+//! [`Quartiles`], [`Affected`], or why that is [`Unknown`].
 //!
 //! # Examples
 //!
