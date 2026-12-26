@@ -64,7 +64,7 @@ mod resolve;
 mod spell;
 
 /// What a profile says of a typical change, in the selection's own words.
-pub use ::impact::{NEEDED, Quartiles, Typical, Unknown};
+pub use ::impact::{Affected, NEEDED, Quartiles, Typical, Unknown};
 pub use because::Because;
 pub use build::Threads;
 pub use calls::UnresolvedCalls;

@@ -38,5 +38,5 @@ pub use result::{
 };
 pub(crate) use schema::revision_schema;
 pub use schema::{PROFILE_SCHEMA, profile_schema};
-pub use typical::{Affect, Typical, Unknown};
+pub use typical::{Affect, AtImport, Typical, Unknown};
 pub use unresolved::UnresolvedCall;

@@ -160,10 +160,10 @@ fn unresolved() -> Value {
     )
 }
 
-/// Returns the schema of what a profile says of a typical change: how many changes were read and how many tests there are, then three quartiles or why in their place.
+/// Returns the schema of what a profile says of a typical change: how many changes were read and how many tests there are, then three quartiles and those of `at_import`, or why in their place.
 fn impact() -> Value {
     json!({
-        "description": "How many tests a typical change can affect: of the last changes read, each quartile of how many tests each can affect, or why that is not known, in a word of an open set.",
+        "description": "How many tests a typical change can affect: of the last changes read, each quartile of how many tests each can affect, with those of how many of them load one of its files as soon as they load, or why that is not known, in a word of an open set.",
         "type": "object",
         "properties": {
             "changes": from(0),
@@ -171,12 +171,18 @@ fn impact() -> Value {
             "lower_quartile": from(0),
             "median": from(0),
             "upper_quartile": from(0),
+            "at_import": {
+                "description": "Each quartile of how many tests load one of a change's files as soon as they load.",
+                "type": "object",
+                "properties": { "lower_quartile": from(0), "median": from(0), "upper_quartile": from(0) },
+                "required": ["lower_quartile", "median", "upper_quartile"]
+            },
             "why": text()
         },
         "required": ["changes", "tests"],
         "oneOf": [
-            { "required": ["lower_quartile", "median", "upper_quartile"], "not": { "required": ["why"] } },
-            { "required": ["why"], "not": { "anyOf": [{ "required": ["lower_quartile"] }, { "required": ["median"] }, { "required": ["upper_quartile"] }] } }
+            { "required": ["lower_quartile", "median", "upper_quartile", "at_import"], "not": { "required": ["why"] } },
+            { "required": ["why"], "properties": { "at_import": false }, "not": { "anyOf": [{ "required": ["lower_quartile"] }, { "required": ["median"] }, { "required": ["upper_quartile"] }] } }
         ]
     })
 }

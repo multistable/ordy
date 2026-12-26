@@ -13,7 +13,7 @@ use std::sync::Arc;
 use formats::{OUTPUT_SCHEMA, Outcome};
 use ordy_cli::{Form, Stream, Tree, answer, tree};
 use run::{
-    Because, Cycle, Dropped, Files, Imports, InMemory, LeftOut, Passed, Profile, Project,
+    Affected, Because, Cycle, Dropped, Files, Imports, InMemory, LeftOut, Passed, Profile, Project,
     Quartiles, Root, Roots, Source, Typical, Unanswered, Unread, UnresolvedCall, Why,
 };
 use serde_json::Value;
@@ -115,14 +115,21 @@ fn here() -> Profile {
     .with_impact(TYPICAL)
 }
 
-/// What [`here`] says of a typical change: of 60 changes, each quartile but the lower affects the one test.
+/// What [`here`] says of a typical change: of 60 changes, each quartile but the lower affects the one test, which loads a change's file as soon as it loads at the upper quartile alone.
 const TYPICAL: Typical = Typical {
     changes: 60,
     tests: 1,
-    affect: Ok(Quartiles {
-        lower: 0,
-        median: 1,
-        upper: 1,
+    affect: Ok(Affected {
+        loaded: Quartiles {
+            lower: 0,
+            median: 1,
+            upper: 1,
+        },
+        at_import: Quartiles {
+            lower: 0,
+            median: 0,
+            upper: 1,
+        },
     }),
 };
 

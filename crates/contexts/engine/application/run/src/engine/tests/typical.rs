@@ -73,7 +73,7 @@ fn profiled(files: &[(&str, &str)], history: MemoryRevisions, asked: &Asked) -> 
 /// Scenario: `shop`, whose working tree holds a test of `shop.cart`, which imports `shop.price`, is profiled over three histories of commits that each change `price.py`: twelve from a root; the last four of them, cut before the first; and three from a root. Its files without the test are profiled over the twelve and the four. The twelve are profiled at `c11`, the eleventh. And `shop` is profiled over 1,001 commits from a root, of which the last three alone change `price.py` after it, so that the walk stops at the bound before the root.
 ///
 /// Expected behavior:
-/// - the twelve say `1`, `1` and `1` of 12 changes and 1 test; the four, `cut` after 3, since the first of them has no parent held; and the three, `few`;
+/// - the twelve say `1`, `1` and `1` of 12 changes and 1 test, and the same as soon as they load, since the test imports at import; the four, `cut` after 3, since the first of them has no parent held, with no `at_import`; and the three, `few`;
 /// - without the test, each says `no_tests`, of 12 and of 3 changes;
 /// - at `c11`, the eleven changes from there back are read;
 /// - the 1,001 say `few`, of 3: the history holds more, and a walk stopped at the bound is not cut;
@@ -96,7 +96,7 @@ fn a_profile_says_a_typical_change_from_its_history_and_is_otherwise_the_same_by
     )
     .1;
 
-    let quartiles = r#""lower_quartile":1,"median":1,"upper_quartile":1}"#;
+    let quartiles = r#""lower_quartile":1,"median":1,"upper_quartile":1,"at_import":{"lower_quartile":1,"median":1,"upper_quartile":1}}"#;
     assert_eq!(twelve, format!(r#"{{"changes":12,"tests":1,{quartiles}"#));
     assert_eq!(four, r#"{"changes":3,"tests":1,"why":"cut"}"#);
     assert_eq!(three, r#"{"changes":3,"tests":1,"why":"few"}"#);
