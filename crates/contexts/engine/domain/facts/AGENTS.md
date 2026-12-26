@@ -49,8 +49,8 @@ Owns:
 - **place**: where a thing is written: its line and its column, each counted from 1, the column in Unicode code points, `Place`.
 - **codec**: the bytes that facts are kept in: version, seal, facts.
 - **seal**: the first 8 bytes of the SHA-256 of runs of bytes one after the other, `seal`, which finds damage and not forgery.
-- **major**: the first number of the codec's `Version`: a reader reads its own alone.
-- **minor**: its second: it appends to the one before.
+- **major**: `Version`'s first number: a reader reads its own alone.
+- **minor**: `Version`'s second number: it appends to the one before.
 
 Reads from below: nothing.
 
