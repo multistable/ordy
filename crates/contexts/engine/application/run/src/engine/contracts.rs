@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use compat::{FILES, Given, Options, Packages};
-use graph::{Graph, Head, Snapshot};
+use graph::{Graph, Head, Point, Snapshot};
 use ports::{
     Caches, Entry, Parser, Projects, ReadThrough, Revisions, Tool, Tree, TreeError, TreePath,
     WorkingTrees,
@@ -97,7 +97,7 @@ where
         self.migrated_on(asked, &tree, file)
     }
 
-    /// Returns the check of the folder that `asked` names in the compatible reading, of `tree`, with the file of contracts that `file` names, or the first that holds them: the file read first, as import-linter reads it, so that a check with no contracts builds nothing; then the graph of the working tree there, which the contracts are judged on: the graph of a whole reading, taken or linked anew, where the tree's place keeps one under the roots given, so that a check keeps it for the reading after it as it would have been kept; else, or where that build is refused, every file listed and the facts read of those alone that the root packages' folders may hold and of every `__init__.py`. Either graph gives the same answer, so the answer never depends on what the cache keeps. Where a file of the root packages was not read whole, no contract is judged.
+    /// Returns the check of the folder that `asked` names in the compatible reading, of `tree`, with the file of contracts that `file` names, or the first that holds them: the file read first, as import-linter reads it, so that a check with no contracts builds nothing; then the graph of the working tree there, which the contracts are judged on: where the contracts leave out what only a type checker reads, that of their packages' files, each guard told by its name; else the graph of a whole reading, taken or linked anew, where the tree's place keeps one under the roots given, so that a check keeps it for the reading after it as it would have been kept; else, or where that build is refused, every file listed and the facts read of those alone that the root packages' folders may hold and of every `__init__.py`. A whole graph and a part's give the same answer, so the answer never depends on what the cache keeps. Where a file of the root packages was not read whole, no contract is judged.
     ///
     /// # Errors
     ///
@@ -119,8 +119,11 @@ where
             .roots_of((tree, &through), folder, asked.roots())
             .map_err(|unjudged| unconfigured(folder, unjudged))?;
         let listed = (entries.as_slice(), &through);
-        let (snapshot, said, linked) =
-            self.built_checked(folder, (tree, listed), &roots, &packages)?;
+        let reads = match options.point() {
+            Point::Loaded => Reads::Named(&packages),
+            Point::Mentioned | Point::AtImport => Reads::Packages(&packages),
+        };
+        let (snapshot, said, linked) = self.built_checked(folder, (tree, listed), &roots, reads)?;
         // The roots, in their order, stand for Python's path, on which grimp finds the root packages.
         let folders: Vec<String> = linked
             .found
@@ -140,7 +143,7 @@ where
         Ok(Checked { file, report })
     }
 
-    /// Returns what a migration of import-linter's contracts writes in the folder that `asked` names, of `tree`, read from the file that `file` names, or from the first that holds them, as a check in the compatible reading reads them: the contracts migrated on the graph that such a check judges, and each file's whole text, made, or following the configuration at the top where it declares nothing (`docs/spec/migrate.md`).
+    /// Returns what a migration of import-linter's contracts writes in the folder that `asked` names, of `tree`, read from the file that `file` names, or from the first that holds them, as a check in the compatible reading reads them: the contracts migrated on the graph that such a check judges, save that a guard is told by what binds its name whatever the contracts leave out, and each file's whole text, made, or following the configuration at the top where it declares nothing (`docs/spec/migrate.md`).
     ///
     /// # Errors
     ///
@@ -166,7 +169,7 @@ where
             .map_err(|unjudged| Unchecked::from(unconfigured(folder, unjudged)))?;
         let listed = (entries.as_slice(), &through);
         let (snapshot, said, linked) = self
-            .built_checked(folder, (tree, listed), &roots, &packages)
+            .built_checked(folder, (tree, listed), &roots, Reads::Packages(&packages))
             .map_err(Unchecked::from)?;
         let folders: Vec<String> = linked
             .found
@@ -209,7 +212,7 @@ where
         Ok(self.unread_file((tree, said), |path| files.contains(path)))
     }
 
-    /// Returns the graph of `tree`, the tree at `folder`, whose entries and the reading through its links `listed` gives, that a check of the root packages whose folders `packages` holds judges, under the roots `given`: that of a whole reading, taken or linked anew, where the tree's place keeps one under those roots; else, or where that build is refused, that of the files that the folders may hold and of every `__init__.py`.
+    /// Returns the graph of `tree`, the tree at `folder`, whose entries and the reading through its links `listed` gives, that a check judges which reads the files that `reads` holds, under the roots `given`: that of a whole reading, taken or linked anew, where the tree's place keeps one under those roots and guards are not told by their names, which no whole reading does; else, or where that build is refused, that of `reads`.
     ///
     /// # Errors
     ///
@@ -219,21 +222,15 @@ where
         folder: &str,
         (tree, listed): (&T, (&[Entry], &ReadThrough<'_>)),
         given: &[String],
-        packages: &Packages,
+        reads: Reads<'_>,
     ) -> Result<(Snapshot, Said, Linked), Unanswered> {
-        let whole = self
-            .keeps_whole(tree, given)
+        let native = !matches!(reads, Reads::Named(_));
+        let whole = (native && self.keeps_whole(tree, given))
             .then(|| self.built_reading(folder, tree, listed, (given, Reads::Every), None))
             .and_then(Result::ok);
         match whole {
             Some(built) => Ok(built),
-            None => self.built_reading(
-                folder,
-                tree,
-                listed,
-                (given, Reads::Packages(packages)),
-                None,
-            ),
+            None => self.built_reading(folder, tree, listed, (given, reads), None),
         }
     }
 

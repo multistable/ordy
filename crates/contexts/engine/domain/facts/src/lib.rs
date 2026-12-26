@@ -87,11 +87,12 @@
 //!     main_guards: Vec::new(),
 //!     calls: Vec::new(),
 //!     pragmas_within: Vec::new(),
+//!     named_guards: Vec::new(),
 //! };
 //!
 //! let encoded = facts.encode()?;
 //!
-//! assert_eq!(encoded.get(..2), Some(&[2, 6][..]));
+//! assert_eq!(encoded.get(..2), Some(&[2, 7][..]));
 //! assert_eq!(Facts::decode(&encoded)?, facts);
 //! assert_eq!(facts.imports[0].binds(), Some("json"));
 //! # Ok::<(), Box<dyn std::error::Error>>(())

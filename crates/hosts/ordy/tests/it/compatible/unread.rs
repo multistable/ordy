@@ -21,7 +21,7 @@ const APP: [(&str, &[u8]); 4] = [
 ];
 
 /// Returns a new repository, named `name`, that holds `files`, and the home of its user: both removed once it is dropped.
-fn placed(name: &str, files: &[&[(&str, &[u8])]]) -> std::io::Result<Made> {
+pub(super) fn placed(name: &str, files: &[&[(&str, &[u8])]]) -> std::io::Result<Made> {
     let (folder, home) = fresh(name)?;
     for (path, bytes) in files.concat() {
         let file = folder.join(path);
@@ -35,7 +35,7 @@ fn placed(name: &str, files: &[&[(&str, &[u8])]]) -> std::io::Result<Made> {
 }
 
 /// Returns the exit and the line that the program answers to `line` in the repository `made`.
-fn said(made: &Made, line: &str) -> std::io::Result<(i32, Value)> {
+pub(super) fn said(made: &Made, line: &str) -> std::io::Result<(i32, Value)> {
     let [folder, home] = made.0.as_slice() else {
         return Err(std::io::Error::other("no repository and home"));
     };

@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Forms of an `if` around `import app.db`, each the text of one module of the package `app`, `\n` for a line feed. Of each: whether import-linter leaves the import out where `exclude_type_checking_imports = True`, as 2.15 on grimp 3.20 and 2.18 on grimp 3.21 both answered it on a tree of its own; whether ordy's own reading leaves it out up to `loaded` (2.6 of `docs/spec/graph.md`); the module's name; and its text.
+out out typings_name from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    import app.db\n
+out out typings_attribute import typing\nif typing.TYPE_CHECKING:\n    import app.db\n
+out out typing_under_another_name import typing as t\nif t.TYPE_CHECKING:\n    import app.db\n
+out out typing_extensions_name from typing_extensions import TYPE_CHECKING\nif TYPE_CHECKING:\n    import app.db\n
+out in a_projects_own_typing from app.core import typing\nif typing.TYPE_CHECKING:\n    import app.db\n
+out in a_name_from_a_projects_own_typing from app.core.typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    import app.db\n
+out in a_relative_import_of_the_name from .core.typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    import app.db\n
+out in from_another_package from pandas._typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    import app.db\n
+out out in_a_try_with_a_fallback try:\n    from typing import TYPE_CHECKING\nexcept ImportError:\n    TYPE_CHECKING = False\nif TYPE_CHECKING:\n    import app.db\n
+out in a_star_import_gives_it from typing import *\nif TYPE_CHECKING:\n    import app.db\n
+out in bound_nowhere if TYPE_CHECKING:\n    import app.db\n
+out out assigned_false TYPE_CHECKING = False\nif TYPE_CHECKING:\n    import app.db\n
+out in assigned_true TYPE_CHECKING = True\nif TYPE_CHECKING:\n    import app.db\n
+out in typings_then_true from typing import TYPE_CHECKING\nTYPE_CHECKING = True\nif TYPE_CHECKING:\n    import app.db\n
+out in assigned_an_attribute import typing\nTYPE_CHECKING = typing.TYPE_CHECKING\nif TYPE_CHECKING:\n    import app.db\n
+out in assigned_an_environments_value import os\nTYPE_CHECKING = os.environ.get('T')\nif TYPE_CHECKING:\n    import app.db\n
+out in an_attribute_of_an_attribute import app.core.typing\nif app.core.typing.TYPE_CHECKING:\n    import app.db\n
+out in an_attribute_of_a_call if f().TYPE_CHECKING:\n    import app.db\n
+out in an_attribute_of_an_item if a[0].TYPE_CHECKING:\n    import app.db\n
+out in an_attribute_of_self class A:\n    def f(self):\n        if self.TYPE_CHECKING:\n            import app.db\n
+out out in_brackets from typing import TYPE_CHECKING\nif (TYPE_CHECKING):\n    import app.db\n
+in in an_alias_of_the_name from typing import TYPE_CHECKING as TC\nif TC:\n    import app.db\n
+in in mypy_check_running MYPY_CHECK_RUNNING = False\nif MYPY_CHECK_RUNNING:\n    import app.db\n
+in in mypy MYPY = False\nif MYPY:\n    import app.db\n
+in in false if False:\n    import app.db\n
+in in zero if 0:\n    import app.db\n
+in in not from typing import TYPE_CHECKING\nif not TYPE_CHECKING:\n    import app.db\n
+in in the_else_of_not from typing import TYPE_CHECKING\nif not TYPE_CHECKING:\n    pass\nelse:\n    import app.db\n
+in in else from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    pass\nelse:\n    import app.db\n
+out out elif from typing import TYPE_CHECKING\nif x:\n    pass\nelif TYPE_CHECKING:\n    import app.db\n
+out in elif_of_its_own_typing from app.core import typing\nif x:\n    pass\nelif typing.TYPE_CHECKING:\n    import app.db\n
+in in the_elif_after_it from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    pass\nelif x:\n    import app.db\n
+in in and from typing import TYPE_CHECKING\nif TYPE_CHECKING and x:\n    import app.db\n
+in in or from typing import TYPE_CHECKING\nif TYPE_CHECKING or x:\n    import app.db\n
+in in is_true from typing import TYPE_CHECKING\nif TYPE_CHECKING is True:\n    import app.db\n
+in in bool from typing import TYPE_CHECKING\nif bool(TYPE_CHECKING):\n    import app.db\n
+in in walrus if (TYPE_CHECKING := x):\n    import app.db\n
+in in while from typing import TYPE_CHECKING\nwhile TYPE_CHECKING:\n    import app.db\n
+out in a_try_inside_it from app.core import typing\nif typing.TYPE_CHECKING:\n    try:\n        import app.db\n    except ImportError:\n        pass\n
+out in a_function_inside_it from app.core import typing\nif typing.TYPE_CHECKING:\n    def f():\n        import app.db\n
+out in an_if_inside_it from app.core import typing\nif typing.TYPE_CHECKING:\n    if x:\n        pass\n    else:\n        import app.db\n
+out in in_a_function from app.core import typing\ndef f():\n    if typing.TYPE_CHECKING:\n        import app.db\n
+out in in_a_class from app.core import typing\nclass A:\n    if typing.TYPE_CHECKING:\n        import app.db\n
+out in in_a_with from app.core import typing\nwith x:\n    if typing.TYPE_CHECKING:\n        import app.db\n
+out in in_a_match from app.core import typing\nmatch x:\n    case 1:\n        if typing.TYPE_CHECKING:\n            import app.db\n
+in in beside_one_that_runs from app.core import typing\nif typing.TYPE_CHECKING:\n    from app import db\nimport app.db\n
+in in one_that_runs_before from app.core import typing\nimport app.db\nif typing.TYPE_CHECKING:\n    from app import db\n
+in in one_that_runs_in_a_function from app.core import typing\nif typing.TYPE_CHECKING:\n    from app import db\ndef f():\n    import app.db\n

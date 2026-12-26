@@ -15,6 +15,7 @@
 //! import alone, and `differs` with the program's verdict and `because`; and `end`.
 
 mod dead;
+mod guards;
 mod owed;
 mod unread;
 

@@ -3,7 +3,7 @@
 //! that the writer and the reader share, so that the writer refuses exactly
 //! what the reader would.
 
-use crate::file::{Anchor, Clause, Facts, Guard, ParseStatus, Values, Within};
+use crate::file::{Anchor, Clause, Enclosure, Facts, Guard, ParseStatus, Values, Within};
 
 /// What is said of facts of a file whose text was not read that say
 /// something.
@@ -25,9 +25,9 @@ const NO_CALL: &str = "a call ends on a line before the one that it starts on, o
 const NO_CLAUSE: &str = "a clause said to catch an import's failure is not a `try` clause that the facts hold, or the clauses are not each once and in order";
 
 /// What is said of a main guard that is no branch of an `if` at the
-/// module's top level that the facts hold, or of main guards that are not
-/// each once and in order.
-const NO_MAIN: &str = "a main guard is not a branch of an `if` at the module's top level that the facts hold, or the main guards are not each once and in order";
+/// module's top level that the facts hold, of a named guard that is no branch
+/// of any, or of either that are not each once and in order.
+const NO_MAIN: &str = "a main guard is not a branch of an `if` at the module's top level that the facts hold, a named guard is not one at any depth, or either are not each once and in order";
 
 /// What is said of a pragma given a place in an enclosure that the facts do
 /// not hold, or of places that are not one for each pragma.
@@ -40,8 +40,8 @@ const NO_PLACE: &str = "a pragma stands in an enclosure that the facts do not ho
 /// names an import that they hold, and lists its known strings each once,
 /// in order, as a call does; each clause that catches is a `try` clause
 /// that they hold, each once and in order; each main guard is a branch of
-/// an `if` at the module's top level that they hold, each once and in
-/// order; each pragma has one place, in an enclosure that they hold; and
+/// an `if` at the module's top level that they hold, and each named guard
+/// of any, each once and in order; each pragma has one place, in an enclosure that they hold; and
 /// each call ends on its first line or after it, in the order of where the
 /// calls start.
 pub(super) fn incoherent(facts: &Facts) -> Option<&'static str> {
@@ -107,17 +107,18 @@ pub(super) fn incoherent(facts: &Facts) -> Option<&'static str> {
 }
 
 /// Returns whether each main guard of `facts` is a branch of an `if` at the
-/// module's top level that they hold, each once and in order.
+/// module's top level that they hold, and each named guard of any, each once and in order.
 fn guards_hold(facts: &Facts) -> bool {
-    let guards = facts.main_guards.iter().all(|guard| {
-        let held = usize::try_from(*guard)
-            .ok()
-            .and_then(|index| facts.enclosures.get(index));
-        held.is_some_and(|enclosure| {
-            enclosure.inside.is_none() && matches!(enclosure.within, Within::Guard(Guard::If))
-        })
-    });
-    guards && facts.main_guards.is_sorted_by(|one, next| one < next)
+    let branches = |guards: &[u32], stands: fn(&Enclosure) -> bool| {
+        guards.is_sorted_by(|one, next| one < next)
+            && guards.iter().all(|guard| {
+                let held = usize::try_from(*guard).ok();
+                let held = held.and_then(|index| facts.enclosures.get(index));
+                held.is_some_and(|held| held.within == Within::Guard(Guard::If) && stands(held))
+            })
+    };
+    branches(&facts.main_guards, |held| held.inside.is_none())
+        && branches(&facts.named_guards, |_| true)
 }
 
 /// Returns whether each pragma of `facts` has one place, in an enclosure
@@ -150,7 +151,7 @@ fn reads(start: Option<Anchor>, value: &Values, imports: usize) -> bool {
 /// status: whether they hold an enclosure, a definition, an import, a name
 /// list, a cap, a string, a chain, a fixture, a request, a pragma, a
 /// folded string, a clause that catches, a main guard or a call, or
-/// install names.
+/// install names, or hold a named guard.
 fn says_anything(facts: &Facts) -> bool {
     !(facts.enclosures.is_empty()
         && facts.definitions.is_empty()
@@ -169,7 +170,8 @@ fn says_anything(facts: &Facts) -> bool {
         && !facts.installs
         && facts.main_guards.is_empty()
         && facts.calls.is_empty()
-        && facts.pragmas_within.is_empty())
+        && facts.pragmas_within.is_empty()
+        && facts.named_guards.is_empty())
 }
 
 /// Returns whether each clause that `facts` say catches is a `try` clause

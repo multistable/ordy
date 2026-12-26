@@ -394,6 +394,7 @@ pub(super) fn census(drawn: &[Facts]) -> Vec<String> {
         seen.list(&facts.folded, "some folded strings");
         seen.list(&facts.catching, "some clauses that catch");
         seen.list(&facts.main_guards, "some main guards");
+        seen.list(&facts.named_guards, "some named guards");
         seen.list(&facts.calls, "some calls");
         seen.list(&facts.pragmas_within, "some places of pragmas");
         for call in &facts.calls {

@@ -372,6 +372,7 @@ impl Written {
                     main_guards: main.into_iter().collect(),
                     calls: Vec::new(),
                     pragmas_within: Vec::new(),
+                    named_guards: Vec::new(),
                 }
             })
             .collect()

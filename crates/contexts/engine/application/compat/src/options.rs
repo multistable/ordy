@@ -237,7 +237,7 @@ impl Options {
     /// `exclude_type_checking_imports` leaves them out, none that only a type
     /// checker reads.
     #[must_use]
-    pub(crate) fn point(&self) -> Point {
+    pub fn point(&self) -> Point {
         if self.says("exclude_type_checking_imports") {
             Point::Loaded
         } else {

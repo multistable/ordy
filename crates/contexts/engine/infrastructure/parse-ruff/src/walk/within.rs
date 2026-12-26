@@ -105,7 +105,16 @@ impl Walk<'_> {
     }
 }
 
-impl Walk<'_> {
+impl<'a> Walk<'a> {
+    /// Reads `body`, a branch of an `if` whose test is `test`, or its `else`, in its guard, and returns the index that the guard is kept at, where something stands in it: a **named guard** too where the test names `TYPE_CHECKING` and is none of the two spellings.
+    pub(super) fn branch(&mut self, test: Option<&Expr>, body: &'a [Stmt]) -> Option<u32> {
+        let guard = test.map_or(Guard::If, |test| self.tested(test));
+        let named = guard == Guard::If && test.is_some_and(names_checking);
+        let kept = self.guarded(guard, body);
+        self.found.named_guards.extend(kept.filter(|_| named));
+        kept
+    }
+
     /// Returns the guard of a branch of an `if` or an `elif` whose test is
     /// `test`: [`Guard::TypeChecking`] where the test is, whole, one of two
     /// spellings, and [`Guard::If`] otherwise.
@@ -121,7 +130,7 @@ impl Walk<'_> {
     /// whose `else` runs, nor a comparison, a call, `and` or `or` with it,
     /// an alias of the name, a name that an assignment gives another value,
     /// nor a constant such as `False`.
-    pub(super) fn tested(&self, test: &Expr) -> Guard {
+    fn tested(&self, test: &Expr) -> Guard {
         let checking = match shape(test) {
             Shape::Name(name) => name.id.as_str() == TYPE_CHECKING && self.spelled.spells_name(),
             Shape::Attribute(attribute) => {
@@ -159,6 +168,14 @@ impl Walk<'_> {
             | Shape::Other => false,
         }
     }
+}
+
+/// Returns whether `test` is, whole, the name `TYPE_CHECKING` or an attribute so named, of any value.
+fn names_checking(test: &Expr) -> bool {
+    let name = test.as_name_expr().map(|name| &name.id);
+    let attribute = test.as_attribute_expr().map(|attribute| &attribute.attr.id);
+    name.or(attribute)
+        .is_some_and(|name| name.as_str() == TYPE_CHECKING)
 }
 
 /// Returns whether `test`, the test of an `if`, is the main guard's:

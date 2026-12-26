@@ -32,12 +32,13 @@ pub(super) fn silence(facts: &mut Facts) {
     facts.main_guards.clear();
     facts.calls.clear();
     facts.pragmas_within.clear();
+    facts.named_guards.clear();
 }
 
 /// Returns whether `facts` hold an enclosure, a definition, an import, a
 /// name list, a cap, a string, a chain, a fixture, a request, a pragma, a
 /// folded string, a clause that catches, a main guard, a call or a place of
-/// a pragma, or install names.
+/// a pragma, a named guard, or install names.
 pub(super) fn says_something(facts: &Facts) -> bool {
     let held = [
         facts.enclosures.len(),
@@ -58,6 +59,7 @@ pub(super) fn says_something(facts: &Facts) -> bool {
         facts.main_guards.len(),
         facts.calls.len(),
         facts.pragmas_within.len(),
+        facts.named_guards.len(),
     ];
     held.iter().any(|some| *some > 0)
 }

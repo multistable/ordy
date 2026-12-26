@@ -18,6 +18,7 @@ use crate::compatible::{Checked, Unchecked};
 use crate::engine::{Asked, Building, Engine, Outside, Unanswered};
 
 mod kept;
+mod named;
 
 /// The contracts of the tree: the package `shop`, with external packages; `shop.cart` and `shop.basket` forbidden to import `shop.price` and `tools`.
 const CONTRACTS: &str = "[importlinter]\nroot_package = shop\ninclude_external_packages = True\n\n[importlinter:contract:apart]\nname = apart\ntype = forbidden\nsource_modules =\n    shop.cart\n    shop.basket\nforbidden_modules =\n    shop.price\n    tools\n";

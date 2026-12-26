@@ -48,6 +48,7 @@ fn the_parser_in_memory_reads_each_file_by_its_content_alone() {
         main_guards: Vec::new(),
         calls: Vec::new(),
         pragmas_within: Vec::new(),
+        named_guards: Vec::new(),
     };
     let refused = ParseStatus::Invalid(vec![Unparsed {
         line: NonZeroU32::MIN,
@@ -100,6 +101,7 @@ fn the_parser_in_memory_states_the_stack_that_a_test_gives_it() {
         main_guards: Vec::new(),
         calls: Vec::new(),
         pragmas_within: Vec::new(),
+        named_guards: Vec::new(),
     };
     let made = MemoryParser::new(blank.clone());
     let given = MemoryParser::new(blank).with_stack(24 << 20);

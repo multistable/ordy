@@ -132,6 +132,7 @@ fn bare(header: Header) -> Facts {
         main_guards: Vec::new(),
         calls: Vec::new(),
         pragmas_within: Vec::new(),
+        named_guards: Vec::new(),
     }
 }
 

@@ -2,7 +2,7 @@
 //! What minor 5 appends: the calls that import, list or run modules by
 //! their names, their bytes written out by hand from postcard's wire
 //! format, after the whole of minor 4's list and before the empty list of
-//! minor 6; minor 4's bytes of the same
+//! minors 6 and 7; minor 4's bytes of the same
 //! file read with the list of minor 5 empty; and the one check of coherence
 //! over what a call holds. The seal is the first 8 bytes of the SHA-256 of
 //! the version and of every byte after the seal, as Python's `hashlib`
@@ -23,8 +23,8 @@ const CALLING: &str = "import importlib\n\nimportlib.import_module(\"pkg.plugins
 /// The SHA-256 of [`CALLING`]'s 57 bytes.
 const CALLING_ID: &str = "460b90a71f07f99e756fe5ac2a36eb1cc1d3860ba170ba9603f1ec87028760cf";
 
-/// The seal of [`CALLING`]'s facts under version 2.6.
-const CALLING_SEAL: &str = "666248ca95cb7517";
+/// The seal of [`CALLING`]'s facts under version 2.7.
+const CALLING_SEAL: &str = "4f4561d53dee82a4";
 
 /// What the writer and the reader say of facts of a file whose text was not
 /// read that say anything.
@@ -101,6 +101,7 @@ fn calling() -> Facts {
         main_guards: Vec::new(),
         calls: vec![importing()],
         pragmas_within: Vec::new(),
+        named_guards: Vec::new(),
     }
 }
 
@@ -135,13 +136,13 @@ fn through_minor_4() -> Vec<u8> {
 ///
 /// Expected behavior:
 /// - the module holds 57 bytes;
-/// - the bytes are exactly the version 2.6, the seal, minor 4's fields, then one call: `ImportModule`, index 2; the text `importlib.import_module`; no anchor; `Known`, index 0, with one text; line 3, column 1; last line 3; in no enclosure; then the empty list of minor 6: 139 bytes;
+/// - the bytes are exactly the version 2.7, the seal, minor 4's fields, then one call: `ImportModule`, index 2; the text `importlib.import_module`; no anchor; `Known`, index 0, with one text; line 3, column 1; last line 3; in no enclosure; then the empty lists of minor 6 and minor 7: 140 bytes;
 /// - they read back as the facts that wrote them.
 #[test]
 fn minor_5_appends_the_calls_after_the_whole_of_minor_4_s_list() {
     let facts = calling();
     let expected = [
-        &[0x02, 0x06][..],
+        &[0x02, 0x07][..],
         &hex(CALLING_SEAL),
         &through_minor_4(),
         &[0x01, 0x02], // one call: ImportModule
@@ -151,7 +152,7 @@ fn minor_5_appends_the_calls_after_the_whole_of_minor_4_s_list() {
         &[0x00, 0x01, 0x0b], // Known, one text of eleven bytes
         b"pkg.plugins",
         &[0x03, 0x01, 0x03, 0x00], // line 3, column 1, last line 3, in no enclosure
-        &[0x00],                   // no place of a pragma
+        &[0x00, 0x00],             // no place of a pragma, no named guard
     ]
     .concat();
 
@@ -159,7 +160,7 @@ fn minor_5_appends_the_calls_after_the_whole_of_minor_4_s_list() {
 
     assert_eq!(CALLING.len(), 57);
     assert_eq!(encoded, expected);
-    assert_eq!(encoded.len(), 139);
+    assert_eq!(encoded.len(), 140);
     assert_eq!(Facts::decode(&encoded), Ok(facts));
 }
 
@@ -169,7 +170,7 @@ fn minor_5_appends_the_calls_after_the_whole_of_minor_4_s_list() {
 ///
 /// Expected behavior:
 /// - the first, 92 bytes, reads as the facts with no call;
-/// - the second is refused as `Trailing`, minor 4, 47 bytes: minor 4 writes no list of minor 5 or of minor 6, so a reader never takes one from its bytes.
+/// - the second is refused as `Trailing`, minor 4, 48 bytes: minor 4 writes no list of a later minor, so a reader never takes one from its bytes.
 #[test]
 fn a_reader_of_minor_5_reads_minor_4_s_bytes_with_the_calls_empty() {
     let earlier = sealed(&[0x02, 0x04], &through_minor_4());
@@ -191,16 +192,16 @@ fn a_reader_of_minor_5_reads_minor_4_s_bytes_with_the_calls_empty() {
         read[1],
         Err(DecodeError::Trailing {
             minor: 4,
-            bytes: 47
+            bytes: 48
         })
     );
 }
 
 /// Returns the bytes of `facts` in the wire format, sealed under version
-/// 2.6, with no check: what the crate's own writer writes of no facts that
+/// 2.7, with no check: what the crate's own writer writes of no facts that
 /// do not hold together.
 fn unchecked(facts: &Facts) -> Vec<u8> {
-    sealed(&[0x02, 0x06], &postcard::to_allocvec(facts).unwrap())
+    sealed(&[0x02, 0x07], &postcard::to_allocvec(facts).unwrap())
 }
 
 /// Returns the members that the writer and the reader refuse, each with
@@ -247,7 +248,7 @@ fn refused() -> [(Facts, &'static str); 6] {
 
 /// A call that the facts cannot hold is refused by the writer and the reader alike, in the words of the one check that they share.
 ///
-/// Scenario: each member of [`refused`] is encoded, and its bytes, written with no check and sealed under version 2.6, are read; then the facts with a call in a function's body that they hold, anchored at their one import, ending two lines after it starts, and two calls that start at one place, are encoded and read back.
+/// Scenario: each member of [`refused`] is encoded, and its bytes, written with no check and sealed under version 2.7, are read; then the facts with a call in a function's body that they hold, anchored at their one import, ending two lines after it starts, and two calls that start at one place, are encoded and read back.
 ///
 /// Expected behavior:
 /// - the writer refuses each member as `Incoherent`, in its words;

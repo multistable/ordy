@@ -78,7 +78,7 @@ pub(super) fn calls_astray(facts: &Facts) -> bool {
 /// whose folded string names an import that they do not hold or lists its
 /// known strings out of order, those that say a clause catches that is
 /// no `try` clause that they hold, those whose main guard is no branch
-/// of a top-level `if` that they hold, those whose call ends before it
+/// of a top-level `if` that they hold, or whose named guard is none of any, those whose call ends before it
 /// starts or whose calls are out of order, and those that give a pragma a
 /// place in an enclosure that they do not hold, or more places than
 /// pragmas. The tests' own reading, which calls nothing of the codec.

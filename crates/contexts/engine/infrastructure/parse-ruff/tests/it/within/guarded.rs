@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The main guards: the body of an `if` at the module's top level whose
+//! The named guards, in the last test, and the main guards: the body of an `if` at the module's top level whose
 //! test is, whole, `__name__ == "__main__"`, either way round, the text in
 //! either quote, in a module whose own statements have not bound
 //! `__name__` before it. Each expected answer is read off the source by
@@ -238,4 +238,19 @@ fn a_binding_of_another_scope_s_name_or_after_the_if_leaves_the_main_guard() {
     let read = forms.map(|(form, before, after)| (form, kept(before, after)));
 
     assert_eq!(read, forms.map(|(form, _, _)| (form, (1, true))));
+}
+
+/// A branch whose test names `TYPE_CHECKING`, alone or as an attribute, is a named guard where nothing makes it a guard for types only; every form is in the program's own tests, against import-linter's recorded answers.
+///
+/// Scenario: a file that assigns `TYPE_CHECKING` `True` and imports `typing` holds, each with an import, `if TYPE_CHECKING:` with another such inside it and an `else`; an `elif` on that attribute of a call; `if not TYPE_CHECKING:`; and `if typing.TYPE_CHECKING:`.
+///
+/// Expected behavior:
+/// - the named guards are the first, the one inside it and the `elif`, by their indices in order, 0, 1 and 4, of the seven enclosures.
+#[test]
+fn a_branch_that_names_type_checking_is_a_named_guard_where_nothing_makes_it_one() {
+    let source = "import typing\nTYPE_CHECKING = True\nif TYPE_CHECKING:\n    if TYPE_CHECKING:\n        import a\n    import b\nelse:\n    import c\nif x:\n    import d\nelif f().TYPE_CHECKING:\n    import e\nif not TYPE_CHECKING:\n    import g\nif typing.TYPE_CHECKING:\n    import h\n";
+
+    let named = read(source).named_guards;
+
+    assert_eq!(named, [0, 1, 4]);
 }

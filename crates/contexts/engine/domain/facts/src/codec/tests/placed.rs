@@ -20,8 +20,8 @@ const PLACED: &str = "def load():\n    run()  # ordy: loads(a.b)\n";
 /// The SHA-256 of [`PLACED`]'s 42 bytes.
 const PLACED_ID: &str = "08fc645cdbefc8f57aead52f5f129b523f99b47b02e22cfb114abfb164c9707a";
 
-/// The seal of [`PLACED`]'s facts under version 2.6.
-const PLACED_SEAL: &str = "865e2baf853c4a6a";
+/// The seal of [`PLACED`]'s facts under version 2.7.
+const PLACED_SEAL: &str = "595231bc40dec3b1";
 
 /// What the writer and the reader say of facts of a file whose text was not
 /// read that say anything.
@@ -75,6 +75,7 @@ fn placed() -> Facts {
         main_guards: Vec::new(),
         calls: Vec::new(),
         pragmas_within: vec![Some(0)],
+        named_guards: Vec::new(),
     }
 }
 
@@ -112,16 +113,17 @@ fn through_minor_5() -> Vec<u8> {
 ///
 /// Expected behavior:
 /// - the module holds 42 bytes;
-/// - the bytes are exactly the version 2.6, the seal, minor 5's fields, then one place: `Some`, enclosure 0: 90 bytes;
+/// - the bytes are exactly the version 2.7, the seal, minor 5's fields, then one place: `Some`, enclosure 0, then the empty list of minor 7: 91 bytes;
 /// - they read back as the facts that wrote them, whose one pragma stands in enclosure 0.
 #[test]
 fn minor_6_appends_where_each_pragma_stands_after_the_whole_of_minor_5_s_list() {
     let facts = placed();
     let expected = [
-        &[0x02, 0x06][..],
+        &[0x02, 0x07][..],
         &hex(PLACED_SEAL),
         &through_minor_5(),
         &[0x01, 0x01, 0x00], // one place: in enclosure 0
+        &[0x00],             // no named guard
     ]
     .concat();
 
@@ -130,7 +132,7 @@ fn minor_6_appends_where_each_pragma_stands_after_the_whole_of_minor_5_s_list() 
 
     assert_eq!(PLACED.len(), 42);
     assert_eq!(encoded, expected);
-    assert_eq!(encoded.len(), 90);
+    assert_eq!(encoded.len(), 91);
     assert_eq!(read, Ok(facts));
 }
 
@@ -161,10 +163,10 @@ fn a_reader_of_minor_6_reads_minor_5_s_bytes_with_every_pragma_at_the_top_level(
 }
 
 /// Returns the bytes of `facts` in the wire format, sealed under version
-/// 2.6, with no check: what the crate's own writer writes of no facts that
+/// 2.7, with no check: what the crate's own writer writes of no facts that
 /// do not hold together.
 fn unchecked(facts: &Facts) -> Vec<u8> {
-    sealed(&[0x02, 0x06], &postcard::to_allocvec(facts).unwrap())
+    sealed(&[0x02, 0x07], &postcard::to_allocvec(facts).unwrap())
 }
 
 /// Returns the members that the writer and the reader refuse, each with
@@ -198,7 +200,7 @@ fn refused() -> [(Facts, &'static str); 4] {
 
 /// A place that the facts cannot hold is refused by the writer and the reader alike, in the words of the one check that they share.
 ///
-/// Scenario: each member of [`refused`] is encoded, and its bytes, written with no check and sealed under version 2.6, are read; then facts with two pragmas, the first in enclosure 0 and the second at the top level, are encoded and read back.
+/// Scenario: each member of [`refused`] is encoded, and its bytes, written with no check and sealed under version 2.7, are read; then facts with two pragmas, the first in enclosure 0 and the second at the top level, are encoded and read back.
 ///
 /// Expected behavior:
 /// - the writer refuses each member as `Incoherent`, in its words;
