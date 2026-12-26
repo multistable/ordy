@@ -5,7 +5,7 @@ What `ordy init` writes for a repository that declares nothing, as 4.2 reads it:
 
 ## 1. What it is for
 
-1. A **draft** is the set of units that a first configuration declares. Every rule that they make is kept on the tree as it stands, so a repository that adopts a draft owes nothing for it, and the next change that brings a dependency that the code does not have today is a new breach of a check ([`check.md`](check.md)).
+1. A **draft** is the set of units that a first configuration declares. Every rule that they make is kept on the tree as it stands, so a repository that adopts a draft owes nothing for it, and the next change that brings a dependency between two of its units that the code does not have today is a new breach of a check ([`check.md`](check.md)).
 2. The command reads the working tree of the repository whose top is the folder asked of, the current one where none is given, and the graph that a check builds of it ([`graph.md`](graph.md)). It asks nothing of the history.
 3. A draft says what the code does, and not what it should do. Narrowing a grant, or giving a unit its layers, is the reader's next step.
 

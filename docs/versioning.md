@@ -38,7 +38,7 @@ A minor may also hold:
 - the end of support for a version of Python that has reached its end of life;
 - a system dropped, or its oldest version raised.
 
-So a fix that makes ordy stricter is never a patch: an adopter who admits patches alone never sees CI turn red, or a test go unrun, because of a fix. This covers the stable surfaces: one in preview, as the table below marks it, may become stricter in any release, a patch among them.
+So a fix that makes a stable surface stricter is never a patch: an adopter who admits patches alone never sees CI turn red, or a test go unrun, because of such a fix. A surface in preview, as the table below marks it, may become stricter in any release, a patch among them.
 
 ## The surfaces and their tiers
 
