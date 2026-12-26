@@ -57,7 +57,5 @@ pub use migrate::command as migrate;
 pub use profile::command as profile;
 pub use query::command as query;
 pub use reach::command as reach;
-pub use tree::{
-    Asking, Command, DESCRIBE, HELP, HUMAN, Noted, OPTIONS, Ran, Resolve, Run, Tree, VERSION,
-};
+pub use tree::{Asking, Command, DESCRIBE, HELP, HUMAN, OPTIONS, Ran, Resolve, Run, Tree, VERSION};
 pub use why::command as why;

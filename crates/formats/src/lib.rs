@@ -34,9 +34,7 @@
 //! [`Recording::read`] reads a [`Recording`], what one run of a suite
 //! was seen to use; it carries its own [`RECORDING_VERSION`], the schema of
 //! one of its lines is [`RECORDING_SCHEMA`], and section 6 of
-//! `docs/spec/impact.md` states it. The reader reads
-//! [`DEPRECATED_RECORDING_VERSION`] too, whose schema is
-//! [`DEPRECATED_RECORDING_SCHEMA`].
+//! `docs/spec/impact.md` states it.
 //! `init` returns a [`Draft`], the configuration that it wrote and each
 //! [`DraftedUnit`] that it declares; it carries its own [`DRAFT_VERSION`],
 //! its schema is [`DRAFT_SCHEMA`], and `docs/spec/init.md` states it.
@@ -107,8 +105,7 @@ pub use output::{
     Generated, LINE, Leaf, NextAction, OUTPUT_SCHEMA, Outcome, Output, Owed, PROGRAM, QUOTE,
     Quoting, REGISTRY, REGISTRY_SCHEMA, ReadError, Reason, Refusal, Released, Tree, TreeEntry,
     TreeOption, breaks, cut, description_schema, echo, generated, narrowings, opened,
-    output_schema, outside, owed, plain, published, quoted, registry, registry_schema, released,
-    schemas,
+    output_schema, outside, owed, plain, published, registry, registry_schema, released, schemas,
 };
 pub use profile::{Affect, AtImport, Typical, Unknown};
 pub use profile::{
@@ -130,8 +127,7 @@ pub use record::{
     UNIMPORTABLE, UNITS_NEST, UNUSED, Undecided, Unresolved, Verdict, record_schema,
 };
 pub use recording::{
-    Actor, DEPRECATED_RECORDING_REMOVED_IN, DEPRECATED_RECORDING_SCHEMA,
-    DEPRECATED_RECORDING_VERSION, RECORDING_SCHEMA, RECORDING_VERSION, Ran, Recording,
-    RecordingError, Use, Used, deprecated_recording_schema, recording_schema,
+    Actor, RECORDING_SCHEMA, RECORDING_VERSION, Ran, Recording, RecordingError, Use, Used,
+    recording_schema,
 };
 pub use rule_file::{CONFIGURATION_SCHEMA, LOCAL_FILE_SCHEMA, RuleFile, RuleKey, RuleValue};

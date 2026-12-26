@@ -65,13 +65,14 @@ fn bytes_that_are_no_text_no_line_and_lines_that_are_no_object_are_refused() {
     );
 }
 
-/// A version that the reader does not know is refused before any other field, and either version that it reads in every spelling but the plain one.
+/// A version that the reader does not know is refused before any other field, version 0 among them, and the version that it reads in every spelling but the plain one.
 ///
-/// Scenario: the first line's `format_version` is given as `2`, `"0"`, `"1"`, `0.0`, `1.0`, `-0`, `null` and left out, each on a line that lacks `producer` too; and as `2` on a line followed by one that is not JSON.
+/// Scenario: the first line's `format_version` is given as `2`, `"0"`, `"1"`, `0.0`, `1.0`, `-0`, `null` and left out, each on a line that lacks `producer` too; as `2` on a line followed by one that is not JSON; and the page's example is given with `format_version` `0`, as a recorder wrote it before the format moved to `1`.
 ///
 /// Expected behavior:
 /// - each is refused for its version, holding what the line gave: `2`, `"0"`, `"1"`, `0.0`, `1.0`, `-0.0`, `null`, and `nothing` where it was left out;
-/// - the version `2` is refused before the later line is read, so not as a line that is not JSON.
+/// - the version `2` is refused before the later line is read, so not as a line that is not JSON;
+/// - the example of version `0` is refused for its version, `0`, in the words below.
 #[test]
 fn a_version_that_the_reader_does_not_know_is_refused_before_any_other_field() {
     let given = |version: Option<Value>| {
@@ -130,6 +131,10 @@ fn a_version_that_the_reader_does_not_know_is_refused_before_any_other_field() {
     assert_eq!(
         refusal(&format!("{first}\n{{\"path\":\n")),
         Some(RecordingError::UnknownVersion("2".to_owned()))
+    );
+    assert_eq!(
+        raw("0").map(|refused| refused.to_string()),
+        Some("The recording states `format_version` 0, and this reader reads version 1. Read the recording with a reader of its own version.".to_owned())
     );
 }
 

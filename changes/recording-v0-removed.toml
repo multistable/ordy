@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+kind = "removed"
+breaks = true
+surfaces = ["recording.v0", "ordy impact"]
+text = "`recording.v0` is removed: `ordy impact` reads only recordings of version 1, whether `--recording` or the policy's `recording` gives them. This affects only a tool of your own that writes `format_version` 0; ordy's recorder, `ordy.recorder`, writes 1. Such a file is no longer used, so every test runs where anything changed, and no test is skipped by mistake. Write `format_version` 1 instead: the fields are the same."

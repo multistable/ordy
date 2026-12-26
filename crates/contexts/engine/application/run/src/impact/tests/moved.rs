@@ -4,9 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use impact::{Actor, Ran, Recording};
-use ports::{
-    MemoryProjects, MemoryRevisions, RecordingFile, Recordings, RecordingsError, Stamp, Tool, Value,
-};
+use ports::{MemoryProjects, MemoryRevisions, Recordings, RecordingsError, Stamp, Tool, Value};
 
 use super::policy::{OWN, asked, entries, projects, table, text};
 use super::recorded::recording;
@@ -193,9 +191,9 @@ impl Recordings for At {
         None
     }
 
-    fn read(&self, file: &Path) -> Result<RecordingFile, RecordingsError> {
+    fn read(&self, file: &Path) -> Result<Recording, RecordingsError> {
         if file == self.0 {
-            return Ok(self.1.clone().into());
+            return Ok(self.1.clone());
         }
         Err(RecordingsError::Absent { file: file.into() })
     }

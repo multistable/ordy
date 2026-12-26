@@ -57,7 +57,6 @@ fn a_change_that_thousands_of_tests_reach_is_one_short_line() {
             &Asking::of(None, test),
             "1.2.3",
         )
-        .0
         .unwrap()
     };
 

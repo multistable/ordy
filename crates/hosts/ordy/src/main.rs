@@ -49,7 +49,7 @@ fn caches() -> cache_disk::DiskCaches {
 /// Runs the program, and returns the exit status: the answer's own, or `1` when the answer could not be written.
 #[expect(
     clippy::disallowed_methods,
-    reason = "OUT-001: this is the one writer of the one output, of the answer's notes, and of the one note of a write that failed"
+    reason = "OUT-001: this is the one writer of the one output, and of the one note of a write that failed"
 )]
 fn main() -> ExitCode {
     let words: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
@@ -70,14 +70,6 @@ fn main() -> ExitCode {
         setting.as_deref(),
         env!("CARGO_PKG_VERSION"),
     );
-    if !answered.notes().is_empty() {
-        let mut stderr = std::io::stderr().lock();
-        let noted = answered
-            .notes()
-            .iter()
-            .try_for_each(|note| writeln!(stderr, "{note}"));
-        let _ = noted.and_then(|()| stderr.flush());
-    }
     let text = answered.text();
     let written = match answered.stream() {
         cli::Stream::Output => {
