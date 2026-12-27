@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! A typical change by hand: the quartiles of one, two, three, four and sixty counts; which commits are changes that count; the two counts of a change, by the edges that each follows; and the bounds of the reading, with what each end says.
+//! A typical change by hand: the quartiles of one, two, three, four and sixty counts; which commits are changes that count; the two counts of a change, by the edges that each follows; the bounds of the reading, with what each end says; and each count asked again without what a cut takes at its own point.
 
-use graph::{Builder, Certainty, Cut, Graph, Head, Kind, Loads, Snapshot};
+use graph::{Builder, Certainty, Cut, Graph, Head, Kind, Loads, Set, Snapshot};
 
 use super::{AFFECTED, AT_IMPORT, Affected, Changes, Quartiles, Unknown, quartiles};
 
@@ -196,4 +196,67 @@ fn the_reading_breaks_at_sixty_changes_or_a_thousand_commits() {
         (bare.changes, bare.tests, bare.affect),
         (12, 0, Err(Unknown::NoTests))
     );
+}
+
+/// A typical change without a cut asks each count again without what the cut takes at that count's own point: the first without a cut up to `loaded`, the second without one up to `at-import`.
+///
+/// Scenario: on the graph of `app/core`, with its `__init__.py`, `db.py` and `cache.py`, and of `tests/test_core.py`, which imports `app.core.db` at import and `app.core.cache` inside a function, each import loading `app/core/__init__.py` on its way at its own hop word, ten commits are read: the first adds every file, six change `__init__.py` and three `db.py`. The typical change is asked, and asked without `--cut tests --to app/core/db.py`.
+///
+/// Expected behavior:
+/// - without the cut, each change affects the one test in both counts: `1`, `1` and `1`, adding up to `10`;
+/// - with it, the first count keeps `__init__.py`, which the import inside a function still loads, and says `0`, `1` and `1`, adding up to `7`; the second loses it with `db.py`, and says `0`, `0` and `0`, adding up to `1`, the first commit's, through the test itself.
+#[test]
+fn a_cut_asks_each_count_again_without_what_it_takes_at_that_counts_point() {
+    let (init, db, test) = (
+        "app/core/__init__.py",
+        "app/core/db.py",
+        "tests/test_core.py",
+    );
+    let mut builder = Builder::default();
+    for path in [init, db, "app/core/cache.py"] {
+        builder.file(path, Kind::Source);
+    }
+    builder.file(test, Kind::Test);
+    for (module, loads) in [(db, Loads::AtImport), ("app/core/cache.py", Loads::Later)] {
+        builder.edge(
+            test,
+            module,
+            Certainty::Certain,
+            loads,
+            "import statement",
+            None,
+        );
+        builder.edge(
+            test,
+            init,
+            Certainty::Certain,
+            loads,
+            "parent package",
+            None,
+        );
+    }
+    let snapshot = frozen(builder);
+    let graph: Graph<'_, Head> = Graph::of(&snapshot);
+    let mut changes = Changes::new(&graph);
+    let _ = changes.read(&commit(&[init, db, "app/core/cache.py", test]));
+    for path in [[init]; 6].iter().chain(&[[db]; 3]) {
+        let _ = changes.read(&commit(path));
+    }
+    let set = |name: &str| {
+        let files = graph
+            .files()
+            .filter(|file| graph.path(*file).is_some_and(|it| it.starts_with(name)));
+        Set::of_files(files.collect::<Vec<_>>(), [])
+    };
+    let told = |typical: super::Typical| {
+        let both = |Affected { loaded, at_import }: Affected| [loaded, at_import];
+        let each = |told: Quartiles| [told.lower, told.median, told.upper, told.sum];
+        typical.affect.map(|affected| both(affected).map(each))
+    };
+
+    let real = told(changes.typical());
+    let assumed = told(changes.assumed(&set("tests"), &set(db)));
+
+    assert_eq!(real, Ok([[1, 1, 1, 10]; 2]));
+    assert_eq!(assumed, Ok([[0, 1, 1, 7], [0, 0, 0, 1]]));
 }
