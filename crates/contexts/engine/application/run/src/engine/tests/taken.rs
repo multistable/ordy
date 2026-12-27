@@ -222,7 +222,7 @@ fn rewritten(codebase: &[(String, Vec<Part>)], asked: (&str, &str)) -> Rewritten
     (files, left_out)
 }
 
-/// Returns whether the fall of the cut `asked` on `codebase` is promised exactly: where no file of its first set that loses an import statement imports a module that a package of the same top folder lacks, which may load a package that the statement loads too, so that the cut may take it though the text still loads it (13.10 of `docs/spec/profile.md`).
+/// Returns whether the fall of the cut `asked` on `codebase` is promised exactly: where no file of its first set that loses an import statement imports a module that a package of the same top folder lacks, which may load a package that the statement loads too, so that the cut may take it though the text still loads it (section 7 of `docs/spec/profile.md`).
 fn exact(codebase: &[(String, Vec<Part>)], asked: (&str, &str)) -> bool {
     let top = |path: &str| path.split('/').next().unwrap_or_default().to_owned();
     codebase.iter().all(|(path, parts)| {
@@ -274,7 +274,7 @@ fn affected(graph: &Graph<'_, Head>, paths: &[String], point: Point, cut: &Cut<H
     read.affected((Certainty::Certain, point), cut)
 }
 
-/// Returns whether, on a codebase drawn by `random`, what a cut drawn by it takes gives each change the counts of the codebase written again, at both points, and the imports that it takes are the pairs left out; what was asked and found otherwise.
+/// Returns whether, on a codebase drawn by `random`, what a cut drawn by it takes gives each change the counts of the codebase written again, at both points, it takes no import only where no count moves, and the imports that it takes are the pairs left out; what was asked and found otherwise.
 fn told_as_rewritten(random: &mut Random) -> Result<Case, String> {
     let codebase = drawn(random);
     let paths: Vec<String> = codebase.iter().map(|(path, _)| path.clone()).collect();
@@ -329,6 +329,12 @@ fn told_as_rewritten(random: &mut Random) -> Result<Case, String> {
         }
     }
     let imports = imports_taken(&before, &from, &to);
+    if imports == 0 && moved {
+        return Err(format!(
+            "no import taken, yet a count moved: --cut {} --to {} on {whole:?}",
+            asked.0, asked.1
+        ));
+    }
     if usize::try_from(imports).unwrap() != left_out.len() {
         return Err(format!(
             "{imports} imports taken, {left_out:?} left out, on {whole:?}"
@@ -340,13 +346,13 @@ fn told_as_rewritten(random: &mut Random) -> Result<Case, String> {
     })
 }
 
-/// Each change counts, without what a cut takes, the tests that it counts on the codebase written again without the statements and strings that the cut names, and the imports taken are the pairs of those statements.
+/// Each change counts, without what a cut takes, the tests that it counts on the codebase written again without the statements and strings that the cut names; the imports taken are the pairs of those statements, and none only where no count moves.
 ///
 /// Scenario: over the seeds 0 to 999, a codebase is drawn of a package `app` of five modules under four packages, each holding its `__init__.py` by chance, and `tests`, of three test modules, with its `__init__.py`, its conftests, its helpers and its package `kit` each there by chance, and each package's file making the name of a module in its folder by chance; each file loads up to three files, by an import statement at import, inside a function, for types alone or by `from … import`, or by a string that `importlib` imports, or imports a module that a package lacks; a file of `tests` by its name from that folder where it holds no `__init__.py`, as its basedir gives it. A cut is drawn from one of the folders and files, half of the time a file that loads one, to another, half of the time a file that a file of the first loads. The codebase and the codebase written again without each statement and string of a file of the first set that names a file of the second, save between two files that each stand in both, are linked; each file is a change.
 ///
 /// Expected behavior:
 /// - up to `loaded` and up to `at-import`, each change counts without the cut no more than it counts on the codebase written again, and as many where no file of the first set that loses a statement imports a module that a package of the same top folder lacks;
-/// - the cut takes as many imports as the pairs of files that the statements left out joined;
+/// - the cut takes no import only where every change counts as many tests with it as without it, at both points, and as many imports as the pairs of files that the statements left out joined;
 /// - the outcome holds, so that one cut in ten or more moves a count.
 #[test]
 fn each_change_counts_without_the_cut_what_the_codebase_written_again_counts() {

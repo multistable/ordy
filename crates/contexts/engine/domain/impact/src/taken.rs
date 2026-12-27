@@ -170,18 +170,23 @@ pub fn taken<R: Role>(graph: &Graph<'_, R>, from: &Set<R>, to: &Set<R>, point: P
 }
 
 /// Returns how many imports the cut of [`taken`] takes: each pair of a file
-/// of `from` and a file of `to` that the cut takes an edge of an import
-/// statement between, by the statement's own mechanism or a basedir, of any
-/// certainty and hop word, counted once, and no edge to a package loaded on
-/// the way (13.10).
+/// of `from` and a file of `to` that the cut takes an edge between, of an
+/// import statement or a basedir, of any certainty and hop word, or certain
+/// by another mechanism, counted once, and no edge to a package loaded on
+/// the way; so none where neither count can move (13.10).
 #[must_use]
 pub fn imports_taken<R: Role>(graph: &Graph<'_, R>, from: &Set<R>, to: &Set<R>) -> u64 {
     let ends = Ends::of(graph, from, to);
+    let sure = |(edge, manner): &(Edge<R>, Manner)| match manner {
+        Manner::Imported => true,
+        Manner::Named => edge.certainty == Certainty::Certain,
+        Manner::OnTheWay | Manner::Placed => false,
+    };
     let pairs: BTreeSet<(FileId<R>, FileId<R>)> = ends
         .from
         .iter()
         .flat_map(|file| ends.read(graph, *file))
-        .filter(|edge| edge.1 == Manner::Imported && ends.takes(edge))
+        .filter(|edge| sure(edge) && ends.takes(edge))
         .map(|(edge, _)| (edge.from, edge.to))
         .collect();
     u64::try_from(pairs.len()).unwrap_or(u64::MAX)

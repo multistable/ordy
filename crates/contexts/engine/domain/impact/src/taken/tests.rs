@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! A cut by hand, on one small tree whose edges are written as linking gives them: an import taken with the packages that only it loaded, at each point; an import kept between two files of both sets; what pytest loads by where a file stands, kept; which edges keep a package; and how many imports a cut takes.
+//! A cut by hand, on one small tree whose edges are written as linking gives them: an import taken with the packages that only it loaded, at each point; an import kept between two files of both sets; what pytest loads by where a file stands, kept; and which edges keep a package. How many imports a cut takes is in `imports`.
 
 use graph::{
     Builder, Certainty, Cut, Followed, Graph, Head, Kind, Loads, Node, Point, Set, Snapshot,
@@ -7,6 +7,8 @@ use graph::{
 
 use super::{imports_taken, taken};
 use crate::typical::Changes;
+
+mod imports;
 
 /// An edge of the tree beside those of [`drawn`]: its two files, its certainty, its hop word and its mechanism.
 type Extra<'e> = (&'e str, &'e str, Certainty, Loads, &'e str);
@@ -418,47 +420,4 @@ fn an_import_through_a_basedir_is_taken_with_its_package() {
     assert!(cut(&graph, package, Point::Loaded).is_empty());
     assert_eq!(imports(package), 0);
     assert_eq!(imports(("checks/test_cli.py", "checks/helpers.py")), 1);
-}
-
-/// The imports that a cut takes are the pairs of files that an import statement joins, of any hop word and certainty, each once, and neither an edge by another mechanism nor one to a package loaded on the way.
-///
-/// Scenario: beside the tree, `test_forms.py` imports `app.core.db` for types alone and may load it by a string, and `test_views.py` imports `app.core.db` again inside a function. `--cut tests --to app/core` and `--cut app/web/forms.py --to app` are counted.
-///
-/// Expected behavior:
-/// - the first takes three: `db.py` and `cache.py` from `test_views.py`, each once, and `db.py` from `test_forms.py`;
-/// - the second takes none, since `forms.py` imports nothing, and its cut follows every edge that the graph does.
-#[test]
-fn the_imports_taken_are_the_pairs_that_a_statement_joins() {
-    let extra = [
-        (
-            "tests/web/test_forms.py",
-            "app/core/db.py",
-            Certainty::Certain,
-            Loads::ForTypes,
-            "import statement",
-        ),
-        (
-            "tests/web/test_forms.py",
-            "app/core/db.py",
-            Certainty::Possible,
-            Loads::AtImport,
-            "string",
-        ),
-        (
-            "tests/test_views.py",
-            "app/core/db.py",
-            Certainty::Certain,
-            Loads::Later,
-            "import statement",
-        ),
-    ];
-    let kept = drawn(&extra);
-    let graph: Graph<'_, Head> = Graph::of(&kept);
-    let (tests, core) = (named(&graph, "tests"), named(&graph, "app/core"));
-    let (forms, app) = (named(&graph, "app/web/forms.py"), named(&graph, "app"));
-    let nothing = taken(&graph, &forms, &app, Point::Mentioned);
-
-    assert_eq!(imports_taken(&graph, &tests, &core), 3);
-    assert_eq!(imports_taken(&graph, &forms, &app), 0);
-    assert!(nothing.is_empty());
 }
