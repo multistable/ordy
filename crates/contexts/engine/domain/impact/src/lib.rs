@@ -25,7 +25,9 @@
 //!
 //! [`Changes`] reads a history's last changes back from its head, and says
 //! of a [`Typical`] one how many tests it can affect, both counts by their
-//! [`Quartiles`], [`Affected`], or why that is [`Unknown`].
+//! [`Quartiles`] and sum, [`Affected`], or why that is [`Unknown`]; and
+//! the same once a file of one set loads no file of another by its name,
+//! without the edges that [`taken`] takes, with [`imports_taken`].
 //!
 //! # Examples
 //!
@@ -64,6 +66,7 @@ mod pulled;
 mod recording;
 mod seen;
 mod selection;
+mod taken;
 mod typical;
 mod untested;
 mod walk;
@@ -77,5 +80,6 @@ pub use pulled::pulled;
 pub use recording::{Actor, Parts, Ran, Recorded, Recording, Use, Used};
 pub use seen::{Touch, Touches};
 pub use selection::{Cause, Chains, Selection, select};
+pub use taken::{imports_taken, taken};
 pub use typical::{Affected, CHANGES, COMMITS, Changes, NEEDED, Quartiles, Typical, Unknown};
 pub use widened::{Widened, Widening};

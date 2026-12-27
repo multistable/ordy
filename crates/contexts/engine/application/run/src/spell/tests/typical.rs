@@ -16,14 +16,15 @@ use crate::spell::profile;
 /// - `impact` is exactly the value below.
 #[test]
 fn each_quartile_of_a_typical_change_is_spelled_at_its_own_key() {
-    let quartiles = |lower, median, upper| Quartiles {
+    let quartiles = |lower, median, upper, sum| Quartiles {
         lower,
         median,
         upper,
+        sum,
     };
     let affect = Ok(Affected {
-        loaded: quartiles(2, 5, 8),
-        at_import: quartiles(1, 3, 4),
+        loaded: quartiles(2, 5, 8, 310),
+        at_import: quartiles(1, 3, 4, 170),
     });
     let typical = Typical {
         changes: 60,

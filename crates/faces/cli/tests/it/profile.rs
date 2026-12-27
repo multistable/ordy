@@ -124,11 +124,13 @@ const TYPICAL: Typical = Typical {
             lower: 0,
             median: 1,
             upper: 1,
+            sum: 40,
         },
         at_import: Quartiles {
             lower: 0,
             median: 0,
             upper: 1,
+            sum: 20,
         },
     }),
 };

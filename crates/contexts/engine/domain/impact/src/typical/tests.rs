@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A typical change by hand: the quartiles of one, two, three, four and sixty counts; which commits are changes that count; the two counts of a change, by the edges that each follows; and the bounds of the reading, with what each end says.
 
-use graph::{Builder, Certainty, Graph, Head, Kind, Loads, Snapshot};
+use graph::{Builder, Certainty, Cut, Graph, Head, Kind, Loads, Snapshot};
 
 use super::{AFFECTED, AT_IMPORT, Affected, Changes, Quartiles, Unknown, quartiles};
 
@@ -11,6 +11,7 @@ fn told(counts: &[u64]) -> [u64; 3] {
         lower,
         median,
         upper,
+        ..
     } = quartiles(counts.to_vec());
     [lower, median, upper]
 }
@@ -94,7 +95,7 @@ fn a_commit_is_a_change_where_the_head_holds_one_of_its_files_as_a_source_file()
         assert!(changes.read(paths).is_continue());
     }
 
-    assert_eq!(changes.affected(AFFECTED), [1, 1]);
+    assert_eq!(changes.affected(AFFECTED, &Cut::of([])), [1, 1]);
     let whole = changes.typical();
     assert_eq!(
         (whole.changes, whole.tests, whole.affect),
@@ -113,7 +114,7 @@ fn a_commit_is_a_change_where_the_head_holds_one_of_its_files_as_a_source_file()
 ///
 /// Expected behavior:
 /// - by the certain graph up to `loaded`, a change of `tax.py` or `rates.py` can affect the one test, and up to `at-import`, a change of `rates.py` alone; a change of `fees.py`, none in either;
-/// - the twelve say `0`, `1` and `1`, and `0`, `0` and `1` as soon as they load.
+/// - the twelve say `0`, `1` and `1`, adding up to `8`, and `0`, `0` and `1` as soon as they load, adding up to `4`.
 #[test]
 fn a_file_reached_only_later_is_in_the_first_count_alone_and_a_possible_one_in_neither() {
     let mut builder = built(&["test_rates.py"]);
@@ -130,9 +131,16 @@ fn a_file_reached_only_later_is_in_the_first_count_alone_and_a_possible_one_in_n
     }
     let at_import = [0, 1, 0].repeat(4);
 
-    assert_eq!(changes.affected(AFFECTED), [1, 1, 0].repeat(4));
-    assert_eq!(changes.affected(AT_IMPORT), at_import);
-    let (loaded, at_import) = (quartiles(vec![0, 1, 1]), quartiles(vec![0, 0, 1]));
+    assert_eq!(
+        changes.affected(AFFECTED, &Cut::of([])),
+        [1, 1, 0].repeat(4)
+    );
+    assert_eq!(changes.affected(AT_IMPORT, &Cut::of([])), at_import);
+    let (loaded, at_import) = (
+        quartiles([0, 1, 1].repeat(4)),
+        quartiles([0, 0, 1].repeat(4)),
+    );
+    assert_eq!((loaded.sum, at_import.sum), (8, 4));
     assert_eq!(changes.typical().affect, Ok(Affected { loaded, at_import }));
 }
 
@@ -141,7 +149,7 @@ fn a_file_reached_only_later_is_in_the_first_count_alone_and_a_possible_one_in_n
 /// Scenario: on the graph with its test, sixty commits of `rates.py` are read; then, afresh, a thousand commits of no file; then ten commits of `tax.py`, the history cut after them, and nine; and on the graph with no test, twelve commits of `rates.py`.
 ///
 /// Expected behavior:
-/// - the sixtieth change breaks the reading, and the sixty say `1`, `1` and `1`;
+/// - the sixtieth change breaks the reading, and the sixty say `1`, `1` and `1`, which add up to `60`;
 /// - the thousandth commit breaks it, with no change, which is `few`;
 /// - ten changes of a cut history say `0`, `0` and `0`, and nine say `cut`;
 /// - twelve changes on a head with no test module say `no_tests`, with no test.
@@ -157,11 +165,12 @@ fn the_reading_breaks_at_sixty_changes_or_a_thousand_commits() {
             .collect();
         (changes, broke.iter().position(|broke| *broke))
     };
-    let every = |count| {
+    let every = |count, sum| {
         let all = Quartiles {
             lower: count,
             median: count,
             upper: count,
+            sum,
         };
         Ok(Affected {
             loaded: all,
@@ -170,7 +179,7 @@ fn the_reading_breaks_at_sixty_changes_or_a_thousand_commits() {
     };
 
     let (sixty, broke) = read(&head, &["rates.py"], 60);
-    assert_eq!((broke, sixty.typical().affect), (Some(59), every(1)));
+    assert_eq!((broke, sixty.typical().affect), (Some(59), every(1, 60)));
     let (empty, broke) = read(&head, &[], 1_000);
     assert_eq!(
         (broke, empty.typical().affect),
@@ -180,7 +189,7 @@ fn the_reading_breaks_at_sixty_changes_or_a_thousand_commits() {
         read(&head, &["tax.py"], 10).0,
         read(&head, &["tax.py"], 9).0,
     );
-    assert_eq!(cut(ten).affect, every(0));
+    assert_eq!(cut(ten).affect, every(0, 0));
     assert_eq!(cut(nine).affect, Err(Unknown::Cut));
     let bare = cut(read(&bare, &["rates.py"], 12).0);
     assert_eq!(
