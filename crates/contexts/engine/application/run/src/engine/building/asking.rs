@@ -26,7 +26,7 @@ pub(super) fn read(folder: &str, question: &Question, home: &str) -> Result<Read
     Read::of(question, home, &Graph::of(&empty))
 }
 
-/// Returns `profile` with what `history`, read back from `name`, says of a typical change on `snapshot`; and, where `cut` was read, with its two sets as they were given, what it says of one without what the cut takes, each set named on the graph as a question's are, and refused as they are (13.8 of `docs/spec/profile.md`).
+/// Returns `profile` with what `history`, read back from `name`, says of a typical change on `snapshot`; and, where `cut` was read, with its two sets as they were given, what it says of one without what the cut takes, each set named on the graph as a question's are, and refused as they are, at the commit read (13.8 of `docs/spec/profile.md`).
 pub(super) fn told<H: Revisions>(
     profile: Profile,
     history: Result<H, TreeError>,
@@ -36,7 +36,7 @@ pub(super) fn told<H: Revisions>(
 ) -> Result<Profile, Unasked> {
     let head: Graph<'_, Head> = Graph::of(snapshot);
     let sets = cut
-        .map(|(read, _)| questions::cut(&head, read))
+        .map(|(read, _)| questions::cut(&head, &read.clone().of_revision(profile.revision())))
         .transpose()?;
     let (typical, assumed) = build::typical(history, name, snapshot, sets.as_ref());
     let assumed = cut

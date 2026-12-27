@@ -124,12 +124,13 @@ fn a_profile_says_a_typical_change_from_its_history_and_is_otherwise_the_same_by
 
 /// A profile asked with a cut says, beside the typical change, how many imports the cut takes and the typical change of the same history without them, and is otherwise the same bytes; a set of the cut that writes no selector, or names nothing, is refused under its option.
 ///
-/// Scenario: `shop`, whose test imports `shop.cart`, which imports `shop.price`, over twelve commits that each change `price.py`, is profiled with `--cut src/shop/cart.py --to src/shop/price.py`, and without a cut; then with `src/shop/crat.py` in place of the first set, `src/shop/prise.py` in place of the second, and `reach(` in place of the first.
+/// Scenario: `shop`, whose test imports `shop.cart`, which imports `shop.price`, over twelve commits that each change `price.py`, is profiled with `--cut src/shop/cart.py --to src/shop/price.py`, and without a cut; then with `src/shop/crat.py` in place of the first set, `src/shop/prise.py` in place of the second, and `reach(` in place of the first; and with `src/shop/crat.py` at `c11`.
 ///
 /// Expected behavior:
 /// - `assumed` names the two sets as they were given, `1` import, and a typical change of the same 12 changes and 1 test that affects none, adding up to `1`, the first commit's, which adds the test, both as the test loads and as soon as it loads;
 /// - the profile with the cut, `assumed` taken out, is the same bytes as the one without;
-/// - `src/shop/crat.py` is `names_nothing` of `--cut`, offering `//src/shop/cart.py`; `src/shop/prise.py` of `--to`, offering `//src/shop/price.py`; and `reach(` is `invalid_selector` of `--cut`, with no offer.
+/// - `src/shop/crat.py` is `names_nothing` of `--cut`, offering `//src/shop/cart.py`; `src/shop/prise.py` of `--to`, offering `//src/shop/price.py`; and `reach(` is `invalid_selector` of `--cut`, with no offer;
+/// - at `c11`, `src/shop/crat.py` is refused as posed at the commit `c11`.
 #[test]
 fn a_profile_with_a_cut_says_the_typical_change_without_what_it_takes() {
     let tested: Vec<(&str, &str)> = FILES.iter().copied().chain([TEST]).collect();
@@ -148,6 +149,9 @@ fn a_profile_with_a_cut_says_the_typical_change_without_what_it_takes() {
     let nothing_from = part(asked("src/shop/crat.py", "src/shop/price.py").unwrap_err());
     let nothing_to = part(asked("src/shop/cart.py", "src/shop/prise.py").unwrap_err());
     let unread = part(asked("reach(", "src/shop/price.py").unwrap_err());
+    let at_c11 = Asked::at("shop").at_revision("c11");
+    let at_c11 = at_c11.with_cut("src/shop/crat.py", "src/shop/price.py");
+    let posed_at = spelled(&tested, history(&tested, 1..=12, 0), &at_c11).unwrap_err();
 
     let assumed = cut.as_object_mut().unwrap().remove("assumed").unwrap();
     let none = r#""lower_quartile":0,"median":0,"upper_quartile":0,"sum":1"#;
@@ -167,4 +171,6 @@ fn a_profile_with_a_cut_says_the_typical_change_without_what_it_takes() {
     assert_eq!(nothing_to, named("--to", "//src/shop/price.py"));
     let option = Some(serde_json::Value::from("--cut"));
     assert_eq!(unread, ("invalid_selector".to_owned(), option, None));
+    let posed_at = posed_at.posed.and_then(|posed| posed.given.at);
+    assert_eq!(posed_at.as_deref(), Some("c11"));
 }

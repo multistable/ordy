@@ -14,3 +14,4 @@ pub(crate) mod word;
 mod tests;
 
 pub(crate) use leaf::{Declared, Of, command};
+pub(crate) use next::nearest;

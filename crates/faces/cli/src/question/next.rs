@@ -217,27 +217,26 @@ fn asked_again(of: Of, posed: &Posed, option: &str, set: &str) -> Option<String>
     line(of.path(), &asked, to.as_deref(), &Options::of(&given))
 }
 
+/// Returns the next actions after `refused`, where a name of a set names nothing: what was asked, asked again with that name replaced in its set by each of the names nearest to it, each line as `written` writes it of what was posed, the option that gave the set and the name; none after another refusal.
+pub(crate) fn nearest(
+    refused: &Refused,
+    written: impl Fn(&Posed, &str, &str) -> Option<String>,
+) -> Vec<NextAction> {
+    let named = refused.refusal.known() == Some(Reason::NamesNothing);
+    let details = refused.refusal.details();
+    let option = details.get("option").and_then(|option| option.as_str());
+    let (Some(posed), Some(option), true) = (&refused.posed, option, named) else {
+        return Vec::new();
+    };
+    let why = "Ask the same question with this name of the graph in place of the one that names nothing, among the names nearest to it.";
+    let lines = (refused.nearest.iter()).filter_map(|set| written(posed, option, set));
+    lines.map(|words| action(&words, why)).collect()
+}
+
 /// Returns the next actions after `of` was refused as `refused` says: after a name of a set that names nothing, the same question with that name replaced in its set by each of the names nearest to it; then the description of the leaf, and the list of every leaf.
 pub(crate) fn after_refusal(of: Of, refused: &Refused) -> Vec<NextAction> {
-    let mut next = Vec::new();
-    if let (Some(Reason::NamesNothing), Some(posed), Some(option)) = (
-        refused.refusal.known(),
-        &refused.posed,
-        refused
-            .refusal
-            .details()
-            .get("option")
-            .and_then(|option| option.as_str()),
-    ) {
-        next.extend(refused.nearest.iter().filter_map(|set| {
-            asked_again(of, posed, option, set).map(|words| {
-                action(
-                    &words,
-                    "Ask the same question with this name of the graph in place of the one that names nothing, among the names nearest to it.",
-                )
-            })
-        }));
-    }
+    let again = |posed: &Posed, option: &str, set: &str| asked_again(of, posed, option, set);
+    let mut next = nearest(refused, again);
     next.push(Tree::describing(of.path()));
     next.push(Tree::listing());
     next
