@@ -27,12 +27,12 @@ impl Elsewhere {
 }
 
 impl Engine for Elsewhere {
-    fn profile(&self, _: &Asked) -> Result<Profile, Unanswered> {
-        Err(Self::unknown())
+    fn profile(&self, _: &Asked) -> Result<Profile, Unasked> {
+        Err(Self::unknown().into())
     }
 
-    fn snapshot(&self, _: &Asked) -> Result<(Profile, Vec<u8>), Unanswered> {
-        Err(Self::unknown())
+    fn snapshot(&self, _: &Asked) -> Result<(Profile, Vec<u8>), Unasked> {
+        Err(Self::unknown().into())
     }
 
     fn why(&self, _: &Asked, _: &Question) -> Result<Chain, Unasked> {

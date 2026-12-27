@@ -16,6 +16,7 @@ use super::kept_graph::{Stamped, here, projects, tree};
 use crate::build::{Reads, Threads};
 use crate::compatible::{Checked, Unchecked};
 use crate::engine::{Asked, Building, Engine, Outside, Unanswered};
+use crate::question::Unasked;
 
 mod kept;
 mod named;
@@ -185,7 +186,12 @@ fn a_check_answers_as_a_build_that_reads_every_file_does() {
 /// - the check of the tree with `src/shop/price.py` refused is refused as unreadable, and so is its profile.
 #[test]
 fn a_file_outside_the_root_packages_that_cannot_be_read_refuses_no_check() {
-    let unreadable = |result: Result<_, _>| matches!(result, Err(Unanswered::Unreadable { .. }));
+    let unreadable = |result: Result<_, _>| {
+        matches!(
+            result,
+            Err(Unasked::Unanswered(Unanswered::Unreadable { .. }))
+        )
+    };
 
     for locked in ["tests/test_cart.py", "src/tools/audit.py"] {
         let building = engine(locked, MemoryCaches::new());

@@ -160,8 +160,9 @@ fn unresolved() -> Value {
     )
 }
 
-/// Returns the schema of what a profile says of a typical change: how many changes were read and how many tests there are, then three quartiles and those of `at_import`, or why in their place.
+/// Returns the schema of what a profile says of a typical change: how many changes were read and how many tests there are, then three quartiles with their sum and those of `at_import`, or why in their place.
 fn impact() -> Value {
+    let sum = || json!({ "description": "The counts of all the changes, added: their average, once divided by `changes`.", "type": "integer", "minimum": 0 });
     json!({
         "description": "At least how many tests a typical change can affect: of the last changes read, each quartile of how many tests each can affect by the imports that are certain, with those of how many of them load one of its files as soon as they load, or why that is not known, in a word of an open set.",
         "type": "object",
@@ -171,10 +172,11 @@ fn impact() -> Value {
             "lower_quartile": from(0),
             "median": from(0),
             "upper_quartile": from(0),
+            "sum": sum(),
             "at_import": {
-                "description": "Each quartile of how many tests load one of a change's files as soon as they load.",
+                "description": "Each quartile of how many tests load one of a change's files as soon as they load, with their sum.",
                 "type": "object",
-                "properties": { "lower_quartile": from(0), "median": from(0), "upper_quartile": from(0) },
+                "properties": { "lower_quartile": from(0), "median": from(0), "upper_quartile": from(0), "sum": sum() },
                 "required": ["lower_quartile", "median", "upper_quartile"]
             },
             "why": text()
@@ -182,8 +184,18 @@ fn impact() -> Value {
         "required": ["changes", "tests"],
         "oneOf": [
             { "required": ["lower_quartile", "median", "upper_quartile", "at_import"], "not": { "required": ["why"] } },
-            { "required": ["why"], "properties": { "at_import": false }, "not": { "anyOf": [{ "required": ["lower_quartile"] }, { "required": ["median"] }, { "required": ["upper_quartile"] }] } }
+            { "required": ["why"], "properties": { "at_import": false, "sum": false }, "not": { "anyOf": [{ "required": ["lower_quartile"] }, { "required": ["median"] }, { "required": ["upper_quartile"] }] } }
         ]
+    })
+}
+
+/// Returns the schema of what a profile says of a typical change without what `--cut` takes: the two sets as they were given, how many imports the cut takes, and the typical change of the same changes and tests without it.
+fn assumed() -> Value {
+    json!({
+        "description": "What a typical change would be without what `--cut` takes: the two sets as they were given, how many imports from a file of the first to a file of the second it takes, and the typical change of the same changes and tests without them.",
+        "type": "object",
+        "properties": { "from": text(), "to": text(), "imports": from(0), "impact": impact() },
+        "required": ["from", "to", "imports", "impact"]
     })
 }
 
@@ -354,7 +366,8 @@ pub fn profile_schema() -> Value {
             "cycles": { "$ref": "#/$defs/Cycles" },
             "unread": { "$ref": "#/$defs/Unread" },
             "unresolved": unresolved(),
-            "impact": impact()
+            "impact": impact(),
+            "assumed": assumed()
         },
         "required": ["format_version", "producer", "revision", "digest", "files", "roots", "imports", "cycles", "unread", "unresolved"],
         "$defs": {

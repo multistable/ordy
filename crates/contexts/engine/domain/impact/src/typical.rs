@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! How many tests a typical change can affect: the last changes of a history that touch a source file, the test modules that each can affect and those that load one of its files as soon as they load, each count of all of them by one closure, and their quartiles (section 13 of `docs/spec/profile.md`).
+//! How many tests a typical change can affect: the last changes of a history that touch a source file, the test modules that each can affect and those that load one of its files as soon as they load, each count of all of them by one closure, their quartiles and their sum; and the same, asked again without what a cut takes (section 13 of `docs/spec/profile.md`).
 
 use std::ops::ControlFlow;
 
-use graph::{Certainty, Followed, Graph, Head, Kind, Point, Set};
+use graph::{Certainty, Cut, Followed, Graph, Head, Kind, Point, Set};
 
 use crate::change::tests;
+use crate::taken::taken;
 
 #[cfg(test)]
 mod tests;
@@ -36,7 +37,7 @@ pub struct Typical {
     pub affect: Result<Affected, Unknown>,
 }
 
-/// The quartiles of the two counts of the changes, each of its own counts (13.3, 13.4).
+/// The quartiles and the sum of the two counts of the changes, each of its own counts (13.3, 13.4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Affected {
     /// Of how many tests each change can affect.
@@ -45,7 +46,7 @@ pub struct Affected {
     pub at_import: Quartiles,
 }
 
-/// The quartiles of how many tests each change can affect: each one change's own count (13.4).
+/// The quartiles of how many tests each change can affect, each one change's own count, and the sum of every change's count (13.4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Quartiles {
     /// The count at a quarter of the changes, from the least.
@@ -54,6 +55,8 @@ pub struct Quartiles {
     pub median: u64,
     /// The count at three quarters of them.
     pub upper: u64,
+    /// The counts of all of them, added: their average, once divided by how many changes were read.
+    pub sum: u64,
 }
 
 /// Why a typical change is not known (13.5).
@@ -115,11 +118,12 @@ impl<'h, 'g> Changes<'h, 'g> {
         }
     }
 
-    /// Returns, for each change, in the order read, how many test modules of the head reach one of its files on the graph of `certainty`, followed up to `point` and of every mechanism, a test that is one of its files among them. One closure answers every change.
+    /// Returns, for each change, in the order read, how many test modules of the head reach one of its files on the graph of `certainty`, followed up to `point` and of every mechanism, without the edges that `cut` holds, a test that is one of its files among them. One closure answers every change.
     #[must_use]
-    pub fn affected(&self, (certainty, point): (Certainty, Point)) -> Vec<u64> {
+    pub fn affected(&self, (certainty, point): (Certainty, Point), cut: &Cut<Head>) -> Vec<u64> {
         let followed = Followed::up_to(point);
-        let closure = self.head.view(certainty, &followed).closure(&self.kept);
+        let view = self.head.view(certainty, &followed).without(cut);
+        let closure = view.closure(&self.kept);
         let mut affected = vec![0_u64; self.kept.len()];
         for (test, _) in tests(self.head) {
             for column in closure.reached(test) {
@@ -131,9 +135,23 @@ impl<'h, 'g> Changes<'h, 'g> {
         affected
     }
 
-    /// Returns what a profile says of a typical change: why it is not known, where the head holds no test module, or fewer than [`NEEDED`] changes were read, the history cut or not; and the quartiles of both counts otherwise.
+    /// Returns what a profile says of a typical change: why it is not known, where the head holds no test module, or fewer than [`NEEDED`] changes were read, the history cut or not; and the quartiles and the sum of both counts otherwise.
     #[must_use]
     pub fn typical(&self) -> Typical {
+        let none = Cut::of([]);
+        self.told([&none, &none])
+    }
+
+    /// Returns what a profile says of a typical change, as [`Changes::typical`] does, once no file of `from` loads a file of `to` by its name: the same changes and the same tests, each count asked again without what [`taken`] takes at its own point (13.8, 13.9).
+    #[must_use]
+    pub fn assumed(&self, from: &Set<Head>, to: &Set<Head>) -> Typical {
+        let loaded = taken(self.head, from, to, AFFECTED.1);
+        let at_import = taken(self.head, from, to, AT_IMPORT.1);
+        self.told([&loaded, &at_import])
+    }
+
+    /// Returns what [`Changes::typical`] says, the first count without the edges of the first of `cuts` and the second without those of the second.
+    fn told(&self, [loaded, at_import]: [&Cut<Head>; 2]) -> Typical {
         let count = |many: usize| u64::try_from(many).unwrap_or(u64::MAX);
         let tests = count(tests(self.head).count());
         let affect = match (tests, self.kept.len() < NEEDED, self.cut) {
@@ -141,8 +159,8 @@ impl<'h, 'g> Changes<'h, 'g> {
             (_, true, true) => Err(Unknown::Cut),
             (_, true, false) => Err(Unknown::Few),
             (_, false, _) => Ok(Affected {
-                loaded: quartiles(self.affected(AFFECTED)),
-                at_import: quartiles(self.affected(AT_IMPORT)),
+                loaded: quartiles(self.affected(AFFECTED, loaded)),
+                at_import: quartiles(self.affected(AT_IMPORT, at_import)),
             }),
         };
         Typical {
@@ -153,9 +171,12 @@ impl<'h, 'g> Changes<'h, 'g> {
     }
 }
 
-/// Returns the quartiles of `counts`: of the counts in their order, each the one at the rank of its quarter of them, rounded up; `0` for each, of no count.
+/// Returns the quartiles of `counts`: of the counts in their order, each the one at the rank of its quarter of them, rounded up; `0` for each, of no count; and their sum.
 fn quartiles(mut counts: Vec<u64>) -> Quartiles {
     counts.sort_unstable();
+    let sum = counts
+        .iter()
+        .fold(0_u64, |sum, count| sum.saturating_add(*count));
     let at = |quarter: usize| {
         let rank = quarter.saturating_mul(counts.len()).div_ceil(4);
         counts.get(rank.saturating_sub(1)).copied().unwrap_or(0)
@@ -164,5 +185,6 @@ fn quartiles(mut counts: Vec<u64>) -> Quartiles {
         lower: at(1),
         median: at(2),
         upper: at(3),
+        sum,
     }
 }

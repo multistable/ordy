@@ -1,5 +1,5 @@
 Which tests a change owes: a selection, why each test is in it, and the policy that may only widen it.
-A crate of the engine's `domain`. Of what its line names it holds the tests that a change owes by the graph, each with why and its chain, what pulls them, and the touched files that no test reaches; a recording, asked by path, whose uses the stage `recorded` joins to the walk; the grounds as data, the default inputs, the ceiling and how long a recording stays fresh; and a repository's own policy of selection as data, whose stage only widens. It says too how many tests a typical change can affect. It depends on `graph` alone, and its tests on the reference model.
+A crate of the engine's `domain`. Of what its line names it holds the tests that a change owes by the graph, each with why and its chain, what pulls them, and the touched files that no test reaches; a recording, asked by path, whose uses the stage `recorded` joins to the walk; the grounds as data, the default inputs, the ceiling and how long a recording stays fresh; and a repository's own policy of selection as data, whose stage only widens. It says too how many tests a typical change can affect, and how many once a cut takes some edges away. It depends on `graph` alone, and its tests on the reference model.
 
 ## Rules
 
@@ -11,6 +11,7 @@ A crate of the engine's `domain`. Of what its line names it holds the tests that
 - **Every recorded load of a file, and each other recorded use that the change touches, joins the walk as an edge, after the graph's, a chain mixing the two: a test owes itself, a folder the tests beneath it, a file those that reach it, the run no test, and a test that the recording does not name is owed,** so that a recording adds tests and never takes one away (2.9). Held by `tests/it/recorded.rs` and `tests/it/joined.rs`.
 - **The default inputs, the ceiling and the bound of freshness are tables and constants of `src/grounds.rs`,** so that one place states each (3.2, 3.6, 6.6). Held by `tests/it/grounds.rs`.
 - **A stage of policy returns additions alone, folded in by `Selection::staged`, which takes no test away: tests owed by `stage`, and paths explained by an `inert` or by an entry that owes a test of the suite for them,** so that a policy never owes fewer tests save by an entry that says which tests use a path or that none does (7.2, 7.5). Held by `tests/it/policy.rs`.
+- **What a cut takes is one `Cut` for each point, of one function of the graph, the two sets and the point: each edge by which a file of the first set loads a file of the second by its name, and each edge to a package loaded on the way where an import that goes named a file under its folder and none that the file keeps does, never where its folder holds the file,** so that a count without the cut is the count of the codebase written without those statements, save where section 7 of [`docs/spec/profile.md`](../../../../../docs/spec/profile.md) does not promise it. Held by `src/taken/tests.rs`, by hand, and by `crates/contexts/engine/application/run/src/engine/tests/taken.rs`, against the text written again.
 - **A selection says only what the graphs give: which run is owed, and what a file's bytes are, stay with whoever asks,** so that the crate reads no file and the decision is made in one place. Held by nothing yet.
 
 ## Language
@@ -32,7 +33,9 @@ Owns:
 - **group**: the group of a default input, `Group`.
 - **policy**: a repository's own policy of selection, `Policy`, its entries, `Declared`, `Owes` and `StandsFor`, the paths an entry holds, `Paths`, what a path stands for, `Stand`, and what its stage adds, `Staged`.
 - **parts**: the text of a recording's paths and its ends, marks and places, which a cache lays out, `Parts`.
-- **typical**: what a profile says of a typical change, `Typical`: the `Quartiles` of the tests that the last `Changes` of a history can affect and of those that load one of their files as soon as they load, `Affected`, or why that is `Unknown`.
+- **typical**: what a profile says of a typical change, `Typical`: the `Quartiles` and the sum of the tests that the last `Changes` of a history can affect and of those that load one of their files as soon as they load, `Affected`, or why that is `Unknown`.
+- **taken**: what `--cut A --to B` takes from the graph read up to a point, one `Cut` for each count, `taken`, and how many imports that is, `imports_taken`.
+- **assumed**: a typical change asked again, of the same changes and tests, without what is taken, `Changes::assumed`.
 
 Reads from below: graph, base, head, alignment, difference, edge, certain, possible, point, hop word, mechanism, route, witness and test module, as [`graph`](../graph/AGENTS.md) defines them.
 

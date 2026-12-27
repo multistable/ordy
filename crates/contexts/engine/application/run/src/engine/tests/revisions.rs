@@ -7,6 +7,7 @@ use super::kept_graph::{Counted, FILES, answers, fresh, here, parser, projects, 
 use crate::build::{self, Threads};
 use crate::engine::{Asked, Building, Engine, Outside, Unanswered};
 use crate::profile::Profile;
+use crate::question::Unasked;
 
 /// Returns the tree of `files` at the revision `id`, whose files a history holds under `held`, standing at the place `here`.
 fn at(id: &str, held: &str, files: &[(&str, &str)]) -> MemoryTree {
@@ -94,14 +95,26 @@ fn a_profile_at_a_revision_reads_its_files_and_a_name_that_names_nothing_is_refu
     assert_eq!(of_the_files(&profile), of_the_files(&standing));
     let named = |folder: &str| (folder.to_owned(), "nope".to_owned());
     let (folder, revision) = named("shop");
-    assert_eq!(nope, Err(Unanswered::NoSuchRevision { folder, revision }));
+    assert_eq!(
+        nope,
+        Err(Unasked::Unanswered(Unanswered::NoSuchRevision {
+            folder,
+            revision
+        }))
+    );
     let (folder, revision) = named("shop");
     assert_eq!(
         before_the_cut,
-        Err(Unanswered::ShallowHistory { folder, revision })
+        Err(Unasked::Unanswered(Unanswered::ShallowHistory {
+            folder,
+            revision
+        }))
     );
     assert!(
-        matches!(no_history, Err(Unanswered::NoRepository { .. })),
+        matches!(
+            no_history,
+            Err(Unasked::Unanswered(Unanswered::NoRepository { .. }))
+        ),
         "{no_history:?}"
     );
 }

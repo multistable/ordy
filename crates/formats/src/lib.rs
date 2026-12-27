@@ -107,7 +107,7 @@ pub use output::{
     TreeOption, breaks, cut, description_schema, echo, generated, narrowings, opened,
     output_schema, outside, owed, plain, published, registry, registry_schema, released, schemas,
 };
-pub use profile::{Affect, AtImport, Typical, Unknown};
+pub use profile::{Affect, Assumed, AtImport, Typical, Unknown};
 pub use profile::{
     Bounded, Cycles, DroppedRoot, External, Files, Imports, LISTED, LeftLink, LeftOut, Listed,
     Missing, NotThrough, PROFILE_SCHEMA, PROFILE_VERSION, Package, PassedOver, Possible, Profile,

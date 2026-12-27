@@ -345,6 +345,13 @@ impl<'g, 'bytes> On<'g, 'bytes> {
     }
 }
 
+/// Returns the two sets of `read` on `graph`, the set asked of and the second set, as `--cut` and `--to` of a profile name them: refused where a name of either names nothing, for the first such name, as a question's sets are (4.5 and 5.5 of `docs/spec/questions.md`).
+pub(crate) fn cut(graph: &Graph<'_, Head>, read: &Read) -> Result<(Set<Head>, Set<Head>), Unasked> {
+    let on = On::of(graph, read);
+    let from = on.named(&read.asked, Part::Asked, Place::Kept)?;
+    Ok((from, on.given(read.to.as_ref(), Part::To, Place::Kept)?))
+}
+
 /// Returns the parts beside its sets that `read` was asked with.
 pub(super) fn given(read: &Read) -> Given {
     Given {

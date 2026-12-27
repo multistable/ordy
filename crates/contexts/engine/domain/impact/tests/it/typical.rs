@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The tests that each change can affect, and those that load one of its files as soon as they load, each told by one closure, and the quartiles that a typical change says of them, held equal to a plain recount on the reference model's graphs drawn from seeds.
+//! The tests that each change can affect, and those that load one of its files as soon as they load, each told by one closure, and the quartiles and the sums that a typical change says of them, held equal to a plain recount on the reference model's graphs drawn from seeds.
 
 use graph::Point as Up;
-use graph::{Graph, Head};
+use graph::{Cut, Graph, Head};
 use model::graph::{Certainty, Followed, Point, dependents};
 use model::impact::test_module;
 use model::laws::{Case, Outcome, change, check};
@@ -16,7 +16,7 @@ use crate::drawn::{certainty as held, frozen};
 ///
 /// Expected behavior:
 /// - each change, in the order read, counts the tests that the recount finds by each of the three;
-/// - a typical change says the quartiles of the first of the three and of the third, each the recount's at the rank of its quarter of them, rounded up, where the head holds a test module and ten changes or more are read; and `no_tests` or `few` otherwise;
+/// - a typical change says the quartiles of the first of the three and of the third, each the recount's at the rank of its quarter of them, rounded up, and the sum of each recount, where the head holds a test module and ten changes or more are read; and `no_tests` or `few` otherwise;
 /// - the outcome holds, so that one change in ten or more is affected by a test.
 #[test]
 fn one_closure_counts_the_tests_that_a_plain_recount_of_each_change_finds() {
@@ -55,7 +55,7 @@ fn one_closure_counts_the_tests_that_a_plain_recount_of_each_change_finds() {
                     u64::try_from(tests).unwrap_or(u64::MAX)
                 })
                 .collect();
-            let counted = read.affected((held(certainty), up));
+            let counted = read.affected((held(certainty), up), &Cut::of([]));
             if counted != recounted {
                 return Err(format!(
                     "{certainty:?}, {point:?}: {counted:?}, {recounted:?} of {changes:?} on {drawn:?}"
@@ -71,6 +71,7 @@ fn one_closure_counts_the_tests_that_a_plain_recount_of_each_change_finds() {
                 lower: at(1),
                 median: at(2),
                 upper: at(3),
+                sum: counts.iter().sum(),
             }
         };
         let affect = match (

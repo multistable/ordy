@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The engine in memory, the engine that builds the graph asked over the in-memory forms of the ports, and what a question is asked of; `refused.rs`, each refusal of a working tree; `marked.rs`, the external packages of the standard library; `questions.rs`, the questions `why`, `reach` and `dependents`; `kept.rs`, what a profile keeps for the next run; `kept_graph.rs` and `kept_stamps.rs`, the graph that a run takes from the last run of its place, and when it does not; `contracts.rs`, what a check in the compatible reading reads, and the graph that it keeps apart; `typical.rs`, what a profile says of a typical change.
+//! The engine in memory, the engine that builds the graph asked over the in-memory forms of the ports, and what a question is asked of; `refused.rs`, each refusal of a working tree; `marked.rs`, the external packages of the standard library; `questions.rs`, the questions `why`, `reach` and `dependents`; `kept.rs`, what a profile keeps for the next run; `kept_graph.rs` and `kept_stamps.rs`, the graph that a run takes from the last run of its place, and when it does not; `contracts.rs`, what a check in the compatible reading reads, and the graph that it keeps apart; `typical.rs`, what a profile says of a typical change; `taken.rs`, what a cut takes, held to the text written again.
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
@@ -20,6 +20,7 @@ use crate::build::{AsRead, Stated, Threads};
 use crate::profile::{
     Cycle, Dropped, Files, LeftOut, NotThrough, Passed, Profile, Root, Source, Unread, Why,
 };
+use crate::question::Unasked;
 
 mod contracts;
 mod kept;
@@ -31,6 +32,7 @@ mod possible;
 mod questions;
 mod refused;
 mod revisions;
+mod taken;
 mod typical;
 
 /// Returns a profile of `source` source files and nothing else.
@@ -80,15 +82,15 @@ fn a_folder_that_the_engine_in_memory_was_given_no_answer_for_is_not_there() {
 
     assert_eq!(
         unanswered,
-        Unanswered::NoSuchFolder {
+        Unasked::Unanswered(Unanswered::NoSuchFolder {
             folder: "nope".to_owned()
-        }
+        })
     );
     assert_eq!(
         InMemory::new().profile(&Asked::here()),
-        Err(Unanswered::NoSuchFolder {
+        Err(Unasked::Unanswered(Unanswered::NoSuchFolder {
             folder: ".".to_owned()
-        })
+        }))
     );
     assert_eq!(
         unanswered.to_string(),
@@ -351,10 +353,10 @@ fn the_engine_answers_a_given_root_that_holds_no_file_as_a_graph_it_could_not_bu
 
     assert_eq!(
         lib,
-        Err(Unanswered::Unbuilt {
+        Err(Unasked::Unanswered(Unanswered::Unbuilt {
             folder: "shop".to_owned(),
             why: "The root `lib` was given, and no file of the codebase stands under it. Give a folder that holds a file that ends in `.py`, or give no root.".to_owned()
-        })
+        }))
     );
     assert_eq!(
         billing.files(),

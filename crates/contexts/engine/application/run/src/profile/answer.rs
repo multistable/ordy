@@ -180,7 +180,20 @@ pub struct UnresolvedCall {
     pub tests: u64,
 }
 
-/// Holds the profile of a graph: which state of the files it was read from, its digest, how many files of each kind it holds, the roots it was read under, what its statements name outside it, its cycles, the largest first, those that only possible edges close, what was not read whole, the calls whose names it did not work out, and what it says of a typical change, where it was read.
+/// Holds what a profile says of a typical change without what `--cut` takes, of the same changes and tests (13.8 to 13.12 of `docs/spec/profile.md`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Assumed {
+    /// The first set, as it was given.
+    pub from: String,
+    /// The second set, as it was given.
+    pub to: String,
+    /// How many imports the cut takes.
+    pub imports: u64,
+    /// The typical change without what the cut takes.
+    pub impact: Typical,
+}
+
+/// Holds the profile of a graph: which state of the files it was read from, its digest, how many files of each kind it holds, the roots it was read under, what its statements name outside it, its cycles, the largest first, those that only possible edges close, what was not read whole, the calls whose names it did not work out, and what it says of a typical change, where it was read, and of one without what a cut takes, where one was asked.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Profile {
     revision: Revision,
@@ -193,6 +206,7 @@ pub struct Profile {
     unread: Unread,
     unresolved: Vec<UnresolvedCall>,
     impact: Option<Typical>,
+    assumed: Option<Assumed>,
 }
 
 /// Returns `cycles` each once, the largest first, and cycles of one size in the order of their files' paths.
@@ -249,6 +263,7 @@ impl Profile {
             unread,
             unresolved: Vec::new(),
             impact: None,
+            assumed: None,
         }
     }
 
@@ -265,6 +280,18 @@ impl Profile {
     #[must_use]
     pub const fn impact(&self) -> Option<&Typical> {
         self.impact.as_ref()
+    }
+
+    /// Returns the profile with `assumed`, what it says of a typical change without what a cut takes, where one was asked.
+    #[must_use]
+    pub fn with_assumed(self, assumed: Option<Assumed>) -> Self {
+        Self { assumed, ..self }
+    }
+
+    /// Returns what the profile says of a typical change without what a cut takes, where one was asked.
+    #[must_use]
+    pub const fn assumed(&self) -> Option<&Assumed> {
+        self.assumed.as_ref()
     }
 
     /// Returns the profile with `unresolved` as the calls whose names their files do not work out, kept in the order given: whoever makes them owes the order of their paths, then of their lines, then of what is called, each once.

@@ -7,7 +7,7 @@ use super::imports::Imports;
 use super::links::{self, LeftLink};
 use super::listed::{Bounded, Listed};
 use super::parts::Roots;
-use super::typical::{self, Typical};
+use super::typical::{self, Assumed, Typical};
 use super::unresolved::{self, UnresolvedCall};
 
 /// The version of the profile's format, which every profile carries as `format_version`.
@@ -106,14 +106,15 @@ impl Revision {
 ///     impact: Some(Typical {
 ///         changes: 12,
 ///         tests: 1,
-///         affect: Affect::Quartiles { lower_quartile: 0, median: 1, upper_quartile: 1, at_import:
-///             AtImport { lower_quartile: 0, median: 0, upper_quartile: 1 } },
+///         affect: Affect::Quartiles { lower_quartile: 0, median: 1, upper_quartile: 1, sum: Some(8),
+///             at_import: AtImport { lower_quartile: 0, median: 0, upper_quartile: 1, sum: Some(4) } },
 ///     }),
+///     assumed: None,
 /// };
 ///
 /// assert_eq!(
 ///     profile.value().to_string(),
-///     r#"{"format_version":2,"producer":"ordy 0.1.0","revision":{"working":{}},"digest":"abababababababababababababababababababababababababababababababab","files":{"source":2,"test":1,"through_links":0},"roots":{"used":{"count":1,"total":1,"truncated":false,"roots":[{"folder":".","source":"inferred"}]},"dropped":{"count":0,"total":0,"truncated":false,"roots":[]},"passed_over":{"count":0,"total":0,"truncated":false,"projects":[]},"by_project":{"count":1,"total":1,"truncated":false,"projects":[{"used":{"count":1,"total":1,"truncated":false,"roots":[{"folder":".","source":"inferred"}]},"dropped":{"count":0,"total":0,"truncated":false,"roots":[]}}]}},"imports":{"external":{"statements":3,"packages":{"count":1,"total":1,"truncated":false,"names":[{"name":"requests","statements":3,"standard_library":false}]},"standard_library":{"packages":0,"statements":0}},"missing":{"statements":1,"names":2},"several":{"names":0}},"cycles":{"when":"at-import","count":0,"possible":{"count":0}},"unread":{"not_admitted":{"count":1,"total":1,"truncated":false,"files":["legacy.py"]},"capped":{"count":0,"total":0,"truncated":false,"files":[]},"left_out":{"links":{"count":1,"total":1,"truncated":false,"links":[{"path":"venv","why":"outside"}]},"nested":{"count":0,"total":0,"truncated":false,"files":[]},"environments":{"count":0,"total":0,"truncated":false,"files":[]},"not_text":{"count":0,"total":0,"truncated":false,"files":[]}},"cut_at_bound":false},"unresolved":{"count":1,"total":1,"truncated":false,"calls":[{"path":"plugins.py","line":4,"called":"importlib.import_module","tests":1}]},"impact":{"changes":12,"tests":1,"lower_quartile":0,"median":1,"upper_quartile":1,"at_import":{"lower_quartile":0,"median":0,"upper_quartile":1}}}"#
+///     r#"{"format_version":2,"producer":"ordy 0.1.0","revision":{"working":{}},"digest":"abababababababababababababababababababababababababababababababab","files":{"source":2,"test":1,"through_links":0},"roots":{"used":{"count":1,"total":1,"truncated":false,"roots":[{"folder":".","source":"inferred"}]},"dropped":{"count":0,"total":0,"truncated":false,"roots":[]},"passed_over":{"count":0,"total":0,"truncated":false,"projects":[]},"by_project":{"count":1,"total":1,"truncated":false,"projects":[{"used":{"count":1,"total":1,"truncated":false,"roots":[{"folder":".","source":"inferred"}]},"dropped":{"count":0,"total":0,"truncated":false,"roots":[]}}]}},"imports":{"external":{"statements":3,"packages":{"count":1,"total":1,"truncated":false,"names":[{"name":"requests","statements":3,"standard_library":false}]},"standard_library":{"packages":0,"statements":0}},"missing":{"statements":1,"names":2},"several":{"names":0}},"cycles":{"when":"at-import","count":0,"possible":{"count":0}},"unread":{"not_admitted":{"count":1,"total":1,"truncated":false,"files":["legacy.py"]},"capped":{"count":0,"total":0,"truncated":false,"files":[]},"left_out":{"links":{"count":1,"total":1,"truncated":false,"links":[{"path":"venv","why":"outside"}]},"nested":{"count":0,"total":0,"truncated":false,"files":[]},"environments":{"count":0,"total":0,"truncated":false,"files":[]},"not_text":{"count":0,"total":0,"truncated":false,"files":[]}},"cut_at_bound":false},"unresolved":{"count":1,"total":1,"truncated":false,"calls":[{"path":"plugins.py","line":4,"called":"importlib.import_module","tests":1}]},"impact":{"changes":12,"tests":1,"lower_quartile":0,"median":1,"upper_quartile":1,"sum":8,"at_import":{"lower_quartile":0,"median":0,"upper_quartile":1,"sum":4}}}"#
 /// );
 /// assert_eq!(Profile::read(&profile.value()), Ok(profile));
 /// ```
@@ -139,6 +140,8 @@ pub struct Profile {
     pub unresolved: Bounded<UnresolvedCall>,
     /// How many tests a typical change can affect, or why that is not known (section 13 of `docs/spec/profile.md`): what a profile written before it lacks.
     pub impact: Option<Typical>,
+    /// What a typical change would be without what `--cut` takes, where it was asked (13.8 to 13.12 of `docs/spec/profile.md`).
+    pub assumed: Option<Assumed>,
 }
 
 /// How many files of each kind a graph holds, and how many of them stand at paths through links.
@@ -258,6 +261,9 @@ impl Profile {
         fields.insert("unresolved".to_owned(), unresolved::value(&self.unresolved));
         if let Some(impact) = &self.impact {
             fields.insert("impact".to_owned(), typical::value(impact));
+        }
+        if let Some(assumed) = &self.assumed {
+            fields.insert("assumed".to_owned(), typical::assumed_value(assumed));
         }
         Value::Object(fields)
     }

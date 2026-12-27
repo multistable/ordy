@@ -4,8 +4,8 @@
 use std::fmt::Write as _;
 
 use formats::{
-    Affect, Bounded, Listed, NotThrough, Outcome, Output, Profile, Project, Revision, RootSource,
-    Typical, Unknown, Why, plain,
+    Affect, Assumed, Bounded, Listed, NotThrough, Outcome, Output, Profile, Project, Revision,
+    RootSource, Typical, Unknown, Why, plain,
 };
 
 /// How many files of one list the rendering shows, at most.
@@ -28,6 +28,54 @@ fn grouped(number: u64) -> String {
 fn counted(number: u64, one: &str, many: &str) -> String {
     let what = if number == 1 { one } else { many };
     format!("{} {what}", grouped(number))
+}
+
+/// Returns how much less than `real` `cut` is, in whole percent of `real`, the nearest: 1 where a fall above 0 would read 0, 99 where one short of the whole would read 100, and 0 where `real` is 0 (13.11 of `docs/spec/profile.md`).
+fn fewer(real: u64, cut: u64) -> u64 {
+    let fall = real.saturating_sub(cut);
+    (fall * 200 + real)
+        .checked_div(real * 2)
+        .map_or(0, |share| {
+            share.clamp(u64::from(fall > 0), 100 - u64::from(cut > 0))
+        })
+}
+
+/// Returns the line that says what a typical change would be without what the cut takes, or that it takes away no imports; none where the typical change is not known (13.8 of `docs/spec/profile.md`).
+fn without(impact: &Typical, cut: &Assumed) -> Option<String> {
+    let Affect::Quartiles {
+        sum: Some(real),
+        at_import: soon,
+        ..
+    } = &impact.affect
+    else {
+        return None;
+    };
+    let Affect::Quartiles {
+        median,
+        sum: Some(less),
+        at_import,
+        ..
+    } = &cut.impact.affect
+    else {
+        return None;
+    };
+    let (from, to) = (plain(&cut.from), plain(&cut.to));
+    let these = match cut.imports {
+        1 => "this import".to_owned(),
+        many => format!("these {} imports", grouped(many)),
+    };
+    Some(if cut.imports == 0 {
+        format!("  this cut takes away no imports from {from} to {to}, so nothing changes\n")
+    } else {
+        format!(
+            "  without {these}, at least {} of {}, {} of them as soon as they load (on average up to {}% and {}% fewer)\n",
+            grouped(*median),
+            grouped(cut.impact.tests),
+            grouped(at_import.median),
+            fewer(*real, *less),
+            fewer(soon.sum?, at_import.sum?),
+        )
+    })
 }
 
 /// Returns the line that says at least how many tests a typical change can affect, and how many of them as soon as they load, or why that is not known.
@@ -339,6 +387,12 @@ pub(crate) fn rendering(output: &Output) -> Option<String> {
     );
     if let Some(impact) = &profile.impact {
         text.push_str(&typical(impact));
+        text.extend(
+            profile
+                .assumed
+                .as_ref()
+                .and_then(|cut| without(impact, cut)),
+        );
     }
     if let Some(largest) = &profile.cycles.largest {
         text.push_str("  the largest cycle:\n");

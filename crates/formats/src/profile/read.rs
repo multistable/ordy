@@ -385,7 +385,9 @@ impl Profile {
     ///   their lines, then of what is called, a call twice, an empty path
     ///   or callee, and a line of 0 (2.17 there);
     /// - where it is given, an `impact` that is not of its shape, or whose
-    ///   quartiles no count could be (2.18 there).
+    ///   quartiles no count could be (2.18 there);
+    /// - where it is given, an `assumed` that is not of its shape (2.19
+    ///   there).
     ///
     /// And last, once each field is read, for what does not hold across
     /// them: cycles of either kind that do not fit the source files, a
@@ -432,6 +434,7 @@ impl Profile {
         };
         let unresolved = unresolved::unresolved(object(fields, "unresolved", "unresolved")?)?;
         let impact = typical::impact(fields)?;
+        let assumed = typical::assumed(fields)?;
         coherent(Self {
             producer,
             revision,
@@ -443,6 +446,7 @@ impl Profile {
             unread,
             unresolved,
             impact,
+            assumed,
         })
     }
 }

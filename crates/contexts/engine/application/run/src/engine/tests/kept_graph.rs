@@ -16,7 +16,7 @@ use ports::{
 
 use super::importing;
 use crate::build::Threads;
-use crate::engine::{Asked, Building, Engine, Outside, Unanswered};
+use crate::engine::{Asked, Building, Engine, Outside};
 use crate::profile::Profile;
 use crate::question::{Members, Question, Unasked};
 
@@ -204,7 +204,7 @@ pub(super) fn projects() -> MemoryProjects {
 }
 
 /// What a run answers: the profile, and the reach of `src/shop/cart.py`.
-pub(super) type Answers = (Result<Profile, Unanswered>, Result<Members, Unasked>);
+pub(super) type Answers = (Result<Profile, Unasked>, Result<Members, Unasked>);
 
 /// Returns what the engine over `tree`, `parser`, `projects` and `caches` answers of `asked`.
 pub(super) fn answers<C: Caches + Send + Sync>(

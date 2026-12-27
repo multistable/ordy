@@ -138,6 +138,7 @@ pub(super) fn example() -> Profile {
             tests: 0,
         }]),
         impact: None,
+        assumed: None,
     }
 }
 

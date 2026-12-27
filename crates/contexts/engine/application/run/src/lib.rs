@@ -78,8 +78,8 @@ pub use flat::{Frozen, Unfrozen};
 pub use migrated::{How, Migrated, Text, Unmigrated};
 pub use opened::{Opened, Unopened};
 pub use profile::{
-    Cycle, Dropped, Files, Imports, LeftOut, NotThrough, Package, Passed, Profile, Project, Root,
-    Roots, Source, Unread, UnresolvedCall, Why,
+    Assumed, Cycle, Dropped, Files, Imports, LeftOut, NotThrough, Package, Passed, Profile,
+    Project, Root, Roots, Source, Unread, UnresolvedCall, Why,
 };
 pub use question::{
     Chain, Counted, Found, Given, Hop, HopWord, Members, Part, Posed, Question, Sure, Unasked,
