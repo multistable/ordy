@@ -124,11 +124,12 @@ fn a_profile_says_a_typical_change_from_its_history_and_is_otherwise_the_same_by
 
 /// A profile asked with a cut says, beside the typical change, how many imports the cut takes and the typical change of the same history without them, and is otherwise the same bytes; a set of the cut that writes no selector, or names nothing, is refused under its option.
 ///
-/// Scenario: `shop`, whose test imports `shop.cart`, which imports `shop.price`, over twelve commits that each change `price.py`, is profiled with `--cut src/shop/cart.py --to src/shop/price.py`, and without a cut; then with `src/shop/crat.py` in place of the first set, `src/shop/prise.py` in place of the second, and `reach(` in place of the first; and with `src/shop/crat.py` at `c11`.
+/// Scenario: `shop`, whose test imports `shop.cart`, which imports `shop.price`, over twelve commits that each change `price.py`, is profiled with `--cut src/shop/cart.py --to src/shop/price.py`, and without a cut; with `--cut src/shop --to src/shop`, whose sets both hold `cart.py` and `price.py`; then with `src/shop/crat.py` in place of the first set, `src/shop/prise.py` in place of the second, and `reach(` in place of the first; and with `src/shop/crat.py` at `c11`.
 ///
 /// Expected behavior:
 /// - `assumed` names the two sets as they were given, `1` import, and a typical change of the same 12 changes and 1 test that affects none, adding up to `1`, the first commit's, which adds the test, both as the test loads and as soon as it loads;
 /// - the profile with the cut, `assumed` taken out, is the same bytes as the one without;
+/// - with `src/shop` as both sets, `assumed` says `0` imports, the import between the two files staying, and the same typical change as the profile without a cut;
 /// - `src/shop/crat.py` is `names_nothing` of `--cut`, offering `//src/shop/cart.py`; `src/shop/prise.py` of `--to`, offering `//src/shop/price.py`; and `reach(` is `invalid_selector` of `--cut`, with no offer;
 /// - at `c11`, `src/shop/crat.py` is refused as posed at the commit `c11`.
 #[test]
@@ -146,6 +147,7 @@ fn a_profile_with_a_cut_says_the_typical_change_without_what_it_takes() {
 
     let mut cut = asked("src/shop/cart.py", "src/shop/price.py").unwrap();
     let plain = spelled(&tested, history(&tested, 1..=12, 0), &Asked::at("shop")).unwrap();
+    let overlapping = asked("src/shop", "src/shop").unwrap();
     let nothing_from = part(asked("src/shop/crat.py", "src/shop/price.py").unwrap_err());
     let nothing_to = part(asked("src/shop/cart.py", "src/shop/prise.py").unwrap_err());
     let unread = part(asked("reach(", "src/shop/price.py").unwrap_err());
@@ -163,6 +165,14 @@ fn a_profile_with_a_cut_says_the_typical_change_without_what_it_takes() {
         )
     );
     assert_eq!(cut, plain);
+    let kept = |part: &str| {
+        overlapping
+            .get("assumed")
+            .and_then(|assumed| assumed.get(part))
+            .cloned()
+    };
+    assert_eq!(kept("imports"), Some(serde_json::Value::from(0)));
+    assert_eq!(kept("impact"), plain.get("impact").cloned());
     let named = |option: &str, nearest: &str| {
         let option = Some(serde_json::Value::from(option));
         ("names_nothing".to_owned(), option, Some(nearest.to_owned()))

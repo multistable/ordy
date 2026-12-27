@@ -40,7 +40,7 @@ fn fewer(real: u64, cut: u64) -> u64 {
         })
 }
 
-/// Returns the line that says what a typical change would be without what the cut takes, or that it takes nothing; none where the typical change is not known (13.8 of `docs/spec/profile.md`).
+/// Returns the line that says what a typical change would be without what the cut takes, or that it takes away no imports; none where the typical change is not known (13.8 of `docs/spec/profile.md`).
 fn without(impact: &Typical, cut: &Assumed) -> Option<String> {
     let Affect::Quartiles {
         sum: Some(real),
@@ -65,7 +65,7 @@ fn without(impact: &Typical, cut: &Assumed) -> Option<String> {
         many => format!("these {} imports", grouped(many)),
     };
     Some(if cut.imports == 0 {
-        format!("  no file of {from} imports a file of {to}, so nothing changes\n")
+        format!("  this cut takes away no imports from {from} to {to}, so nothing changes\n")
     } else {
         format!(
             "  without {these}, at least {} of {}, {} of them as soon as they load (on average up to {}% and {}% fewer)\n",

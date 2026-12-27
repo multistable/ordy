@@ -104,8 +104,8 @@ fn summed(loaded: [u64; 3], sum: u64, soon: [u64; 3], sooner: u64) -> Affect {
     }
 }
 
-/// Returns the lines that a cut of `imports` imports from `from` to `src` adds to the rendering of a profile of 2,000 test files whose typical change of 60 changes and 1,999 tests is `real`, and would be `assumed` without them.
-fn added(real: &Affect, from: &str, imports: u64, assumed: Affect) -> Vec<String> {
+/// Returns the lines that a cut of `imports` imports from `from` to `to` adds to the rendering of a profile of 2,000 test files whose typical change of 60 changes and 1,999 tests is `real`, and would be `assumed` without them.
+fn added(real: &Affect, [from, to]: [&str; 2], imports: u64, assumed: Affect) -> Vec<String> {
     let typical = |affect| Typical {
         changes: 60,
         tests: 1_999,
@@ -125,7 +125,7 @@ fn added(real: &Affect, from: &str, imports: u64, assumed: Affect) -> Vec<String
     let plain = rendered(None);
     let cut = rendered(Some(Assumed {
         from: from.to_owned(),
-        to: "src".to_owned(),
+        to: to.to_owned(),
         imports,
         impact: typical(assumed),
     }));
@@ -136,35 +136,38 @@ fn added(real: &Affect, from: &str, imports: u64, assumed: Affect) -> Vec<String
         .collect()
 }
 
-/// Under the typical change, a cut says at least how many tests a typical change would affect without what it takes, and by how much less on average, in whole percent; or that it takes nothing; and nothing where the typical change is not known.
+/// Under the typical change, a cut says at least how many tests a typical change would affect without what it takes, and by how much less on average, in whole percent; or that it takes away no imports; and nothing where the typical change is not known.
 ///
-/// Scenario: a profile's typical change of 60 changes and 1,999 tests is rendered beside a cut from `test` to `src`: of 39 imports, medians 1,500 and 1,200 falling to 1,400 and 1,100, sums 90,000 and 72,000 falling to 81,900 and 64,800; of 1 import, sums of 1,000 falling to 985 and to 999; of 2 imports, sums of 1,000 falling to 986 and of 0 staying 0; of 4 imports, sums of 1,000 falling to 1 and to 0; of 0 imports, from `a` and an escape character and `b`; and of 3 imports where the change is `few`.
+/// Scenario: a profile's typical change of 60 changes and 1,999 tests is rendered beside a cut from `test` to `src`: of 39 imports, medians 1,500 and 1,200 falling to 1,400 and 1,100, sums 90,000 and 72,000 falling to 81,900 and 64,800; of 1 import, sums of 1,000 falling to 985 and to 999; of 2 imports, sums of 1,000 falling to 986 and of 0 staying 0; of 4 imports, sums of 1,000 falling to 1 and to 0; of 0 imports, from `a` and an escape character and `b`; of 0 imports from `tests` to `tests`, where an import between two test files stays; and of 3 imports where the change is `few`.
 ///
 /// Expected behavior:
 /// - the first adds the line `without these 39 imports, at least 1,400 of 1,999, 1,100 of them as soon as they load (on average up to 9% and 10% fewer)`;
 /// - the second reads `this import` and `2%` and `1%`: 1.5 rounds up, and a fall of 0.1 reads 1, never 0;
 /// - the third reads `1%`, 1.4 rounded down, and `0%`, where the real sum is 0;
 /// - the fourth reads `99%`, a fall short of the whole never 100, and `100%`, the whole;
-/// - the fifth adds `no file of a\u001bb imports a file of src, so nothing changes`, the escape written out;
-/// - the sixth adds no line.
+/// - the fifth adds `this cut takes away no imports from a\u001bb to src, so nothing changes`, the escape written out;
+/// - the sixth adds `this cut takes away no imports from tests to tests, so nothing changes`, which holds though a file of the first set imports a file of the second;
+/// - the seventh adds no line.
 #[test]
 fn a_cut_says_the_typical_change_without_what_it_takes_or_that_it_takes_nothing() {
     let real = summed([2, 1_500, 1_800], 90_000, [1, 1_200, 1_300], 72_000);
     let thousand = summed([0, 1, 2], 1_000, [0, 1, 2], 1_000);
     let few = Affect::Unknown(Unknown::Few);
 
+    let sets = ["test", "src"];
     let thirty_nine = added(
         &real,
-        "test",
+        sets,
         39,
         summed([1, 1_400, 1_700], 81_900, [1, 1_100, 1_200], 64_800),
     );
-    let one = added(&thousand, "test", 1, summed([0, 1, 2], 985, [0, 1, 2], 999));
+    let one = added(&thousand, sets, 1, summed([0, 1, 2], 985, [0, 1, 2], 999));
     let real_none = summed([0, 1, 2], 1_000, [0, 0, 0], 0);
-    let two = added(&real_none, "test", 2, summed([0, 1, 2], 986, [0, 0, 0], 0));
-    let all = added(&thousand, "test", 4, summed([0, 0, 0], 1, [0, 0, 0], 0));
-    let nothing = added(&thousand, "a\u{1b}b", 0, thousand.clone());
-    let unknown = added(&few, "test", 3, few.clone());
+    let two = added(&real_none, sets, 2, summed([0, 1, 2], 986, [0, 0, 0], 0));
+    let all = added(&thousand, sets, 4, summed([0, 0, 0], 1, [0, 0, 0], 0));
+    let nothing = added(&thousand, ["a\u{1b}b", "src"], 0, thousand.clone());
+    let overlapping = added(&thousand, ["tests", "tests"], 0, thousand.clone());
+    let unknown = added(&few, sets, 3, few.clone());
 
     assert_eq!(
         thirty_nine,
@@ -192,7 +195,11 @@ fn a_cut_says_the_typical_change_without_what_it_takes_or_that_it_takes_nothing(
     );
     assert_eq!(
         nothing,
-        ["  no file of a\\u001bb imports a file of src, so nothing changes"]
+        ["  this cut takes away no imports from a\\u001bb to src, so nothing changes"]
+    );
+    assert_eq!(
+        overlapping,
+        ["  this cut takes away no imports from tests to tests, so nothing changes"]
     );
     assert!(unknown.is_empty(), "{unknown:?}");
 }
