@@ -171,8 +171,8 @@ pub(super) fn spelled(profile: &Profile, version: &str) -> formats::Profile {
         unresolved: Bounded::of(profile.unresolved().iter().map(unresolved).collect()),
         impact: profile.impact().map(typical),
         assumed: profile.assumed().map(|assumed| formats::Assumed {
-            from: assumed.from.clone(),
-            to: assumed.to.clone(),
+            from: echo(&assumed.from),
+            to: echo(&assumed.to),
             imports: assumed.imports,
             impact: typical(&assumed.impact),
         }),

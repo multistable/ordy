@@ -32,10 +32,8 @@ pub trait Engine: Send + Sync {
     /// read; [`Unanswered::NotATree`], when the entries that its tree
     /// lists are no tree's; and [`Unanswered::Unbuilt`], when no graph is
     /// built of what was read, a fault of the engine's own: each as
-    /// [`Unasked::Unanswered`]. Where `asked` asks a cut,
-    /// [`Unasked::NoSelector`], where a set of it writes no selector, before
-    /// any of those; and [`Unasked::NamesNothing`], where a name of one of
-    /// its sets names nothing of the graph, after them.
+    /// [`Unasked::Unanswered`]. Where `asked` asks a cut, its two sets are
+    /// refused as those of [`why`](Self::why) are, in the same order.
     fn profile(&self, asked: &Asked) -> Result<Profile, Unasked> {
         self.snapshot(asked).map(|(profile, _)| profile)
     }

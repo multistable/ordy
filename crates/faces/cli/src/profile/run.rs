@@ -2,7 +2,7 @@
 //! What `profile` returns: the profile that the application hands it, or the refusal.
 
 use ::run::Engine;
-use formats::{NextAction, Outcome, PROGRAM};
+use formats::{NextAction, Outcome, PROGRAM, Refusal};
 use serde_json::{Map, Value};
 
 use crate::profile::args::{asked, snapshot};
@@ -32,14 +32,27 @@ fn at_the_top(top: &str) -> Option<NextAction> {
 /// the published profile, or the refusal. Where `--snapshot` names a file,
 /// it asks for the graph's snapshot beside the profile and writes it there
 /// first, and a file that it cannot make there is the refusal (2.1 of
-/// `docs/spec/profile.md`). After either, the next actions
+/// `docs/spec/profile.md`). A cut given one set alone is refused as missing
+/// the other (1.12). After either, the next actions
 /// describe the leaf and list the tree; after an `inside_repository`, the
 /// profile of the repository's top comes first, where the application
 /// hands the top as found, its links resolved, and a command line can
 /// carry it as it is written.
 pub(crate) fn run(engine: &dyn Engine, asking: Asking<'_>, args: Map<String, Value>) -> Ran {
     let mut next = vec![Tree::describing(PATH), Tree::listing()];
-    let asked = asked(asking.words, asking.options);
+    let asked = match asked(asking.words, asking.options) {
+        Ok(asked) => asked,
+        Err(option) => {
+            let refusal = Refusal::missing_option(option);
+            return (
+                Outcome::Refusal {
+                    args: Some(args),
+                    refusal,
+                },
+                next,
+            );
+        }
+    };
     let answer = match snapshot(asking.options) {
         None => ::run::profile(engine, &asked, asking.version).map(|profile| (profile, None)),
         Some(file) => ::run::snapshot(engine, &asked, asking.version)

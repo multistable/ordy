@@ -9,6 +9,7 @@ use serde_json::json;
 
 use crate::{Answered, Form, Stream, Tree, answer, tree};
 
+mod cut;
 mod leaf;
 
 /// The version of the program in these tests: a stand-in, since the host gives the real one.
@@ -273,7 +274,7 @@ fn on_a_tree_that_holds_the_leaf_describe_lists_profile_and_help_returns_its_des
             { "path": "reach", "description": "List what a set of files can load, each file and external package certain where the lenient reading of the answer's selector names it too and possible otherwise, with how many unresolved calls in those files could load more." },
             { "path": "dependents", "description": "List what can load a set of files or external packages, each file certain where the lenient reading of the answer's selector names it too and possible otherwise, with how many unresolved calls in other files could load it too." },
             { "path": "query", "description": "List every file and external package that a selector names, each certain where the selector's lenient reading names it too and possible otherwise, so that a set can be seen before a rule or a question is given it." },
-            { "path": "profile", "description": "Count what the graph of a folder's files holds, as they stand or at a revision of its history: its files of each kind, the roots it was read under, what its statements name outside it, its cycles at import, and what was not read whole; with `--snapshot`, write the graph to a file as well." },
+            { "path": "profile", "description": "Count what the graph of a folder's files holds, as they stand or at a revision of its history: its files of each kind, the roots it was read under, what its statements name outside it, its cycles at import, and what was not read whole; with `--cut` and `--to`, a typical change without the imports from the first set to the second; with `--snapshot`, write the graph to a file as well." },
             { "path": "rules migrate", "description": "Write import-linter's contracts as ordy's rules, each as the rules that keep its verdict, in the configuration at the top where it declares nothing and in a local file beside the folders that a rule judges, with each ignored import as an exception or an accept; and say what was not written as it stood, all of it in the file that `--out` names. No file is written over, and nothing is written where a configuration declares something." },
             { "path": "rules freeze", "description": "Write the declared rules as import-linter's contracts, one flat file in its INI form, at the path that `--out` names: on what `ordy rules migrate` writes, the contracts that it read; on other rules, each that has a flat form, written as a contract; and say each rule left out, widened or narrowed, with why. Some differences are not said, and import-linter may refuse the file, so check it with `lint-imports`. The program's default rules, `decline` and `[impact]` are not frozen. No file is written over." },
             { "path": "describe", "description": "Describe the command tree or one command of it." },

@@ -32,7 +32,9 @@ enum Of {
 /// was given no answer for is refused as the profile of its folder was
 /// given as refused, and a folder that it was given nothing for is not
 /// there. A profile at a revision is answered as it was given for that
-/// folder and revision, and else as the profile of the folder. A question
+/// folder and revision, and else as the profile of the folder; one asked
+/// with a cut is refused as `why` of its two sets was given as refused,
+/// where it was. A question
 /// at a revision is refused as the profile at that revision was given as
 /// refused, where it was, and else answered as the question of the folder:
 /// an answer says itself which commit it read.
@@ -287,6 +289,17 @@ fn absent(asked: &Asked) -> Unanswered {
 
 impl Engine for InMemory {
     fn profile(&self, asked: &Asked) -> Result<Profile, Unasked> {
+        if let Some((from, to)) = asked.cut() {
+            let (from, to) = (from.to_owned(), Some(to.to_owned()));
+            let why = Question {
+                asked: from,
+                to,
+                ..Question::default()
+            };
+            if let Some(Err(refused)) = self.chains.get(&(asked.folder().to_owned(), why)) {
+                return Err(refused.clone());
+            }
+        }
         let at = asked
             .revision()
             .map(|revision| (asked.folder().to_owned(), revision.to_owned()));
