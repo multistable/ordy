@@ -9,7 +9,13 @@ use ports::{
 use super::{importing, shop};
 use crate::build::Threads;
 use crate::engine::{Asked, Building, Engine, Outside, Unanswered};
+use crate::profile::Profile;
 use crate::question::{Question, Unasked};
+
+/// Returns a profile's refusal where the folder asked has no answer, as `unanswered` says why.
+fn refused(unanswered: Unanswered) -> Result<Profile, Unasked> {
+    Err(unanswered.into())
+}
 
 /// Gives no working tree at any folder, refusing each as it holds.
 struct Refusing(TreeError);
@@ -54,19 +60,19 @@ fn the_engine_says_why_a_folder_has_no_working_tree_in_its_own_words() {
 
     assert_eq!(
         engine.profile(&Asked::at("nope")),
-        Err(Unanswered::NoSuchFolder {
+        refused(Unanswered::NoSuchFolder {
             folder: "nope".to_owned()
         })
     );
     assert_eq!(
         engine.profile(&Asked::at("notes.txt")),
-        Err(Unanswered::NoSuchFolder {
+        refused(Unanswered::NoSuchFolder {
             folder: "notes.txt".to_owned()
         })
     );
     assert_eq!(
         engine.profile(&Asked::at("locked")),
-        Err(Unanswered::Unreadable {
+        refused(Unanswered::Unreadable {
             folder: "locked".to_owned(),
             why: "The folder `locked`: the disk in memory holds it as unreadable".to_owned()
         })
@@ -75,7 +81,7 @@ fn the_engine_says_why_a_folder_has_no_working_tree_in_its_own_words() {
         refusing(TreeError::NoRepository {
             folder: elsewhere()
         }),
-        Err(Unanswered::NoRepository { folder: here() })
+        refused(Unanswered::NoRepository { folder: here() })
     );
     assert_eq!(
         refusing(TreeError::InsideRepository {
@@ -83,7 +89,7 @@ fn the_engine_says_why_a_folder_has_no_working_tree_in_its_own_words() {
             top: "/w".to_owned(),
             resolved: true,
         }),
-        Err(Unanswered::InsideRepository {
+        refused(Unanswered::InsideRepository {
             folder: here(),
             top: "/w".to_owned(),
             resolved: true,
@@ -95,7 +101,7 @@ fn the_engine_says_why_a_folder_has_no_working_tree_in_its_own_words() {
             top: "/link".to_owned(),
             resolved: false,
         }),
-        Err(Unanswered::InsideRepository {
+        refused(Unanswered::InsideRepository {
             folder: here(),
             top: "/link".to_owned(),
             resolved: false,
@@ -105,11 +111,11 @@ fn the_engine_says_why_a_folder_has_no_working_tree_in_its_own_words() {
         refusing(TreeError::NoWorkingTree {
             folder: elsewhere()
         }),
-        Err(Unanswered::BareRepository { folder: here() })
+        refused(Unanswered::BareRepository { folder: here() })
     );
     assert_eq!(
         refusing(missing),
-        Err(Unanswered::Unreadable {
+        refused(Unanswered::Unreadable {
             folder: here(),
             why: missing_text
         })
@@ -184,7 +190,7 @@ fn a_working_tree_whose_entries_or_bytes_cannot_be_read_is_a_folder_that_could_n
         .profile(&Asked::at("here"))
     };
     let unreadable = |why: &str| {
-        Err(Unanswered::Unreadable {
+        refused(Unanswered::Unreadable {
             folder: "here".to_owned(),
             why: why.to_owned(),
         })
@@ -264,10 +270,12 @@ fn a_working_tree_whose_entries_are_no_tree_s_is_unanswered_with_the_path_that_s
         at(b"odd\xff/core.py", Stands::File),
     ]);
 
-    let torn = |path: &str, twice: bool| Unanswered::NotATree {
-        folder: "shop".to_owned(),
-        path: path.to_owned(),
-        twice,
+    let torn = |path: &str, twice: bool| {
+        Unasked::Unanswered(Unanswered::NotATree {
+            folder: "shop".to_owned(),
+            path: path.to_owned(),
+            twice,
+        })
     };
     assert_eq!(twice, Err(torn("app.py", true)));
     assert_eq!(beneath, Err(torn("odd\\xff/core.py", false)));

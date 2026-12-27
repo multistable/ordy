@@ -24,7 +24,7 @@ pub struct Answered<T> {
 
 /// Names the question spelled, which names its parts in its own way.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Of {
+pub(in crate::spell) enum Of {
     /// `query`, and `select` of a graph opened again, which asks the same.
     Select,
     /// `why`.
@@ -33,18 +33,22 @@ pub(super) enum Of {
     Reach,
     /// `dependents`.
     Dependents,
+    /// `profile`, whose cut writes two sets.
+    Profile,
 }
 
 impl Of {
     /// Returns `part` as the published refusal names it: the set asked of
-    /// as `<from>`, as `<to>` for `dependents` or as `<selector>` for
-    /// `query` and `select`, and every other part by its option.
+    /// as `<from>`, as `<to>` for `dependents`, as `<selector>` for
+    /// `query` and `select`, or as `--cut` for `profile`, and every other
+    /// part by its option.
     const fn part(self, part: Part) -> &'static str {
         match part {
             Part::Asked => match self {
                 Self::Select => "<selector>",
                 Self::Why | Self::Reach => "<from>",
                 Self::Dependents => "<to>",
+                Self::Profile => "--cut",
             },
             Part::To => "--to",
             Part::Avoiding => "--avoiding",
@@ -178,7 +182,7 @@ fn selection(members: &Members, version: &str) -> Selection {
 /// Returns the refusal of the question `of` asked from `folder`, as
 /// `unasked` says why it is not answered, each text of the caller's that
 /// it carries cut as an output cuts one, and the program's own words whole.
-pub(super) fn refused(of: Of, folder: &str, unasked: Unasked) -> Box<Refused> {
+pub(in crate::spell) fn refused(of: Of, folder: &str, unasked: Unasked) -> Box<Refused> {
     let (refusal, nearest, posed) = match unasked {
         Unasked::Unanswered(unanswered) => return Box::new(Refused::of(folder, unanswered)),
         Unasked::NoPoint { value } => (

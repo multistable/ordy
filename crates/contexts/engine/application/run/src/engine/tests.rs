@@ -20,6 +20,7 @@ use crate::build::{AsRead, Stated, Threads};
 use crate::profile::{
     Cycle, Dropped, Files, LeftOut, NotThrough, Passed, Profile, Root, Source, Unread, Why,
 };
+use crate::question::Unasked;
 
 mod contracts;
 mod kept;
@@ -81,15 +82,15 @@ fn a_folder_that_the_engine_in_memory_was_given_no_answer_for_is_not_there() {
 
     assert_eq!(
         unanswered,
-        Unanswered::NoSuchFolder {
+        Unasked::Unanswered(Unanswered::NoSuchFolder {
             folder: "nope".to_owned()
-        }
+        })
     );
     assert_eq!(
         InMemory::new().profile(&Asked::here()),
-        Err(Unanswered::NoSuchFolder {
+        Err(Unasked::Unanswered(Unanswered::NoSuchFolder {
             folder: ".".to_owned()
-        })
+        }))
     );
     assert_eq!(
         unanswered.to_string(),
@@ -352,10 +353,10 @@ fn the_engine_answers_a_given_root_that_holds_no_file_as_a_graph_it_could_not_bu
 
     assert_eq!(
         lib,
-        Err(Unanswered::Unbuilt {
+        Err(Unasked::Unanswered(Unanswered::Unbuilt {
             folder: "shop".to_owned(),
             why: "The root `lib` was given, and no file of the codebase stands under it. Give a folder that holds a file that ends in `.py`, or give no root.".to_owned()
-        })
+        }))
     );
     assert_eq!(
         billing.files(),

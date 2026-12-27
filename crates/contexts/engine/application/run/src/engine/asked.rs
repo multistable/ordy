@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Which graph a question is asked of.
 
-/// Names the graph that a question is asked of: the one of the files under a folder, as they stand or at a revision of its repository's history, with the roots that were given for it.
+/// Names the graph that a question is asked of: the one of the files under a folder, as they stand or at a revision of its repository's history, with the roots that were given for it, and the cut that a profile asks of it too.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Asked {
     folder: String,
     roots: Vec<String>,
     revision: Option<String>,
+    cut: Option<(String, String)>,
 }
 
 impl Asked {
@@ -26,6 +27,7 @@ impl Asked {
             folder: folder.into(),
             roots: Vec::new(),
             revision: None,
+            cut: None,
         }
     }
 
@@ -45,6 +47,22 @@ impl Asked {
             revision: Some(name.into()),
             ..self
         }
+    }
+
+    /// Returns the same question, asking too what a typical change would be without what `--cut from --to to` takes, each set as it was given (13.8 of `docs/spec/profile.md`).
+    #[must_use]
+    pub fn with_cut(self, from: impl Into<String>, to: impl Into<String>) -> Self {
+        Self {
+            cut: Some((from.into(), to.into())),
+            ..self
+        }
+    }
+
+    /// Returns the two sets of the cut asked, as they were given; none where none was.
+    #[must_use]
+    pub fn cut(&self) -> Option<(&str, &str)> {
+        let (from, to) = self.cut.as_ref()?;
+        Some((from, to))
     }
 
     /// Returns the name of the revision whose files are asked of; none where the files as they stand are.

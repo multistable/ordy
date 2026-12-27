@@ -423,23 +423,33 @@ where
     C: Caches + Send + Sync,
     R: Recordings + Send + Sync,
 {
-    fn snapshot(&self, asked: &Asked) -> Result<(Profile, Vec<u8>), Unanswered> {
+    fn snapshot(&self, asked: &Asked) -> Result<(Profile, Vec<u8>), Unasked> {
         let folder = asked.folder();
         let refused = |refused| unanswered(folder, refused);
+        let cut = asked.cut().map(|(from, to)| {
+            let question = Question {
+                asked: from.to_owned(),
+                to: Some(to.to_owned()),
+                ..Question::default()
+            };
+            asking::read(folder, &question, "").map(|read| (read, (from, to)))
+        });
+        let cut = cut.transpose()?;
         let trees = &self.outside.trees;
         if let Some(name) = asked.revision() {
             let history = trees.history(Path::new(folder)).map_err(refused)?;
             let tree = history.tree(name).map_err(refused)?;
             let (snapshot, said, linked) = self.built(folder, &tree, asked.roots())?;
             let profile = build::profiled(&snapshot, &said, &linked, tree.revision());
-            let typical = build::typical(Ok(history), name, &snapshot);
-            return Ok((profile.with_impact(typical), snapshot.into_bytes()));
+            let profile = asking::told(profile, Ok(history), name, &snapshot, cut.as_ref())?;
+            return Ok((profile, snapshot.into_bytes()));
         }
         let tree = trees.working_tree(Path::new(folder)).map_err(refused)?;
         let (snapshot, said, linked) = self.built(folder, &tree, asked.roots())?;
         let profile = build::profiled(&snapshot, &said, &linked, tree.revision());
-        let typical = build::typical(trees.history(Path::new(folder)), "HEAD", &snapshot);
-        Ok((profile.with_impact(typical), snapshot.into_bytes()))
+        let history = trees.history(Path::new(folder));
+        let profile = asking::told(profile, history, "HEAD", &snapshot, cut.as_ref())?;
+        Ok((profile, snapshot.into_bytes()))
     }
 
     fn why(&self, asked: &Asked, question: &Question) -> Result<Chain, Unasked> {

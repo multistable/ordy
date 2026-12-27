@@ -6,10 +6,10 @@ use std::collections::BTreeMap;
 use encoded::Writer;
 use facts::ContentId;
 use graph::{
-    Certainty, Followed, Found, Graph, Head, IMPORT_STATEMENT, Kind, Point, Rooted, Snapshot,
+    Certainty, Followed, Found, Graph, Head, IMPORT_STATEMENT, Kind, Point, Rooted, Set, Snapshot,
     StatedRoot,
 };
-use impact::{Changes, Typical};
+use impact::{Changes, Typical, imports_taken};
 use ports::{Reading, Revision, Revisions, TreeError, Walked};
 
 use super::link::Linked;
@@ -254,12 +254,13 @@ pub(crate) fn profiled(
         .with_unresolved(unresolved(&graph, read))
 }
 
-/// Returns what the profile of `snapshot` says of a typical change, read back along the first parents from the commit that `name` names in `history`, which cannot be read further where it cannot be opened (section 13 of `docs/spec/profile.md`).
+/// Returns what the profile of `snapshot` says of a typical change, read back along the first parents from the commit that `name` names in `history`, which cannot be read further where it cannot be opened (section 13 of `docs/spec/profile.md`); and, where `cut` gives two sets of its files, how many imports from a file of the first to a file of the second the cut takes, with what it says of the same changes without what the cut takes (13.8 to 13.10).
 pub(crate) fn typical<H: Revisions>(
     history: Result<H, TreeError>,
     name: &str,
     snapshot: &Snapshot,
-) -> Typical {
+    cut: Option<&(Set<Head>, Set<Head>)>,
+) -> (Typical, Option<(u64, Typical)>) {
     let head: Graph<'_, Head> = Graph::of(snapshot);
     let mut changes = Changes::new(&head);
     let walked = history.map_or(Walked::Cut, |history| {
@@ -268,7 +269,8 @@ pub(crate) fn typical<H: Revisions>(
     if walked == Walked::Cut {
         changes.cut();
     }
-    changes.typical()
+    let assumed = cut.map(|(from, to)| (imports_taken(&head, from, to), changes.assumed(from, to)));
+    (changes.typical(), assumed)
 }
 
 /// Returns the digest of the graph that `snapshot` freezes, with what the

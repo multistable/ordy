@@ -115,8 +115,12 @@ result:
             upper_quartile:
               type: integer
               minimum: 0
+            sum:
+              description: The counts of all the changes, added: their average, once divided by `changes`.
+              type: integer
+              minimum: 0
             at_import:
-              description: Each quartile of how many tests load one of a change's files as soon as they load.
+              description: Each quartile of how many tests load one of a change's files as soon as they load, with their sum.
               type: object
               properties:
                 lower_quartile:
@@ -126,6 +130,10 @@ result:
                   type: integer
                   minimum: 0
                 upper_quartile:
+                  type: integer
+                  minimum: 0
+                sum:
+                  description: The counts of all the changes, added: their average, once divided by `changes`.
                   type: integer
                   minimum: 0
               required:
@@ -153,6 +161,7 @@ result:
                 - why
               properties:
                 at_import: false
+                sum: false
               not:
                 anyOf:
                   -
@@ -164,6 +173,101 @@ result:
                   -
                     required:
                       - upper_quartile
+        assumed:
+          description: What a typical change would be without what `--cut` takes: the two sets as they were given, how many imports from a file of the first to a file of the second it takes, and the typical change of the same changes and tests without them.
+          type: object
+          properties:
+            from:
+              type: string
+              minLength: 1
+            to:
+              type: string
+              minLength: 1
+            imports:
+              type: integer
+              minimum: 0
+            impact:
+              description: At least how many tests a typical change can affect: of the last changes read, each quartile of how many tests each can affect by the imports that are certain, with those of how many of them load one of its files as soon as they load, or why that is not known, in a word of an open set.
+              type: object
+              properties:
+                changes:
+                  type: integer
+                  minimum: 0
+                tests:
+                  type: integer
+                  minimum: 0
+                lower_quartile:
+                  type: integer
+                  minimum: 0
+                median:
+                  type: integer
+                  minimum: 0
+                upper_quartile:
+                  type: integer
+                  minimum: 0
+                sum:
+                  description: The counts of all the changes, added: their average, once divided by `changes`.
+                  type: integer
+                  minimum: 0
+                at_import:
+                  description: Each quartile of how many tests load one of a change's files as soon as they load, with their sum.
+                  type: object
+                  properties:
+                    lower_quartile:
+                      type: integer
+                      minimum: 0
+                    median:
+                      type: integer
+                      minimum: 0
+                    upper_quartile:
+                      type: integer
+                      minimum: 0
+                    sum:
+                      description: The counts of all the changes, added: their average, once divided by `changes`.
+                      type: integer
+                      minimum: 0
+                  required:
+                    - lower_quartile
+                    - median
+                    - upper_quartile
+                why:
+                  type: string
+                  minLength: 1
+              required:
+                - changes
+                - tests
+              oneOf:
+                -
+                  required:
+                    - lower_quartile
+                    - median
+                    - upper_quartile
+                    - at_import
+                  not:
+                    required:
+                      - why
+                -
+                  required:
+                    - why
+                  properties:
+                    at_import: false
+                    sum: false
+                  not:
+                    anyOf:
+                      -
+                        required:
+                          - lower_quartile
+                      -
+                        required:
+                          - median
+                      -
+                        required:
+                          - upper_quartile
+          required:
+            - from
+            - to
+            - imports
+            - impact
       required:
         - format_version
         - producer

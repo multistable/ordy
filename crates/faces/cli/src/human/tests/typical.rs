@@ -41,10 +41,12 @@ fn a_typical_change_is_said_with_its_median_or_why_it_is_not_known() {
             lower_quartile,
             median,
             upper_quartile,
+            sum: None,
             at_import: AtImport {
                 lower_quartile: low,
                 median: at,
                 upper_quartile: high,
+                sum: None,
             },
         }
     };

@@ -9,7 +9,9 @@ use crate::flat::{Frozen, Unfrozen};
 use crate::impact::{Asking, Impacted, Unimpacted};
 use crate::migrated::{Migrated, Unmigrated};
 use crate::profile::Profile;
-use crate::question::{Chain, Members, Question, Unanswered, Unasked};
+#[cfg(doc)]
+use crate::question::Unanswered;
+use crate::question::{Chain, Members, Question, Unasked};
 
 /// Answers the questions of a run, each in the engine's own words.
 ///
@@ -29,8 +31,12 @@ pub trait Engine: Send + Sync {
     /// [`Unanswered::Unreadable`], when it, or what it holds, cannot be
     /// read; [`Unanswered::NotATree`], when the entries that its tree
     /// lists are no tree's; and [`Unanswered::Unbuilt`], when no graph is
-    /// built of what was read, a fault of the engine's own.
-    fn profile(&self, asked: &Asked) -> Result<Profile, Unanswered> {
+    /// built of what was read, a fault of the engine's own: each as
+    /// [`Unasked::Unanswered`]. Where `asked` asks a cut,
+    /// [`Unasked::NoSelector`], where a set of it writes no selector, before
+    /// any of those; and [`Unasked::NamesNothing`], where a name of one of
+    /// its sets names nothing of the graph, after them.
+    fn profile(&self, asked: &Asked) -> Result<Profile, Unasked> {
         self.snapshot(asked).map(|(profile, _)| profile)
     }
 
@@ -41,7 +47,7 @@ pub trait Engine: Send + Sync {
     /// # Errors
     ///
     /// Those of [`Engine::profile`].
-    fn snapshot(&self, asked: &Asked) -> Result<(Profile, Vec<u8>), Unanswered>;
+    fn snapshot(&self, asked: &Asked) -> Result<(Profile, Vec<u8>), Unasked>;
 
     /// Returns the witness that `question` asks of the graph of the
     /// repository that holds the folder that `asked` names: from its set

@@ -18,6 +18,6 @@ mod found;
 mod tests;
 
 pub(crate) use answer::counted;
-pub use answer::{Files, LeftOut, NotThrough, Profile, Unread, UnresolvedCall};
+pub use answer::{Assumed, Files, LeftOut, NotThrough, Profile, Unread, UnresolvedCall};
 pub use cycle::Cycle;
 pub use found::{Dropped, Imports, Package, Passed, Project, Root, Roots, Source, Why};

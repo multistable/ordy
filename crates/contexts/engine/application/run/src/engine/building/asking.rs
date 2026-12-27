@@ -3,12 +3,14 @@
 
 use std::path::Path;
 
-use graph::{Builder, Direction, Graph, Snapshot, UnresolvedCall};
-use ports::{Caches, Parser, Projects, Revisions, Tree, WorkingTrees};
+use graph::{Builder, Direction, Graph, Head, Snapshot, UnresolvedCall};
+use ports::{Caches, Parser, Projects, Revisions, Tree, TreeError, WorkingTrees};
 
 use super::{Building, unbuilt};
+use crate::build;
 use crate::engine::Asked;
 use crate::engine::frozen::opened;
+use crate::profile::{Assumed, Profile};
 use crate::question::{self as questions, Counted, Members, Question, Read, Unasked, unanswered};
 
 /// Returns `question`, asked from `folder`, read with its relative paths
@@ -19,9 +21,33 @@ use crate::question::{self as questions, Counted, Members, Question, Read, Unask
 /// Those of [`Read::of`]; and [`Unanswered::Unbuilt`], where the graph of
 /// nothing that a selector is first asked of cannot be made, a fault of the
 /// engine's own.
-fn read(folder: &str, question: &Question, home: &str) -> Result<Read, Unasked> {
+pub(super) fn read(folder: &str, question: &Question, home: &str) -> Result<Read, Unasked> {
     let empty = opened(Builder::default()).map_err(|refused| unbuilt(folder, &refused))?;
     Read::of(question, home, &Graph::of(&empty))
+}
+
+/// Returns `profile` with what `history`, read back from `name`, says of a typical change on `snapshot`; and, where `cut` was read, with its two sets as they were given, what it says of one without what the cut takes, each set named on the graph as a question's are, and refused as they are (13.8 of `docs/spec/profile.md`).
+pub(super) fn told<H: Revisions>(
+    profile: Profile,
+    history: Result<H, TreeError>,
+    name: &str,
+    snapshot: &Snapshot,
+    cut: Option<&(Read, (&str, &str))>,
+) -> Result<Profile, Unasked> {
+    let head: Graph<'_, Head> = Graph::of(snapshot);
+    let sets = cut
+        .map(|(read, _)| questions::cut(&head, read))
+        .transpose()?;
+    let (typical, assumed) = build::typical(history, name, snapshot, sets.as_ref());
+    let assumed = cut
+        .zip(assumed)
+        .map(|((_, (from, to)), (imports, impact))| Assumed {
+            from: (*from).to_owned(),
+            to: (*to).to_owned(),
+            imports,
+            impact,
+        });
+    Ok(profile.with_impact(typical).with_assumed(assumed))
 }
 
 /// What a question asks of its words once they are read, before any graph

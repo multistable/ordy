@@ -14,6 +14,7 @@ use super::{NO_CACHE, blank};
 use crate::build::facts::{Read, ahead};
 use crate::build::{Readers, Threads};
 use crate::engine::{Asked, Building, Engine, Outside, Unanswered};
+use crate::question::Unasked;
 
 /// How much of its stack a frame of [`spends`] holds: 16 KiB.
 const FRAME: usize = 16 << 10;
@@ -323,7 +324,7 @@ fn where_the_system_gives_no_thread_of_the_parser_s_stack_the_question_is_unread
 
     let profile = engine.profile(&Asked::at("/repository"));
 
-    let Err(Unanswered::Unreadable { folder, why }) = profile else {
+    let Err(Unasked::Unanswered(Unanswered::Unreadable { folder, why })) = profile else {
         panic!("not refused as unreadable: {profile:?}");
     };
     assert_eq!(folder, "/repository");

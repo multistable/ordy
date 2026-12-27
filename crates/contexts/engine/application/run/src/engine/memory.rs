@@ -286,7 +286,7 @@ fn absent(asked: &Asked) -> Unanswered {
 }
 
 impl Engine for InMemory {
-    fn profile(&self, asked: &Asked) -> Result<Profile, Unanswered> {
+    fn profile(&self, asked: &Asked) -> Result<Profile, Unasked> {
         let at = asked
             .revision()
             .map(|revision| (asked.folder().to_owned(), revision.to_owned()));
@@ -294,9 +294,10 @@ impl Engine for InMemory {
             .or_else(|| self.answers.get(asked.folder()))
             .cloned()
             .unwrap_or_else(|| Err(absent(asked)))
+            .map_err(Unasked::from)
     }
 
-    fn snapshot(&self, asked: &Asked) -> Result<(Profile, Vec<u8>), Unanswered> {
+    fn snapshot(&self, asked: &Asked) -> Result<(Profile, Vec<u8>), Unasked> {
         let bytes = self.snapshots.get(asked.folder()).cloned();
         self.profile(asked)
             .map(|profile| (profile, bytes.unwrap_or_default()))

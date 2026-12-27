@@ -46,6 +46,7 @@ pub(super) fn profile(
         unread,
         unresolved: formats::Bounded::of(Vec::new()),
         impact: None,
+        assumed: None,
     }
 }
 

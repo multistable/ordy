@@ -12,6 +12,7 @@ use ports::Revision;
 
 use crate::engine::{Asked, Engine};
 use crate::profile::{Dropped, NotThrough, Profile, Root, Source, UnresolvedCall, Why, counted};
+use crate::spell::question::{Of, refused};
 
 use super::refused::Refused;
 
@@ -169,6 +170,12 @@ pub(super) fn spelled(profile: &Profile, version: &str) -> formats::Profile {
         },
         unresolved: Bounded::of(profile.unresolved().iter().map(unresolved).collect()),
         impact: profile.impact().map(typical),
+        assumed: profile.assumed().map(|assumed| formats::Assumed {
+            from: assumed.from.clone(),
+            to: assumed.to.clone(),
+            imports: assumed.imports,
+            impact: typical(&assumed.impact),
+        }),
     }
 }
 
@@ -179,10 +186,12 @@ fn typical(impact: &Typical) -> formats::Typical {
             lower_quartile: loaded.lower,
             median: loaded.median,
             upper_quartile: loaded.upper,
+            sum: Some(loaded.sum),
             at_import: formats::AtImport {
                 lower_quartile: at_import.lower,
                 median: at_import.median,
                 upper_quartile: at_import.upper,
+                sum: Some(at_import.sum),
             },
         },
         Err(Unknown::NoTests) => formats::Affect::Unknown(formats::Unknown::NoTests),
@@ -230,7 +239,7 @@ pub fn profile(
 ) -> Result<formats::Profile, Box<Refused>> {
     match engine.profile(asked) {
         Ok(profile) => Ok(spelled(&profile, version)),
-        Err(unanswered) => Err(Box::new(Refused::of(asked.folder(), unanswered))),
+        Err(unasked) => Err(refused(Of::Profile, asked.folder(), unasked)),
     }
 }
 
@@ -246,6 +255,6 @@ pub fn snapshot(
 ) -> Result<(formats::Profile, Vec<u8>), Box<Refused>> {
     match engine.snapshot(asked) {
         Ok((profile, bytes)) => Ok((spelled(&profile, version), bytes)),
-        Err(unanswered) => Err(Box::new(Refused::of(asked.folder(), unanswered))),
+        Err(unasked) => Err(refused(Of::Profile, asked.folder(), unasked)),
     }
 }
