@@ -21,9 +21,10 @@ enum Manner {
     /// By its name otherwise: a string, a declaration, a discovery or a
     /// child program.
     Named,
-    /// To a package loaded on the way: by a parent package, or through a
-    /// basedir to a package under whose folder the file reaches another
-    /// file through one (2.79).
+    /// To a package loaded on the way, of the hop word of the statements
+    /// that give it: by a parent package, or through a basedir to a
+    /// package under whose folder the file reaches another file through
+    /// one, of the same hop word (2.24, 2.79).
     OnTheWay,
     /// By where a file stands: pytest's loading of a conftest.
     Placed,
@@ -60,20 +61,18 @@ impl<R: Role> Ends<R> {
         let by = |id: Option<MechanismId<R>>, edge: &Edge<R>| id == Some(edge.mechanism);
         let mut edges: Vec<Edge<R>> = graph.edges_from(file).collect();
         edges.sort_unstable();
-        let through: Vec<&str> = edges
-            .iter()
-            .filter(|edge| by(basedir, edge))
-            .filter_map(|edge| graph.path(edge.to))
-            .collect();
-        let packs = |path: &str| {
-            let folder = folder(path);
-            path.ends_with("__init__.py")
-                && through
-                    .iter()
-                    .any(|other| *other != path && other.starts_with(&folder))
+        let packs = |edge: &Edge<R>| {
+            let path = graph.path(edge.to).unwrap_or_default();
+            let under = |other: &Edge<R>| {
+                let within = graph
+                    .path(other.to)
+                    .is_some_and(|it| it.starts_with(&folder(path)));
+                by(basedir, other) && other.loads == edge.loads && other.to != edge.to && within
+            };
+            path.ends_with("__init__.py") && edges.iter().any(under)
         };
         let manner = |edge: &Edge<R>| {
-            if by(parent, edge) || by(basedir, edge) && graph.path(edge.to).is_some_and(packs) {
+            if by(parent, edge) || by(basedir, edge) && packs(edge) {
                 Manner::OnTheWay
             } else if by(conftest, edge) {
                 Manner::Placed
@@ -83,10 +82,7 @@ impl<R: Role> Ends<R> {
                 Manner::Named
             }
         };
-        edges
-            .into_iter()
-            .map(|edge| (edge, manner(&edge)))
-            .collect()
+        edges.iter().map(|edge| (*edge, manner(edge))).collect()
     }
 
     /// Returns whether the cut takes `edge`, read as `manner`: one by which
@@ -119,13 +115,13 @@ fn folder(path: &str) -> String {
 /// statement, a string, a declaration, a basedir, a discovery or a child
 /// program, of any certainty and hop word, from a file of `from` into a file
 /// of `to`, save one between two files that each stand in both (13.8).
-/// pytest's loading of a conftest stays. And a file loses its edge to a
-/// package loaded on the way where an edge of an import statement that goes
-/// named a file under the package's folder up to `point`, and none that the
-/// file keeps up to `point` does, of any certainty; never where the
-/// package's folder holds the file itself (13.9). A pair of files is cut
-/// where each edge between them that the point follows on the certain graph
-/// goes.
+/// pytest's loading of a conftest stays. And a file's edge of a hop word to
+/// a package loaded on the way goes where an edge of an import statement
+/// that goes, of that hop word, named a file under the package's folder, and
+/// none that the file keeps of that hop word does, of any certainty; never
+/// where the package's folder holds the file itself (13.9). The point only
+/// says which edges are followed: a pair of files is cut where each edge
+/// between them that the point follows on the certain graph goes.
 #[must_use]
 pub fn taken<R: Role>(graph: &Graph<'_, R>, from: &Set<R>, to: &Set<R>, point: Point) -> Cut<R> {
     let ends = Ends::of(graph, from, to);
@@ -136,20 +132,19 @@ pub fn taken<R: Role>(graph: &Graph<'_, R>, from: &Set<R>, to: &Set<R>, point: P
             continue;
         }
         let path = graph.path(*file).unwrap_or_default();
-        let imported = |taken: bool| -> Vec<&str> {
-            let edges = edges.iter().filter(|edge| {
-                edge.1 == Manner::Imported
-                    && ends.takes(edge) == taken
-                    && point.includes(edge.0.loads)
-            });
-            edges.filter_map(|(edge, _)| graph.path(edge.to)).collect()
-        };
-        let (gone, kept) = (imported(true), imported(false));
         let goes = |edge: &&(Edge<R>, Manner)| match edge.1 {
             Manner::OnTheWay => {
                 let folder = graph.path(edge.0.to).map_or_else(String::new, folder);
-                let under = |paths: &[&str]| paths.iter().any(|path| path.starts_with(&folder));
-                !path.starts_with(&folder) && under(&gone) && !under(&kept)
+                let under = |taken: bool| {
+                    edges.iter().any(|(other, manner)| {
+                        let within = graph
+                            .path(other.to)
+                            .is_some_and(|it| it.starts_with(&folder));
+                        let named = *manner == Manner::Imported && other.loads == edge.0.loads;
+                        named && within && ends.takes(&(*other, *manner)) == taken
+                    })
+                };
+                !path.starts_with(&folder) && under(true) && !under(false)
             }
             Manner::Placed => false,
             Manner::Imported | Manner::Named => ends.takes(edge),
@@ -173,7 +168,7 @@ pub fn taken<R: Role>(graph: &Graph<'_, R>, from: &Set<R>, to: &Set<R>, point: P
 /// of `from` and a file of `to` that the cut takes an edge between, of an
 /// import statement or a basedir, of any certainty and hop word, or certain
 /// by another mechanism, counted once, and no edge to a package loaded on
-/// the way; so none where neither count can move (13.10).
+/// the way; so that where it is none, neither count can move (13.10).
 #[must_use]
 pub fn imports_taken<R: Role>(graph: &Graph<'_, R>, from: &Set<R>, to: &Set<R>) -> u64 {
     let ends = Ends::of(graph, from, to);

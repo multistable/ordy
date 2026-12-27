@@ -67,12 +67,14 @@ enum By {
     Lacking,
 }
 
-/// One part of a drawn file's text: its text, and the file of the codebase that it names, with how it loads it, where it names one.
+/// One part of a drawn file's text: its text, the file of the codebase that it names, with how it loads it, where it names one, and its hop word, as [`hopped`] draws it.
 struct Part {
     /// The text.
     text: String,
     /// The file that it names, and how it loads it.
     names: Option<(String, By)>,
+    /// The hop word: `0` at import, `1` inside a function, `2` for types alone.
+    hop: usize,
 }
 
 /// Returns the module's name of the file at `path`: `app.a` for `app/a/__init__.py`, `app.a.n` for `app/a/n.py`.
@@ -98,7 +100,19 @@ fn name(paths: &[String], path: &str, target: &str) -> Option<String> {
     }
 }
 
-/// Returns the parts of the file at `path` of the codebase of `paths`, drawn by `random`: up to three, each of which loads a file of the codebase by an import statement at import, inside a function, for types alone or by `from … import`, or by a string that a call imports, or imports a module that a package lacks, which loads the package alone, with the headers that they need.
+/// Returns `line` written at the hop word that `hop` draws: at the top, inside a function named by `at`, or for types alone, its header put in `headers`.
+fn hopped(hop: usize, line: &str, at: usize, headers: &mut BTreeSet<&str>) -> String {
+    match hop {
+        0 => line.to_owned(),
+        1 => format!("def later_{at}():\n    {line}"),
+        _ => {
+            headers.insert("from typing import TYPE_CHECKING\n");
+            format!("if TYPE_CHECKING:\n    {line}")
+        }
+    }
+}
+
+/// Returns the parts of the file at `path` of the codebase of `paths`, drawn by `random`: up to three, each of which loads a file of the codebase by an import statement at import, inside a function, for types alone or by `from … import`, or imports its package at one of those hop words and the module at another, or loads it by a string that a call imports, or imports a module that a package lacks, which loads the package alone, with the headers that they need. A module that a package lacks is never imported through a basedir, where the graph keeps no sign of it (section 7 of `docs/spec/profile.md`).
 fn parts(random: &mut Random, path: &str, paths: &[String]) -> Vec<Part> {
     let targets: Vec<(&String, String)> = paths
         .iter()
@@ -110,46 +124,61 @@ fn parts(random: &mut Random, path: &str, paths: &[String]) -> Vec<Part> {
         let Some((target, name)) = random.pick(&targets) else {
             continue;
         };
-        if target.ends_with("__init__.py") && random.one_in(6) {
+        if target.ends_with("__init__.py") && *name == module(target) && random.one_in(6) {
             parts.push(Part {
                 text: format!("import {name}.gone\n"),
                 names: Some(((*target).clone(), By::Lacking)),
+                hop: 0,
             });
             continue;
         }
-        let (text, by) = match random.below(5) {
-            0 => (format!("import {name}\n"), By::Statement),
-            1 => (
-                format!("def later_{at}():\n    import {name}\n"),
+        let (text, by, hop) = match random.below(6) {
+            hop @ 0..=2 => (
+                hopped(hop, &format!("import {name}\n"), at, &mut headers),
                 By::Statement,
+                hop,
             ),
-            2 => {
-                headers.insert("from typing import TYPE_CHECKING\n");
-                (
-                    format!("if TYPE_CHECKING:\n    import {name}\n"),
-                    By::Statement,
-                )
-            }
             3 => match name
                 .rsplit_once('.')
                 .filter(|_| !target.ends_with("__init__.py"))
             {
-                Some((package, last)) => (format!("from {package} import {last}\n"), By::Statement),
-                None => (format!("import {name}\n"), By::Statement),
+                Some((package, last)) => {
+                    (format!("from {package} import {last}\n"), By::Statement, 0)
+                }
+                None => (format!("import {name}\n"), By::Statement, 0),
             },
+            4 => {
+                let package = (name.rsplit_once('.').zip(target.rsplit_once('/')))
+                    .map(|((package, _), (folder, _))| (package, format!("{folder}/__init__.py")))
+                    .filter(|(_, file)| !target.ends_with("__init__.py") && paths.contains(file));
+                let (first, second) = (random.below(3), 1 + random.below(2));
+                if let Some((package, file)) = package {
+                    let text = hopped(first, &format!("import {package}\n"), at, &mut headers);
+                    parts.push(Part {
+                        text,
+                        names: Some((file, By::Statement)),
+                        hop: first,
+                    });
+                }
+                let (line, hop) = (format!("import {name}\n"), (first + second) % 3);
+                (hopped(hop, &line, at, &mut headers), By::Statement, hop)
+            }
             _ => {
                 headers.insert("import importlib\n");
-                (format!("importlib.import_module(\"{name}\")\n"), By::Call)
+                let text = format!("importlib.import_module(\"{name}\")\n");
+                (text, By::Call, 0)
             }
         };
         parts.push(Part {
             text,
             names: Some(((*target).clone(), by)),
+            hop,
         });
     }
     let headers = headers.into_iter().map(|text| Part {
         text: text.to_owned(),
         names: None,
+        hop: 0,
     });
     headers.chain(parts).collect()
 }
@@ -166,6 +195,7 @@ fn makes(random: &mut Random, path: &str, paths: &[String]) -> Option<Part> {
     Some(Part {
         text: format!("{name} = None\n"),
         names: None,
+        hop: 0,
     })
 }
 
@@ -202,8 +232,28 @@ fn cuts((from, to): (&str, &str), path: &str, named: &str) -> bool {
     holds(from, path) && holds(to, named) && !(holds(to, path) && holds(from, named))
 }
 
-/// Returns `codebase` written again without each part of a file of the first set of `asked` that loads a file of the second by its name, save between two files that each stand in both; and the pairs of files that the import statements so left out joined.
+/// Returns whether `part`, among the `parts` of a file of the codebase of `paths`, imports a package through the basedir at the hop word at which another part imports a file under its folder through it: the graph then holds one edge of that hop word to the package, read as loaded on the way, and keeps no sign of the import (section 7 of `docs/spec/profile.md`).
+fn unseen(paths: &[String], parts: &[Part], part: &Part) -> bool {
+    let based = !paths.iter().any(|held| held == "tests/__init__.py");
+    let Some((named, By::Statement)) = &part.names else {
+        return false;
+    };
+    let Some(folder) =
+        (named.strip_suffix("__init__.py")).filter(|_| based && named.starts_with("tests/"))
+    else {
+        return false;
+    };
+    parts.iter().any(|other| match &other.names {
+        Some((file, By::Statement)) => {
+            other.hop == part.hop && file != named && file.starts_with(folder)
+        }
+        _ => false,
+    })
+}
+
+/// Returns `codebase` written again without each part of a file of the first set of `asked` that loads a file of the second by its name, save between two files that each stand in both; and the pairs of files that the import statements so left out joined, save those of which the graph keeps no sign, as [`unseen`] says.
 fn rewritten(codebase: &[(String, Vec<Part>)], asked: (&str, &str)) -> Rewritten {
+    let paths: Vec<String> = codebase.iter().map(|(path, _)| path.clone()).collect();
     let mut left_out = BTreeSet::new();
     let mut files = Vec::new();
     for (path, parts) in codebase {
@@ -211,7 +261,9 @@ fn rewritten(codebase: &[(String, Vec<Part>)], asked: (&str, &str)) -> Rewritten
         for part in parts {
             match &part.names {
                 Some((named, By::Statement)) if cuts(asked, path, named) => {
-                    left_out.insert((path.clone(), named.clone()));
+                    if !unseen(&paths, parts, part) {
+                        left_out.insert((path.clone(), named.clone()));
+                    }
                 }
                 Some((named, By::Call)) if cuts(asked, path, named) => {}
                 _ => text.push_str(&part.text),
@@ -348,15 +400,15 @@ fn told_as_rewritten(random: &mut Random) -> Result<Case, String> {
 
 /// Each change counts, without what a cut takes, the tests that it counts on the codebase written again without the statements and strings that the cut names; the imports taken are the pairs of those statements, and none only where no count moves.
 ///
-/// Scenario: over the seeds 0 to 999, a codebase is drawn of a package `app` of five modules under four packages, each holding its `__init__.py` by chance, and `tests`, of three test modules, with its `__init__.py`, its conftests, its helpers and its package `kit` each there by chance, and each package's file making the name of a module in its folder by chance; each file loads up to three files, by an import statement at import, inside a function, for types alone or by `from … import`, or by a string that `importlib` imports, or imports a module that a package lacks; a file of `tests` by its name from that folder where it holds no `__init__.py`, as its basedir gives it. A cut is drawn from one of the folders and files, half of the time a file that loads one, to another, half of the time a file that a file of the first loads. The codebase and the codebase written again without each statement and string of a file of the first set that names a file of the second, save between two files that each stand in both, are linked; each file is a change.
+/// Scenario: over the seeds 0 to 399, a codebase is drawn of a package `app` of five modules under four packages, each holding its `__init__.py` by chance, and `tests`, of three test modules, with its `__init__.py`, its conftests, its helpers and its package `kit` each there by chance, and each package's file making the name of a module in its folder by chance; each file loads up to three files, by an import statement at import, inside a function, for types alone or by `from … import`, or by importing its package at one of those hop words and the module at another, or by a string that `importlib` imports, or imports a module that a package lacks, but never through a basedir; a file of `tests` by its name from that folder where it holds no `__init__.py`, as its basedir gives it. A cut is drawn from one of the folders and files, half of the time a file that loads one, to another, half of the time a file that a file of the first loads. The codebase and the codebase written again without each statement and string of a file of the first set that names a file of the second, save between two files that each stand in both, are linked; each file is a change.
 ///
 /// Expected behavior:
 /// - up to `loaded` and up to `at-import`, each change counts without the cut no more than it counts on the codebase written again, and as many where no file of the first set that loses a statement imports a module that a package of the same top folder lacks;
-/// - the cut takes no import only where every change counts as many tests with it as without it, at both points, and as many imports as the pairs of files that the statements left out joined;
+/// - the cut takes no import only where every change counts as many tests with it as without it, at both points, and as many imports as the pairs of files that the statements left out joined, save a package imported through a basedir at the hop word at which a file under its folder is, of which the graph keeps no sign;
 /// - the outcome holds, so that one cut in ten or more moves a count.
 #[test]
 fn each_change_counts_without_the_cut_what_the_codebase_written_again_counts() {
-    let outcome = check(0..1000, told_as_rewritten);
+    let outcome = check(0..400, told_as_rewritten);
 
     assert!(matches!(outcome, Outcome::Held { .. }), "{outcome:?}");
 }

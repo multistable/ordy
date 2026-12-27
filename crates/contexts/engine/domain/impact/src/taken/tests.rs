@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! A cut by hand, on one small tree whose edges are written as linking gives them: an import taken with the packages that only it loaded, at each point; an import kept between two files of both sets; what pytest loads by where a file stands, kept; and which edges keep a package. How many imports a cut takes is in `imports`.
+//! A cut by hand, on one small tree whose edges are written as linking gives them: an import taken with the packages that only it loaded, at each point; an import kept between two files of both sets; what pytest loads by where a file stands, kept; and which edges keep a package. How many imports a cut takes is in `imports`, and a package that a test imports through its basedir at two hop words in `basedir`.
 
 use graph::{
     Builder, Certainty, Cut, Followed, Graph, Head, Kind, Loads, Node, Point, Set, Snapshot,
@@ -8,6 +8,7 @@ use graph::{
 use super::{imports_taken, taken};
 use crate::typical::Changes;
 
+mod basedir;
 mod imports;
 
 /// An edge of the tree beside those of [`drawn`]: its two files, its certainty, its hop word and its mechanism.
