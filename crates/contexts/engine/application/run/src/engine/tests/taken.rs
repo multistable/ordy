@@ -232,26 +232,27 @@ fn cuts((from, to): (&str, &str), path: &str, named: &str) -> bool {
     holds(from, path) && holds(to, named) && !(holds(to, path) && holds(from, named))
 }
 
-/// Returns whether `part`, among the `parts` of a file of the codebase of `paths`, imports a package through the basedir at the hop word at which another part imports a file under its folder through it: the graph then holds one edge of that hop word to the package, read as loaded on the way, and keeps no sign of the import (section 7 of `docs/spec/profile.md`).
-fn unseen(paths: &[String], parts: &[Part], part: &Part) -> bool {
+/// Returns the parts among `parts`, of a file of the codebase of `paths`, that import a file under the folder of the package that `part` imports through the basedir, through it, at the hop word of `part`: where there is one, the graph holds one edge of that hop word to the package, read as loaded on the way, and keeps no sign of `part` (section 7 of `docs/spec/profile.md`).
+fn beside<'p>(paths: &[String], parts: &'p [Part], part: &Part) -> Vec<&'p Part> {
     let based = !paths.iter().any(|held| held == "tests/__init__.py");
     let Some((named, By::Statement)) = &part.names else {
-        return false;
+        return Vec::new();
     };
     let Some(folder) =
         (named.strip_suffix("__init__.py")).filter(|_| based && named.starts_with("tests/"))
     else {
-        return false;
+        return Vec::new();
     };
-    parts.iter().any(|other| match &other.names {
+    let under = |other: &&Part| match &other.names {
         Some((file, By::Statement)) => {
             other.hop == part.hop && file != named && file.starts_with(folder)
         }
         _ => false,
-    })
+    };
+    parts.iter().filter(under).collect()
 }
 
-/// Returns `codebase` written again without each part of a file of the first set of `asked` that loads a file of the second by its name, save between two files that each stand in both; and the pairs of files that the import statements so left out joined, save those of which the graph keeps no sign, as [`unseen`] says.
+/// Returns `codebase` written again without each part of a file of the first set of `asked` that loads a file of the second by its name, save between two files that each stand in both; and the pairs of files that the import statements so left out joined, save those of which the graph keeps no sign, as [`beside`] says.
 fn rewritten(codebase: &[(String, Vec<Part>)], asked: (&str, &str)) -> Rewritten {
     let paths: Vec<String> = codebase.iter().map(|(path, _)| path.clone()).collect();
     let mut left_out = BTreeSet::new();
@@ -261,7 +262,7 @@ fn rewritten(codebase: &[(String, Vec<Part>)], asked: (&str, &str)) -> Rewritten
         for part in parts {
             match &part.names {
                 Some((named, By::Statement)) if cuts(asked, path, named) => {
-                    if !unseen(&paths, parts, part) {
+                    if beside(&paths, parts, part).is_empty() {
                         left_out.insert((path.clone(), named.clone()));
                     }
                 }
@@ -274,10 +275,17 @@ fn rewritten(codebase: &[(String, Vec<Part>)], asked: (&str, &str)) -> Rewritten
     (files, left_out)
 }
 
-/// Returns whether the fall of the cut `asked` on `codebase` is promised exactly: where no file of its first set that loses an import statement imports a module that a package of the same top folder lacks, which may load a package that the statement loads too, so that the cut may take it though the text still loads it (section 7 of `docs/spec/profile.md`).
+/// Returns whether the fall of the cut `asked` on `codebase` is promised exactly: where no file of its first set that loses an import statement imports a module that a package of the same top folder lacks, which may load a package that the statement loads too, so that the cut may take it though the text still loads it; and where none keeps an import of a package through the basedir beside one that it loses of a file under its folder, as [`beside`] says, whose edge to the package may then go though the text still loads it (section 7 of `docs/spec/profile.md`).
 fn exact(codebase: &[(String, Vec<Part>)], asked: (&str, &str)) -> bool {
+    let paths: Vec<String> = codebase.iter().map(|(path, _)| path.clone()).collect();
     let top = |path: &str| path.split('/').next().unwrap_or_default().to_owned();
     codebase.iter().all(|(path, parts)| {
+        let cut =
+            |part: &Part| (part.names.as_ref()).is_some_and(|(named, _)| cuts(asked, path, named));
+        let hidden = |part: &Part| !cut(part) && beside(&paths, parts, part).into_iter().any(cut);
+        if parts.iter().any(hidden) {
+            return false;
+        }
         let named = parts.iter().filter_map(|part| part.names.as_ref());
         let lost: Vec<String> = named
             .clone()
@@ -403,7 +411,7 @@ fn told_as_rewritten(random: &mut Random) -> Result<Case, String> {
 /// Scenario: over the seeds 0 to 399, a codebase is drawn of a package `app` of five modules under four packages, each holding its `__init__.py` by chance, and `tests`, of three test modules, with its `__init__.py`, its conftests, its helpers and its package `kit` each there by chance, and each package's file making the name of a module in its folder by chance; each file loads up to three files, by an import statement at import, inside a function, for types alone or by `from … import`, or by importing its package at one of those hop words and the module at another, or by a string that `importlib` imports, or imports a module that a package lacks, but never through a basedir; a file of `tests` by its name from that folder where it holds no `__init__.py`, as its basedir gives it. A cut is drawn from one of the folders and files, half of the time a file that loads one, to another, half of the time a file that a file of the first loads. The codebase and the codebase written again without each statement and string of a file of the first set that names a file of the second, save between two files that each stand in both, are linked; each file is a change.
 ///
 /// Expected behavior:
-/// - up to `loaded` and up to `at-import`, each change counts without the cut no more than it counts on the codebase written again, and as many where no file of the first set that loses a statement imports a module that a package of the same top folder lacks;
+/// - up to `loaded` and up to `at-import`, each change counts without the cut no more than it counts on the codebase written again, and as many where no file of the first set that loses a statement imports a module that a package of the same top folder lacks, or keeps an import of a package through the basedir beside one that it loses of a module under it, at one hop word (section 7 of `docs/spec/profile.md`);
 /// - the cut takes no import only where every change counts as many tests with it as without it, at both points, and as many imports as the pairs of files that the statements left out joined, save a package imported through a basedir at the hop word at which a file under its folder is, of which the graph keeps no sign;
 /// - the outcome holds, so that one cut in ten or more moves a count.
 #[test]
