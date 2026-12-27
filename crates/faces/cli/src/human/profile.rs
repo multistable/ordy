@@ -30,12 +30,14 @@ fn counted(number: u64, one: &str, many: &str) -> String {
     format!("{} {what}", grouped(number))
 }
 
-/// Returns how much less than `real` `cut` is, in whole percent of `real`, the nearest: 1 where a fall above 0 would read 0, and 0 where `real` is 0 (13.11 of `docs/spec/profile.md`).
+/// Returns how much less than `real` `cut` is, in whole percent of `real`, the nearest: 1 where a fall above 0 would read 0, 99 where one short of the whole would read 100, and 0 where `real` is 0 (13.11 of `docs/spec/profile.md`).
 fn fewer(real: u64, cut: u64) -> u64 {
     let fall = real.saturating_sub(cut);
     (fall * 200 + real)
         .checked_div(real * 2)
-        .map_or(0, |share| share.max(u64::from(fall > 0)))
+        .map_or(0, |share| {
+            share.clamp(u64::from(fall > 0), 100 - u64::from(cut > 0))
+        })
 }
 
 /// Returns the line that says what a typical change would be without what the cut takes, or that it takes nothing; none where the typical change is not known (13.8 of `docs/spec/profile.md`).
