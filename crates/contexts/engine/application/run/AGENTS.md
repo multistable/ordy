@@ -51,7 +51,7 @@ Owns:
 
 Reads from below: the report and module graph, from `compat`; refusal, reason, digest and the published results, from `formats`; draft, from `rules`; distance, from `spelling`; tree, working tree, entry, parser, reader of projects' files, reading and beside, from `ports`; parse status and cap, from `facts`; linking, spread, kind, root, project, roots found, statement counts, unresolved call, view, component, selector, sign, witness, reached and snapshot, from `graph`.
 
-Reads from the specification: profile, cycle, size, not admitted, cap, capped and of the standard library, each as `docs/spec/profile.md` defines it; file, kind, nested tree, environment, left out, a path through a link, cut at the bound, invalid, passed over, dropped, judged and missing import, as `docs/spec/graph.md` does.
+Reads from the specification: profile, cycle, size, not admitted, cap, capped, of the standard library and assumed, as `docs/spec/profile.md` does; file, kind, nested tree, environment, left out, a path through a link, cut at the bound, invalid, passed over, dropped, judged and missing import, as `docs/spec/graph.md` does.
 
 Reads from the context: revision and working tree, from [`../../AGENTS.md`](../../AGENTS.md).
 
