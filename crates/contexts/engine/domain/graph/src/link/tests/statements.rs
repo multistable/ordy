@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! What each form of statement names: a file, the files on the way, an external package or a missing import, and what statements name outside the codebase counted by statement (2.18, 2.21 to 2.23 and 2.25 to 2.27 of `docs/spec/graph.md`); `statements/fails.rs` how each missing import fails, `statements/declared.rs` one that the tree declares an extension module (2.90), `statements/basedirs.rs` what a statement names through the basedirs that pytest puts on Python's path, and `statements/deciding.rs` which basedir decides a name and what stands beside it (2.77 to 2.81).
+//! What each form of statement names: a file, the files on the way, an external package or a missing import, and what statements name outside the codebase counted by statement (2.18, 2.21 to 2.23 and 2.25 to 2.27 of `docs/spec/graph.md`), and nothing for a statement whose name has an empty part (2.34); `statements/fails.rs` how each missing import fails, `statements/declared.rs` one that the tree declares an extension module (2.90), `statements/basedirs.rs` what a statement names through the basedirs that pytest puts on Python's path, and `statements/deciding.rs` which basedir decides a name and what stands beside it (2.77 to 2.81).
 
 use std::num::NonZeroU32;
 
 use facts::{Body, Guard, Import, Place, Within};
 
 use super::super::{IMPORT_STATEMENT, LazyMode, PARENT_PACKAGE, TOP};
-use super::{Placed, from, linked, loaded, module, says, standing, star};
-use crate::{BuildError, Certainty, Codebase, Graph, Head, Kind, Loads, Written, link};
+use super::{Placed, from, linked, loaded, module, says, standing, star, sure};
+use crate::{Certainty, Codebase, Graph, Head, Kind, Loads, Written, link};
 
 mod basedirs;
 mod deciding;
@@ -140,38 +140,53 @@ fn a_statement_with_a_level_is_read_from_the_package_of_its_file() {
     assert_eq!(outside(&graph, "pkg/sub/__init__.py").1, []);
 }
 
-/// A dotted name that is empty, which no statement writes, makes a codebase that the freeze refuses with the file and the name.
+/// A statement whose dotted name has an empty part is not read: it gives no edge, writes no missing import and lends no line, and the file's other statements are read as they are.
 ///
-/// Scenario: under the top, `app.py` holds an import of the module whose name is the empty text, as no parser reads one, and `a.py` says nothing. The codebase is linked and frozen.
+/// Scenario: under the top, `pkg/__init__.py`, `pkg/core.py`, `pkg/sub/__init__.py` and `pkg/sub/deep.py` say nothing. `app.py` holds what the grammar reads of four statements that it refuses, half typed, each name with an empty part: `import pkg.` on line 2, `import pkg..core` on line 3, `from pkg.sub..deep import n` on line 4 and `from .sub..deep import *` on line 5; on line 6, an import of the empty name, as no parser reads one; and two statements that are read, `import pkg.core` on line 10 and `import pkg.gone` on line 12. The codebase is linked, frozen and opened.
 ///
 /// Expected behavior:
-/// - linking keeps the name as a missing import, and not as an edge into an external package of no name: the freeze refuses the codebase as `MissingName`, with `app.py` and the empty name.
+/// - `app.py` has the two edges of `import pkg.core`, each certain, at import and on line 10: to `pkg/__init__.py` by a parent package, and to `pkg/core.py` by an import statement;
+/// - it has no edge into an external package, one of no name among them, and one missing import, `pkg.gone`, at import.
 #[test]
-fn a_name_that_is_empty_is_refused_at_the_freeze_with_its_file() {
+fn a_statement_whose_name_has_an_empty_part_is_not_read() {
+    let app = says(
+        vec![
+            at_line(module("pkg."), 2),
+            at_line(module("pkg..core"), 3),
+            at_line(from("pkg.sub..deep", "n"), 4),
+            at_line(star(".sub..deep"), 5),
+            at_line(module(""), 6),
+            at_line(module("pkg.core"), 10),
+            at_line(module("pkg.gone"), 12),
+        ],
+        vec![],
+    );
+    let empty = || says(vec![], vec![]);
     let files = [
-        ("a.py", says(vec![], vec![])),
-        ("app.py", says(vec![module("")], vec![])),
+        ("app.py", app),
+        ("pkg/__init__.py", empty()),
+        ("pkg/core.py", empty()),
+        ("pkg/sub/__init__.py", empty()),
+        ("pkg/sub/deep.py", empty()),
     ];
-    let codebase = Codebase {
-        files: files
-            .iter()
-            .map(|(path, facts)| Written {
-                path,
-                kind: Kind::Source,
-                facts,
-            })
-            .collect(),
-        found: &super::given(&["."]),
-        lazy: LazyMode::Normal,
-    };
 
-    let refused = link(&codebase).unwrap().freeze().err();
+    let snapshot = linked(&files, &["."]);
+    let graph: Graph<'_, Head> = Graph::of(&snapshot);
 
-    let none = BuildError::MissingName {
-        path: "app.py".to_owned(),
-        name: String::new(),
-    };
-    assert_eq!(refused, Some(none));
+    let read = [
+        sure("pkg/__init__.py", PARENT_PACKAGE),
+        sure("pkg/core.py", IMPORT_STATEMENT),
+    ];
+    assert_eq!(loaded(&graph, "app.py"), read);
+    let file = graph.file("app.py").unwrap();
+    let lines: Vec<_> = graph
+        .edges_from(file)
+        .map(|edge| graph.line(edge))
+        .collect();
+    assert_eq!(lines, [NonZeroU32::new(10); 2]);
+    let (external, missing) = outside(&graph, "app.py");
+    assert_eq!(external, []);
+    assert_eq!(missing, [("pkg.gone", Loads::AtImport)]);
 }
 
 /// Returns `import` as written at `line` of its file, at its first column.

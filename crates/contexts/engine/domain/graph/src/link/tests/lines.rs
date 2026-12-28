@@ -329,39 +329,6 @@ fn a_statement_that_is_not_read_gives_no_edge_writes_no_missing_import_and_lends
     );
 }
 
-/// A statement whose name has an empty part is not read, and the file's other statements are read as they are.
-///
-/// Scenario: in the store, `app.py` holds what the grammar reads of four statements that it refuses, half typed, each name with an empty part: `import store.` on line 2, `import store..prices` on line 4, `from store.stock..counts import n` on line 6 and `from .stock..counts import *` on line 8. Beside them it holds two statements that are read: `import store.prices` on line 10 and `import store.gone` on line 12.
-///
-/// Expected behavior:
-/// - the store is linked and its graph freezes;
-/// - `app.py` has the two edges of the statement on line 10 alone, and each keeps line 10: by a parent package to `store/__init__.py`, and by an import statement to `store/prices.py`;
-/// - its one missing import is `store.gone`, on line 12.
-#[test]
-fn a_statement_whose_name_has_an_empty_part_is_not_read() {
-    let imports = vec![
-        at_line(module("store."), 2),
-        at_line(module("store..prices"), 4),
-        at_line(from("store.stock..counts", "n"), 6),
-        at_line(star(".stock..counts"), 8),
-        at_line(module("store.prices"), 10),
-        at_line(module("store.gone"), 12),
-    ];
-
-    let snapshot = store(imports);
-    let graph: Graph<'_, Head> = Graph::of(&snapshot);
-
-    let at_import = Loads::AtImport;
-    assert_eq!(
-        kept(&graph, "app.py"),
-        [
-            (certain("store/__init__.py", at_import, PARENT_PACKAGE), 10),
-            (certain("store/prices.py", at_import, IMPORT_STATEMENT), 10),
-        ]
-    );
-    assert_eq!(outside(&graph, "app.py").1, [("store.gone", at_import, 12)]);
-}
-
 /// The imports of one statement share the line on which it starts, and two statements on one line give an edge that one line.
 ///
 /// Scenario: in the store, `app.py` holds one statement, `from store import (` on line 21 with `stock,` on line 22 and `prices,` on line 23, which its facts place once, at line 21, for both imports. Beside it, `pkg/__init__.py` defines the name `tool`, and `both.py` holds two statements on its line 12, `from pkg import tool` at its first column and `import pkg.tool` at column 23.
