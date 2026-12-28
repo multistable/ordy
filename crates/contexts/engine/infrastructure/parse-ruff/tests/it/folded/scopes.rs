@@ -160,3 +160,27 @@ fn a_private_name_in_a_class_is_the_class_s_own() {
         ]
     );
 }
+
+/// A name that a pattern of a `case` captures is bound otherwise than plainly, and so any string: by a mapping's `**rest`, by a pattern nested in a mapping's value, and by a class pattern's positional and keyword arguments.
+///
+/// Scenario: a function assigns `rest`, `inner`, `first`, `named` and `kept` each a dotted string; its `match` has `case {"k": [inner], **rest}:` and `case C(first, k=named):`; it returns an f-string of each name followed by a suffix.
+///
+/// Expected behavior:
+/// - the four names that a pattern captures are any string, so no folded string of theirs is kept;
+/// - `kept`, which no pattern captures, is its one assignment: `pkg.kept.e`, in the body of the function.
+#[test]
+fn a_name_that_a_case_pattern_captures_is_any_string() {
+    let source = "def h(v):\n    rest = \"pkg.rest\"\n    inner = \"pkg.inner\"\n    first = \"pkg.first\"\n    named = \"pkg.named\"\n    kept = \"pkg.kept\"\n    match v:\n        case {\"k\": [inner], **rest}:\n            pass\n        case C(first, k=named):\n            pass\n    return (f\"{rest}.a\", f\"{inner}.b\", f\"{first}.c\", f\"{named}.d\", f\"{kept}.e\")\n";
+
+    let found = stated(&read(source));
+
+    assert_eq!(
+        found,
+        [(
+            None,
+            known(&["pkg.kept.e"]),
+            at(12, 68),
+            vec![function("h")]
+        )]
+    );
+}
