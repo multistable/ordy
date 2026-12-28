@@ -20,7 +20,7 @@
 
 use ruff_python_ast::{
     ArgOrKeyword, Arguments, Comprehension, Expr, FStringPartRef, InterpolatedStringElement,
-    InterpolatedStringElements, Pattern, TypeParam, TypeParams,
+    InterpolatedStringElements, Pattern, PatternOrKeyword, TypeParam, TypeParams,
 };
 
 use super::names::on_globals;
@@ -201,25 +201,18 @@ impl<'a> Walk<'a> {
                     .extend(sequence.patterns.iter().rev().map(Look::Pattern));
             }
             Pattern::MatchMapping(mapping) => {
-                if let Some(rest) = &mapping.rest {
+                if let Some(rest) = mapping.find_rest() {
                     self.spelled.binds_global(rest.id.as_str());
                 }
-                let pairs = mapping.keys.len().max(mapping.patterns.len());
-                for at in (0..pairs).rev() {
-                    if let Some(pattern) = mapping.patterns.get(at) {
-                        self.looks.push(Look::Pattern(pattern));
-                    }
-                    if let Some(key) = mapping.keys.get(at) {
-                        self.wait(key);
-                    }
+                for (key, pattern) in mapping.key_pattern_pairs().rev() {
+                    self.looks.push(Look::Pattern(pattern));
+                    self.wait(key);
                 }
             }
             Pattern::MatchClass(class) => {
-                let keywords = class.arguments.keywords.iter().rev();
+                let items = class.arguments.items.iter().rev();
                 self.looks
-                    .extend(keywords.map(|keyword| Look::Pattern(&keyword.pattern)));
-                let patterns = class.arguments.patterns.iter().rev();
-                self.looks.extend(patterns.map(Look::Pattern));
+                    .extend(items.map(PatternOrKeyword::pattern).map(Look::Pattern));
                 self.wait(&class.cls);
             }
             Pattern::MatchAs(named) => {

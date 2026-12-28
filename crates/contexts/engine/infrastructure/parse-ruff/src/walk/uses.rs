@@ -18,7 +18,8 @@
 
 use ruff_python_ast::{
     ArgOrKeyword, Arguments, Comprehension, Expr, ExprContext, FStringPartRef,
-    InterpolatedStringElement, InterpolatedStringElements, Parameters, Pattern, StmtAugAssign,
+    InterpolatedStringElement, InterpolatedStringElements, Parameters, Pattern, PatternOrKeyword,
+    StmtAugAssign,
 };
 
 use super::shape::{Shape, bound, shape};
@@ -220,19 +221,18 @@ impl<'a> Walk<'a> {
                     .extend(sequence.patterns.iter().rev().map(Step::Pattern));
             }
             Pattern::MatchMapping(mapping) => {
-                if let Some(rest) = &mapping.rest {
+                if let Some(rest) = mapping.find_rest() {
                     self.rebinds(rest.id.as_str());
                 }
+                let patterns = mapping.key_pattern_pairs().rev();
                 self.steps
-                    .extend(mapping.patterns.iter().rev().map(Step::Pattern));
-                self.each(mapping.keys.iter());
+                    .extend(patterns.map(|(_, pattern)| Step::Pattern(pattern)));
+                self.each(mapping.key_pattern_pairs().map(|(key, _)| key));
             }
             Pattern::MatchClass(class) => {
-                let keywords = class.arguments.keywords.iter().rev();
+                let items = class.arguments.items.iter().rev();
                 self.steps
-                    .extend(keywords.map(|keyword| Step::Pattern(&keyword.pattern)));
-                let patterns = class.arguments.patterns.iter().rev();
-                self.steps.extend(patterns.map(Step::Pattern));
+                    .extend(items.map(PatternOrKeyword::pattern).map(Step::Pattern));
                 self.steps.push(Step::Read(&class.cls));
             }
             Pattern::MatchStar(star) => {
