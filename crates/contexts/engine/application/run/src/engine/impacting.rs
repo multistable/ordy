@@ -113,8 +113,7 @@ where
                 let held = (here.as_ref(), there.as_ref());
                 let paths = impact::touches(&changes, (&touched, &said, was), held)
                     .with_nested(impact::nested(&entries).chain(impact::nested(&listed)));
-                let unread = was.not_admitted.iter().chain(&was.capped).cloned();
-                Ok((snapshot, (touched, paths, unread.collect())))
+                Ok((snapshot, (touched, paths)))
             })
             .collect::<Result<(Vec<_>, Vec<_>), Unresolved>>()?;
         let head: Graph<'_, Head> = Graph::of(&snapshot);
@@ -131,7 +130,7 @@ where
             .iter()
             .map(|snapshot| Alignment::of(Graph::of(snapshot), head))
             .zip(touched)
-            .map(|(aligned, (touched, touches, unread))| (aligned, touched, touches, unread))
+            .map(|(aligned, (touched, touches))| (aligned, touched, touches))
             .collect();
         let working = asked.revision().is_none();
         let asked = (test, asking.chained);

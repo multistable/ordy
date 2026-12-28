@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! What runs every test whatever the graph says, as data: the default inputs in their four groups, and the `setup.py` that is a module and no build file; the ceiling; and how long a recording stays fresh (3.2, 3.6 and 6.6 of `docs/spec/impact.md`).
 
-use graph::{Graph, Role};
+use graph::{Graph, IMPORT_STATEMENT, Role};
 
 /// The share of the suite that a narrowed selection may owe, as a fraction:
 /// one half. A selection that owes more is everything.
@@ -116,33 +116,29 @@ pub fn group(path: &str) -> Option<Group> {
     })
 }
 
-/// The packages whose import makes a file named `setup.py` a build file:
-/// `numpy` for its `distutils`, since the graph names a package outside the
-/// codebase by its import root alone.
-const BUILDERS: [&str; 4] = ["setuptools", "distutils", "skbuild", "numpy"];
+/// Returns the folder of `path`, a path from the repository's top, with its
+/// last `/`, where it names a `setup.py` below the top, which may be a
+/// module (3.6 of `docs/spec/impact.md`); none otherwise.
+#[must_use]
+pub fn folder(path: &str) -> Option<&str> {
+    path.strip_suffix("setup.py")
+        .filter(|folder| folder.ends_with('/'))
+}
 
 /// Returns whether `graph` holds `path` as a module that only shares a
-/// build file's name: a file named `setup.py` below the repository's top,
-/// beside an `__init__.py`, with no edge into `setuptools`, `distutils`,
-/// `skbuild` or `numpy`, a package outside the codebase or a file of it, of any hop
-/// word (3.6 of `docs/spec/impact.md`).
+/// build file's name: a `setup.py` below the repository's top, beside an
+/// `__init__.py`, that another file imports by an import statement, of any
+/// hop word (3.6 of `docs/spec/impact.md`).
 #[must_use]
 pub fn module<R: Role>(graph: &Graph<'_, R>, path: &str) -> bool {
-    let (Some(folder), Some(file)) = (path.strip_suffix("setup.py"), graph.file(path)) else {
+    let (Some(folder), Some(file)) = (folder(path), graph.file(path)) else {
         return false;
     };
-    let builds = |name: Option<&str>| {
-        name.and_then(|name| name.split('.').next())
-            .is_some_and(|root| BUILDERS.contains(&root))
-    };
-    folder.ends_with('/')
-        && graph.file(&format!("{folder}__init__.py")).is_some()
-        && !graph
-            .externals_from(file)
-            .any(|edge| builds(graph.import_root(edge.package)))
-        && !graph
-            .edges_from(file)
-            .any(|edge| builds(graph.module(edge.to)))
+    let statement = graph.mechanism(IMPORT_STATEMENT);
+    graph.file(&format!("{folder}__init__.py")).is_some()
+        && graph
+            .edges_to(file)
+            .any(|edge| Some(edge.mechanism) == statement)
 }
 
 /// Returns whether `name` is what `entry` writes, its one `*` standing for
