@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! What each form of statement names: a file, the files on the way, an external package or a missing import, and what statements name outside the codebase counted by statement (2.18, 2.21 to 2.23 and 2.25 to 2.27 of `docs/spec/graph.md`), and nothing for a statement whose name has an empty part (2.34); `statements/fails.rs` how each missing import fails, `statements/declared.rs` one that the tree declares an extension module (2.90), `statements/basedirs.rs` what a statement names through the basedirs that pytest puts on Python's path, and `statements/deciding.rs` which basedir decides a name and what stands beside it (2.77 to 2.81).
+//! What each form of statement names: a file, the files on the way, an external package or a missing import, and what statements name outside the codebase counted by statement (2.18, 2.21 to 2.23 and 2.25 to 2.27 of `docs/spec/graph.md`), and no missing import or external package for a name with an empty part (2.27); `statements/fails.rs` how each missing import fails, `statements/declared.rs` one that the tree declares an extension module (2.90), `statements/basedirs.rs` what a statement names through the basedirs that pytest puts on Python's path, and `statements/deciding.rs` which basedir decides a name and what stands beside it (2.77 to 2.81).
 
 use std::num::NonZeroU32;
 
 use facts::{Body, Guard, Import, Place, Within};
 
 use super::super::{IMPORT_STATEMENT, LazyMode, PARENT_PACKAGE, TOP};
-use super::{Placed, from, linked, loaded, module, says, standing, star, sure};
+use super::{Placed, from, linked, loaded, may, module, says, standing, star, sure};
 use crate::{Certainty, Codebase, Graph, Head, Kind, Loads, Written, link};
 
 mod basedirs;
@@ -140,15 +140,16 @@ fn a_statement_with_a_level_is_read_from_the_package_of_its_file() {
     assert_eq!(outside(&graph, "pkg/sub/__init__.py").1, []);
 }
 
-/// A statement whose dotted name has an empty part is not read: it gives no edge, writes no missing import and lends no line, and the file's other statements are read as they are.
+/// A name with an empty part is written as no missing import and no external package, and its statement is read as any other.
 ///
-/// Scenario: under the top, `pkg/__init__.py`, `pkg/core.py`, `pkg/sub/__init__.py` and `pkg/sub/deep.py` say nothing. `app.py` holds what the grammar reads of four statements that it refuses, half typed, each name with an empty part: `import pkg.` on line 2, `import pkg..core` on line 3, `from pkg.sub..deep import n` on line 4 and `from .sub..deep import *` on line 5; on line 6, an import of the empty name, as no parser reads one; and two statements that are read, `import pkg.core` on line 10 and `import pkg.gone` on line 12. The codebase is linked, frozen and opened.
+/// Scenario: under the top, `pkg/__init__.py`, `pkg/core.py`, `pkg/sub/__init__.py` and `pkg/sub/deep.py` say nothing, and so does `ns/mod.py`, in a folder with no `__init__.py`. `app.py` holds what the grammar reads of six statements that it refuses, half typed, each name with an empty part: `import pkg.` on line 2, `import pkg..core` on line 3, `from pkg.sub..deep import n` on line 4, `from .sub..deep import *` on line 5, `import numpy.` on line 7 and `import ns..mod` on line 8, whose part after `ns` is lacking in a namespace package; on line 6, an import of the empty name, as no parser reads one; and `import pkg.core` on line 10 and `import pkg.gone` on line 12. The codebase is linked, frozen and opened.
 ///
 /// Expected behavior:
-/// - `app.py` has the two edges of `import pkg.core`, each certain, at import and on line 10: to `pkg/__init__.py` by a parent package, and to `pkg/core.py` by an import statement;
-/// - it has no edge into an external package, one of no name among them, and one missing import, `pkg.gone`, at import.
+/// - `app.py` loads, each certain and at import, `pkg/__init__.py` by a parent package on line 2, on the way of the first statement; `pkg/sub/__init__.py` by a parent package on line 4; and `pkg/core.py` by an import statement on line 10;
+/// - it has one edge into an external package, `numpy`, which `import numpy.` names by its first part, and none into one that `import ns..mod` would name by its name down to its empty part;
+/// - its one missing import is `pkg.gone`: no name with an empty part is written, the empty name among them.
 #[test]
-fn a_statement_whose_name_has_an_empty_part_is_not_read() {
+fn a_name_with_an_empty_part_is_written_as_no_missing_import_and_no_external_package() {
     let app = says(
         vec![
             at_line(module("pkg."), 2),
@@ -156,6 +157,8 @@ fn a_statement_whose_name_has_an_empty_part_is_not_read() {
             at_line(from("pkg.sub..deep", "n"), 4),
             at_line(star(".sub..deep"), 5),
             at_line(module(""), 6),
+            at_line(module("numpy."), 7),
+            at_line(module("ns..mod"), 8),
             at_line(module("pkg.core"), 10),
             at_line(module("pkg.gone"), 12),
         ],
@@ -168,25 +171,73 @@ fn a_statement_whose_name_has_an_empty_part_is_not_read() {
         ("pkg/core.py", empty()),
         ("pkg/sub/__init__.py", empty()),
         ("pkg/sub/deep.py", empty()),
+        ("ns/mod.py", empty()),
     ];
 
     let snapshot = linked(&files, &["."]);
     let graph: Graph<'_, Head> = Graph::of(&snapshot);
 
-    let read = [
-        sure("pkg/__init__.py", PARENT_PACKAGE),
-        sure("pkg/core.py", IMPORT_STATEMENT),
-    ];
-    assert_eq!(loaded(&graph, "app.py"), read);
     let file = graph.file("app.py").unwrap();
-    let lines: Vec<_> = graph
+    let mut lines: Vec<_> = graph
         .edges_from(file)
-        .map(|edge| graph.line(edge))
+        .map(|edge| {
+            (
+                graph.path(edge.to).unwrap(),
+                graph.line(edge).map(NonZeroU32::get),
+            )
+        })
         .collect();
-    assert_eq!(lines, [NonZeroU32::new(10); 2]);
+    lines.sort_unstable();
+    assert_eq!(
+        loaded(&graph, "app.py"),
+        [
+            sure("pkg/__init__.py", PARENT_PACKAGE),
+            sure("pkg/core.py", IMPORT_STATEMENT),
+            sure("pkg/sub/__init__.py", PARENT_PACKAGE),
+        ]
+    );
+    assert_eq!(
+        lines,
+        [
+            ("pkg/__init__.py", Some(2)),
+            ("pkg/core.py", Some(10)),
+            ("pkg/sub/__init__.py", Some(4)),
+        ]
+    );
     let (external, missing) = outside(&graph, "app.py");
-    assert_eq!(external, []);
+    assert_eq!(external, [("numpy", Loads::AtImport)]);
     assert_eq!(missing, [("pkg.gone", Loads::AtImport)]);
+}
+
+/// A statement whose name has an empty part binds its name as any statement does, so that a package that it stands in makes the name.
+///
+/// Scenario: under the top, `shop/__init__.py` holds what the grammar reads of `import json.`, half typed, which binds `json`; `shop/json.py` says nothing; and `other.py` holds `from shop import json`. The codebase is linked, frozen and opened.
+///
+/// Expected behavior:
+/// - `other.py`'s edge to `shop/json.py` is possible, since `shop/__init__.py` makes the name `json`, and its edge by a parent package to `shop/__init__.py` certain;
+/// - `shop/__init__.py` has the edge into the external package `json`, and neither file writes a missing import.
+#[test]
+fn a_statement_whose_name_has_an_empty_part_binds_its_name() {
+    let files = [
+        ("other.py", says(vec![from("shop", "json")], vec![])),
+        ("shop/__init__.py", says(vec![module("json.")], vec![])),
+        ("shop/json.py", says(vec![], vec![])),
+    ];
+
+    let snapshot = linked(&files, &["."]);
+    let graph: Graph<'_, Head> = Graph::of(&snapshot);
+
+    assert_eq!(
+        loaded(&graph, "other.py"),
+        [
+            sure("shop/__init__.py", PARENT_PACKAGE),
+            may("shop/json.py", IMPORT_STATEMENT),
+        ]
+    );
+    let (external, missing) = outside(&graph, "shop/__init__.py");
+    assert_eq!(external, [("json", Loads::AtImport)]);
+    assert_eq!(missing, []);
+    assert_eq!(outside(&graph, "other.py").1, []);
 }
 
 /// Returns `import` as written at `line` of its file, at its first column.

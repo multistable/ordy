@@ -13,7 +13,7 @@ use super::walk::Way;
 use crate::build::Takes;
 use crate::edge::{Certainty, Loads, Means};
 use crate::graph::{Declared, Fails};
-use crate::name::first_part;
+use crate::name::{first_part, is_dotted, is_missing_name};
 use facts::Raised;
 
 /// What one import gives over the orders that count: each edge by the
@@ -357,7 +357,11 @@ impl Folded {
     /// import, to be counted; and keeps its edges among `edges`, those of
     /// its file, save one to the file itself (2.25), for [`put_edges`] to give
     /// once the file's statements are all read. `from` is the file's path
-    /// and its place.
+    /// and its place. An external package or a missing import whose name
+    /// has an empty part is not given, and the statement is not counted
+    /// for it: the grammar refuses a statement that writes such a name, as
+    /// `import a.b.` or `from .a..b import c`, and reads what it can of it,
+    /// so that a file that is not admitted may hold one (2.27).
     pub(super) fn put(
         &self,
         builder: &mut impl Takes,
@@ -367,7 +371,7 @@ impl Folded {
     ) {
         let (path, place) = from;
         let line = NonZeroU32::new(statement.at.0);
-        for package in &self.external {
+        for package in self.external.iter().filter(|name| is_dotted(name)) {
             builder.external(path, package, (statement.loads, Means::Statement), line);
             builder.statement_entering(path, package, statement.at);
         }
@@ -383,7 +387,7 @@ impl Folded {
             declared: Declared::Nothing,
             certainty: Certainty::Certain,
         };
-        for name in &self.missing {
+        for name in self.missing.iter().filter(|name| is_missing_name(name)) {
             pending.push(Pending {
                 file: place,
                 name: name.clone(),

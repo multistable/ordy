@@ -8,7 +8,6 @@ use super::hop::{Made, MainGuard, hop_word};
 use super::lazy::LazyModules;
 use super::names::Named;
 use crate::edge::Loads;
-use crate::name::is_dotted;
 
 /// One import of a file, as it is written: what it names is looked up
 /// once the module names are known.
@@ -72,22 +71,6 @@ pub(super) fn from_the_top(origin: &Origin, named: Option<&Named<'_>>) -> Result
             name.extend(module.as_deref());
             Ok(name.join("."))
         }
-    }
-}
-
-/// Returns whether the dotted name that `imported` writes, after `import`
-/// or after `from` and any dots of a level, is whole: none of its parts is
-/// empty. The grammar refuses a name with an empty part, as `import a.b.`
-/// and `from .a..b import c` write, and reads what it can of the statement,
-/// so that a file that is not admitted may hold one: it names no module,
-/// and the statement is not read (2.34).
-pub(super) fn whole(imported: &Imported) -> bool {
-    match imported {
-        Imported::Module { module, .. } => is_dotted(module),
-        Imported::Name { origin, .. } | Imported::Star { origin } => match origin {
-            Origin::Absolute { module } => is_dotted(module),
-            Origin::Relative { module, .. } => module.as_deref().is_none_or(is_dotted),
-        },
     }
 }
 

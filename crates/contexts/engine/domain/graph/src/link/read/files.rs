@@ -6,7 +6,7 @@ use super::super::lazy::LazyModules;
 use super::super::makes::Makes;
 use super::super::names::Named;
 use super::super::order::{Group, NOTHING};
-use super::super::statement::{Reader, Statement, whole};
+use super::super::statement::{Reader, Statement};
 use super::super::walk::Lookups;
 
 /// What linking reads of each file of a codebase before it reads the names
@@ -20,8 +20,7 @@ pub(in crate::link) struct Files<'given> {
     /// For each file, the orders that count among those that have its
     /// own project first (2.56).
     pub(super) own: Vec<Group>,
-    /// Each file's imports, as they are written, but for one whose name
-    /// is not whole, which is not read (2.34); none for a path given
+    /// Each file's imports, as they are written; none for a path given
     /// before.
     pub(super) statements: Vec<Vec<Statement<'given>>>,
     /// What each file makes at its top level whatever the order (2.24).
@@ -35,9 +34,9 @@ pub(in crate::link) struct Files<'given> {
 impl<'given> Files<'given> {
     /// Returns what linking reads of each file of `codebase` whose facts
     /// `read` says are read, its module name and the orders that count for
-    /// it found by `lookups`, and its imports read as they are written,
-    /// each whose name is whole: none for a path given before, which says
-    /// what its first file says and is read once. A file whose facts are not read costs nothing
+    /// it found by `lookups`, and its imports read as they are written:
+    /// none for a path given before, which says what its first file says
+    /// and is read once. A file whose facts are not read costs nothing
     /// more than its place.
     pub(in crate::link) fn of(
         codebase: &Codebase<'given>,
@@ -69,7 +68,6 @@ impl<'given> Files<'given> {
             let read = |import| Statement::read(import, &reader);
             let once = lookups.index().first(file.path) == Some(place);
             let imports = file.facts.imports.iter().filter(|_| once);
-            let imports = imports.filter(|import| whole(&import.imported));
             statements.push(imports.map(read).collect());
             named.push(name);
         }
