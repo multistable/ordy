@@ -44,7 +44,7 @@ repos:
         name: ordy check
         entry: ordy check --human
         language: python
-        additional_dependencies: ["ordy==0.3.0"]
+        additional_dependencies: ["ordy==0.4.0"]
         pass_filenames: false
         always_run: true
 ```
