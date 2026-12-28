@@ -100,3 +100,18 @@ fn a_chain_in_the_type_of_an_except_clause_is_kept() {
         ]
     );
 }
+
+/// A chain written as the class of a class pattern is kept, where the `match` stands.
+///
+/// Scenario: a file that runs `import pkg.mod`, which binds `pkg`, then a `match` with `case pkg.mod.C():`.
+///
+/// Expected behavior:
+/// - the one chain is `pkg.mod.C`, at the top, at its first character.
+#[test]
+fn a_chain_written_as_the_class_of_a_class_pattern_is_kept() {
+    let source = "import pkg.mod\nmatch x:\n    case pkg.mod.C():\n        pass\n";
+
+    let found = chains(source);
+
+    assert_eq!(found, [chain("pkg.mod.C", 3, 10, vec![])]);
+}
