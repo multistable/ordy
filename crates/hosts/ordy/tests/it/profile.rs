@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The program over a working tree: `ordy profile` of a repository that `git` made, read by the engine that the program composes, which no file of the user whom its variables name changes, and a folder word that is not text; in `given.rs`, a folder given from where it runs, judged as from its whole path, and a repository's own folder asked from inside it; and, in `limit.rs`, every path that a caller gives and that every system refuses as too long, answered alike, and a folder given from a working folder from which its whole path passes the limit; and, in `snapshot.rs`, the graph that `--snapshot` writes, opened again.
+//! The program over a working tree: `ordy profile` of a repository that `git` made, read by the engine that the program composes, which no file of the user whom its variables name changes, a file that holds a half-typed import, and a folder word that is not text; in `given.rs`, a folder given from where it runs, judged as from its whole path, and a repository's own folder asked from inside it; and, in `limit.rs`, every path that a caller gives and that every system refuses as too long, answered alike, and a folder given from a working folder from which its whole path passes the limit; and, in `snapshot.rs`, the graph that `--snapshot` writes, opened again.
 //!
 //! Each test makes its repository in a folder of its own under cargo's
 //! folder for a test's files, as a user whose home the test made beside
@@ -155,6 +155,49 @@ pub(crate) fn placed(folder: &Path, name: &str, text: &str) -> std::io::Result<P
     }
     std::fs::write(&file, text)?;
     Ok(file)
+}
+
+/// A file that holds a half-typed import, whose name has an empty part, is not admitted, and the program profiles the rest.
+///
+/// Scenario: in a folder of its own, `git init` makes a repository that holds the package `shop` with its module `shop/a.py`; `app.py`, which runs `import shop.a`; and `draft.py`, which runs `import json` and then `import shop.a.`, half typed. The program is run in the repository's folder as the user whose home the test made, and asked `profile`.
+///
+/// Expected behavior:
+/// - the repository is made;
+/// - the program exits `0` with a profile;
+/// - the file not admitted is `draft.py`, and no statement writes a missing import.
+#[test]
+fn a_file_that_holds_a_half_typed_import_is_not_admitted_and_the_rest_is_profiled() {
+    let (shop, home) = fresh("profile-half-typed").unwrap();
+    let files = [
+        ("shop/__init__.py", ""),
+        ("shop/a.py", ""),
+        ("app.py", "import shop.a\n"),
+        ("draft.py", "import json\nimport shop.a.\n"),
+    ];
+    for (path, text) in files {
+        let file = shop.join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+    }
+    let user = [("HOME", home.as_path())];
+    let made = ran("git", &["init", "--quiet"], &shop, &user).unwrap();
+
+    let printed = ran(env!("CARGO_BIN_EXE_ordy"), &["profile"], &shop, &user).unwrap();
+
+    assert!(
+        made.status.success(),
+        "{}",
+        String::from_utf8_lossy(&made.stderr)
+    );
+    assert_eq!(
+        printed.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&printed.stdout)
+    );
+    let profile = profiled(&printed).unwrap();
+    assert_eq!(profile.unread.not_admitted.files(), ["draft.py"]);
+    assert_eq!(profile.imports.missing.statements, 0);
 }
 
 /// No exclude file and no configuration of the user whom the process's variables name changes what the program profiles.

@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["ordy check", "ordy init", "ordy why", "ordy reach", "ordy dependents", "ordy query", "ordy impact", "ordy profile", "import ordy", "ordy.grimp"]
+text = "A file that holds a half-typed import, whose name has an empty part, as `import shop.a.`, `import shop..a` or `from .a..b import c`, no longer makes every command fail with `unbuilt_graph`: that statement is not read, and the file is one that is not admitted, as any other with a syntax error."
