@@ -116,13 +116,15 @@ pub fn group(path: &str) -> Option<Group> {
     })
 }
 
-/// The packages whose import makes a file named `setup.py` a build file.
-const BUILDERS: [&str; 3] = ["setuptools", "distutils", "skbuild"];
+/// The packages whose import makes a file named `setup.py` a build file:
+/// `numpy` for its `distutils`, since the graph names a package outside the
+/// codebase by its import root alone.
+const BUILDERS: [&str; 4] = ["setuptools", "distutils", "skbuild", "numpy"];
 
 /// Returns whether `graph` holds `path` as a module that only shares a
 /// build file's name: a file named `setup.py` below the repository's top,
-/// beside an `__init__.py`, with no edge into `setuptools`, `distutils` or
-/// `skbuild`, a package outside the codebase or a file of it, of any hop
+/// beside an `__init__.py`, with no edge into `setuptools`, `distutils`,
+/// `skbuild` or `numpy`, a package outside the codebase or a file of it, of any hop
 /// word (3.6 of `docs/spec/impact.md`).
 #[must_use]
 pub fn module<R: Role>(graph: &Graph<'_, R>, path: &str) -> bool {

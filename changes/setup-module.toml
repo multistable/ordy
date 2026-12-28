@@ -2,4 +2,4 @@
 kind = "fixed"
 breaks = true
 surfaces = ["ordy impact"]
-text = "A module named `setup.py` inside a Python package, beside an `__init__.py` and importing neither `setuptools`, `distutils` nor `skbuild`, is no longer read as a build file that every test may depend on: `ordy impact` owes the tests that import it, so a run with a fresh recording picks fewer tests for a change to it, and no other run does."
+text = "A module named `setup.py` inside a Python package, beside an `__init__.py` and importing neither `setuptools`, `distutils`, `skbuild` nor `numpy`, is no longer read as a build file that every test may depend on: `ordy impact` owes the tests that import it, so a run with a fresh recording picks fewer tests for a change to it, and no other run does."

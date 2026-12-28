@@ -81,9 +81,9 @@ fn a_setup_py_with_no_init_py_beside_it_stays_an_input() {
     assert_eq!(grounded, grounds(Some("tools/setup.py")));
 }
 
-/// A `setup.py` in a package that imports `setuptools`, `distutils` or `skbuild`, whatever its hop word, stays a default input, and so does one that imports a package of the codebase of such a name.
+/// A `setup.py` in a package that imports `setuptools`, `distutils`, `skbuild` or `numpy`, whatever its hop word, stays a default input, and so does one that imports a package of the codebase of such a name.
 ///
-/// Scenario: the shop beside `shop/setup.py`, which `tests/test_setup.py` imports, edited where it imports `setuptools` at import, `distutils.core` in a function, and `skbuild` for types alone; then where it imports `setuptools` beside a package `setuptools/` of the codebase's own.
+/// Scenario: the shop beside `shop/setup.py`, which `tests/test_setup.py` imports, edited where it imports `setuptools` at import, `distutils.core` in a function, `skbuild` for types alone, and `numpy.distutils` in a function, as a package's own build file does; then where it imports `setuptools` beside a package `setuptools/` of the codebase's own.
 ///
 /// Expected behavior:
 /// - each is everything by `input`, at `shop/setup.py`.
@@ -93,6 +93,7 @@ fn a_setup_py_that_imports_a_build_tool_stays_an_input() {
         "import setuptools\n",
         "def build():\n    from distutils.core import setup\n",
         "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    import skbuild\n",
+        "def configuration():\n    from numpy.distutils.misc_util import Configuration\n",
     ];
     let edited = imports.map(|imports| format!("{imports}STEPS = 2\n"));
     let own = with(&packaged(imports[0]), "setuptools/__init__.py", "");
@@ -105,7 +106,7 @@ fn a_setup_py_that_imports_a_build_tool_stays_an_input() {
     let owned = asked(&own, &with(&own, "shop/setup.py", &edited[0]), None).grounds;
 
     let input = grounds(Some("shop/setup.py"));
-    assert_eq!(tools, [input.clone(), input.clone(), input.clone()]);
+    assert_eq!(tools, [(); 4].map(|()| input.clone()));
     assert_eq!(owned, input);
 }
 
