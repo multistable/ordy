@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! What runs every test whatever the graph says, as data: the default inputs in their four groups, the ceiling, and how long a recording stays fresh (3.2, 3.6 and 6.6 of `docs/spec/impact.md`).
+//! What runs every test whatever the graph says, as data: the default inputs in their four groups, and the `setup.py` that is a module and no build file; the ceiling; and how long a recording stays fresh (3.2, 3.6 and 6.6 of `docs/spec/impact.md`).
+
+use graph::{Graph, Role};
 
 /// The share of the suite that a narrowed selection may owe, as a fraction:
 /// one half. A selection that owes more is everything.
@@ -112,6 +114,33 @@ pub fn group(path: &str) -> Option<Group> {
         });
         held.then_some(*group)
     })
+}
+
+/// The packages whose import makes a file named `setup.py` a build file.
+const BUILDERS: [&str; 3] = ["setuptools", "distutils", "skbuild"];
+
+/// Returns whether `graph` holds `path` as a module that only shares a
+/// build file's name: a file named `setup.py` below the repository's top,
+/// beside an `__init__.py`, with no edge into `setuptools`, `distutils` or
+/// `skbuild`, a package outside the codebase or a file of it, of any hop
+/// word (3.6 of `docs/spec/impact.md`).
+#[must_use]
+pub fn module<R: Role>(graph: &Graph<'_, R>, path: &str) -> bool {
+    let (Some(folder), Some(file)) = (path.strip_suffix("setup.py"), graph.file(path)) else {
+        return false;
+    };
+    let builds = |name: Option<&str>| {
+        name.and_then(|name| name.split('.').next())
+            .is_some_and(|root| BUILDERS.contains(&root))
+    };
+    folder.ends_with('/')
+        && graph.file(&format!("{folder}__init__.py")).is_some()
+        && !graph
+            .externals_from(file)
+            .any(|edge| builds(graph.import_root(edge.package)))
+        && !graph
+            .edges_from(file)
+            .any(|edge| builds(graph.module(edge.to)))
 }
 
 /// Returns whether `name` is what `entry` writes, its one `*` standing for

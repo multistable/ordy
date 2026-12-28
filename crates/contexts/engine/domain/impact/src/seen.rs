@@ -118,6 +118,13 @@ impl Touches {
             .map(|(path, touch)| (path.as_str(), *touch))
     }
 
+    /// Returns how the change touches `path`, a path that is text; none
+    /// where it does not touch it.
+    #[must_use]
+    pub fn touch(&self, path: &str) -> Option<Touch> {
+        self.paths.get(path).copied()
+    }
+
     /// Returns each path that the change touches that is no text, spelled as
     /// the tree escapes it, in the order of the spellings.
     pub fn escaped(&self) -> impl Iterator<Item = &str> {

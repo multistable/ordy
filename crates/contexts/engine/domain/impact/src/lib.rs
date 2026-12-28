@@ -73,7 +73,7 @@ mod walk;
 mod widened;
 
 pub use change::{Change, suite};
-pub use grounds::{CEILING, FRESH_FOR, Group, fresh, group, passes};
+pub use grounds::{CEILING, FRESH_FOR, Group, fresh, group, module, passes};
 pub use owed::{Chain, Owed, Reason, Start, Step};
 pub use policy::{Declared, Owes, Paths, Policy, Staged, Stand, StandsFor};
 pub use pulled::pulled;
