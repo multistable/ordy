@@ -130,13 +130,13 @@ fn a_string_in_the_type_of_an_except_clause_is_kept() {
 
 /// A string written in a mapping pattern or a class pattern is kept, a key and a value, a positional argument and a keyword argument, in the order written.
 ///
-/// Scenario: a file's `match` has `case {"m.key": "m.value"}:` and `case C("c.positional", k="c.keyword"):`.
+/// Scenario: a file's `match` has `case {"m.key": "m.value", "n.key": "n.value"}:`, a mapping of two pairs, and `case C("c.positional", k="c.keyword"):`.
 ///
 /// Expected behavior:
-/// - the strings are exactly `m.key`, `m.value`, `c.positional` and `c.keyword`, in that order, each at the first character of its literal, at the top, where the `match` stands.
+/// - the strings are exactly `m.key`, `m.value`, `n.key`, `n.value`, `c.positional` and `c.keyword`, in that order, the first pair before the second, each at the first character of its literal, at the top, where the `match` stands.
 #[test]
 fn a_string_in_a_mapping_or_a_class_pattern_is_kept_in_the_order_written() {
-    let source = "match x:\n    case {\"m.key\": \"m.value\"}:\n        pass\n    case C(\"c.positional\", k=\"c.keyword\"):\n        pass\n";
+    let source = "match x:\n    case {\"m.key\": \"m.value\", \"n.key\": \"n.value\"}:\n        pass\n    case C(\"c.positional\", k=\"c.keyword\"):\n        pass\n";
 
     let found = strings(source);
 
@@ -145,6 +145,8 @@ fn a_string_in_a_mapping_or_a_class_pattern_is_kept_in_the_order_written() {
         [
             string("m.key", 2, 11, vec![]),
             string("m.value", 2, 20, vec![]),
+            string("n.key", 2, 31, vec![]),
+            string("n.value", 2, 40, vec![]),
             string("c.positional", 4, 12, vec![]),
             string("c.keyword", 4, 30, vec![]),
         ]
