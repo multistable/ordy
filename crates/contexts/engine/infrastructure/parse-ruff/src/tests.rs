@@ -77,7 +77,7 @@ fn locked(name: &str) -> Vec<&'static str> {
 /// Scenario: the members are the three crates of tables that the parser reads names with, as the extractor lists them: the names of characters, which characters a name may hold, and the form that a name is normalised to; the version of each is read from the workspace's lock file.
 ///
 /// Expected behavior:
-/// - the extractor lists `ruff_unicode_names2` at 0.0.23, `unicode-ident` at 1.0.27 and `unicode-normalization` at 0.1.26;
+/// - the extractor lists `ruff_unicode_names2` at 0.0.25, `unicode-ident` at 1.0.27 and `unicode-normalization` at 0.1.26;
 /// - the lock file holds each once, at that version: a table that moves fails here until the extractor's version is raised with it.
 #[test]
 fn the_lock_file_holds_each_of_unicode_s_tables_at_the_extractor_s_version() {
@@ -86,7 +86,7 @@ fn the_lock_file_holds_each_of_unicode_s_tables_at_the_extractor_s_version() {
     assert_eq!(
         TABLES,
         [
-            ("ruff_unicode_names2", "0.0.23"),
+            ("ruff_unicode_names2", "0.0.25"),
             ("unicode-ident", "1.0.27"),
             ("unicode-normalization", "0.1.26"),
         ]

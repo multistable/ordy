@@ -5,7 +5,7 @@
 use std::borrow::Cow;
 
 use ruff_python_ast::{
-    Comprehension, Expr, ExprLambda, Parameters, Pattern, TypeParam, TypeParams,
+    Comprehension, Expr, ExprLambda, Parameters, Pattern, PatternOrKeyword, TypeParam, TypeParams,
 };
 
 use super::Gather;
@@ -133,30 +133,18 @@ impl<'a> Gather<'a> {
                 );
             }
             Pattern::MatchMapping(mapping) => {
-                self.push(&mapping.keys, scope, FREE);
-                self.steps.extend(
-                    mapping
-                        .patterns
-                        .iter()
-                        .map(|inner| Step::Pattern(inner, scope)),
-                );
-                captures = mapping.rest.as_ref();
+                let pairs = mapping.key_pattern_pairs();
+                self.push(pairs.map(|(key, _)| key), scope, FREE);
+                let patterns = mapping.key_pattern_pairs().map(|(_, inner)| inner);
+                self.steps
+                    .extend(patterns.map(|inner| Step::Pattern(inner, scope)));
+                captures = mapping.find_rest();
             }
             Pattern::MatchClass(class) => {
                 self.push([&*class.cls], scope, FREE);
-                let arguments = &class.arguments;
-                self.steps.extend(
-                    arguments
-                        .patterns
-                        .iter()
-                        .map(|inner| Step::Pattern(inner, scope)),
-                );
-                self.steps.extend(
-                    arguments
-                        .keywords
-                        .iter()
-                        .map(|keyword| Step::Pattern(&keyword.pattern, scope)),
-                );
+                let items = class.arguments.items.iter().map(PatternOrKeyword::pattern);
+                self.steps
+                    .extend(items.map(|inner| Step::Pattern(inner, scope)));
             }
             Pattern::MatchStar(star) => captures = star.name.as_ref(),
             Pattern::MatchAs(named) => {

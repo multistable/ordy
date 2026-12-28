@@ -41,15 +41,15 @@ fn refusal(character: char) -> Option<&'static str> {
 /// Returns what the parser's event `event` names that is refused, with the
 /// reason, or nothing where it names neither an anchor nor an alias.
 fn named(event: &Event<'_>) -> Option<String> {
-    if let Event::Anchor(_, name) = event {
+    if let Event::Anchor { name, .. } = event {
         Some(format!(
             "the anchor `&{name}`, whose aliases two readers of YAML may read as different nodes"
         ))
-    } else if let Event::UnresolvedAlias(name) = event {
+    } else if let Event::UnresolvedAlias { name, .. } = event {
         Some(format!(
             "the alias `*{name}`, which two readers of YAML may read as different nodes"
         ))
-    } else if let Event::Alias(_) = event {
+    } else if let Event::Alias { .. } = event {
         Some("an alias, which two readers of YAML may read as different nodes".to_owned())
     } else {
         None

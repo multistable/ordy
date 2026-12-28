@@ -17,10 +17,10 @@ allow = [
     # hashbrown, indexmap, itoa, serde_core, serde_json, serde_spanned, toml,
     # toml_datetime, toml_parser and unicase, each as `MIT OR Apache-2.0`.
     # And serde-saphyr, the parser of YAML that the tool links, with what it
-    # brings: annotate-snippets, anstyle, arraydeque, autocfg, cfg-if,
-    # core_detect, encoding_rs_io, granit-parser, multiversion_no_op,
-    # num-traits, rustversion, scopeguard, simdutf8, smallvec and
-    # unicode-width, each as one of the two or as both.
+    # brings: annotate-snippets, anstyle, autocfg, cfg-if, core_detect,
+    # encoding_rs_io, granit-parser, multiversion_no_op, num-traits,
+    # rustversion, scopeguard, simdutf8, smallvec and unicode-width, each as
+    # one of the two or as both.
     # And the crates that the extension module brings, each as `MIT OR
     # Apache-2.0`: pyo3, pyo3-build-config, pyo3-ffi, pyo3-macros,
     # pyo3-macros-backend, heck, libc, once_cell, portable-atomic,

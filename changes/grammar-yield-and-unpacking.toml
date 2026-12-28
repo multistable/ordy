@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+kind = "fixed"
+breaks = true
+surfaces = ["ordy check", "ordy init", "ordy why", "ordy reach", "ordy dependents", "ordy query", "ordy impact", "ordy profile", "ordy rules migrate", "ordy rules freeze", "import ordy", "ordy.selection", "ordy.grimp"]
+text = "A file is read as Python 3.15's grammar reads it in two more ways: a dict comprehension or a generator whose `**` or `*` operand is a whole expression, as `{**x or {} for x in xs}`, is now admitted, and a file that the grammar refuses for a `yield` left unparenthesized in an operand or a tuple, a `yield` as the element of a generator, a partly parenthesized operand of `**` or `*` in a display, as `{**(x) or {}}`, or a parenthesized operand of a complex literal pattern, as `case (1) + 2j:`, is no longer admitted, so that a check may now refuse it or judge no contract over it."
