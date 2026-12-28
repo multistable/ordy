@@ -2,6 +2,13 @@
 
 Each release of ordy and what it changed on a surface, newest first. `cargo xtask gen` writes this file from the entries under `releases/`, and nobody edits it. [The versioning policy](docs/versioning.md) says what a version promises.
 
+## 0.4.0 - 2026-12-29
+
+### Fixed
+
+- **Breaks.** A dict comprehension or a generator whose `**` or `*` operand is a whole expression, as `{**x or {} for x in xs}`, is now read, as Python 3.15 reads it. A file that Python refuses is no longer admitted where it writes a bare `yield` in an operand, a tuple or a generator's element, as `(yield, 1)` or `(yield x for x in xs)`, a starred operand parenthesized only in part anywhere but in a call's arguments and a subscript, as `v = *(x) or y, 1` or `{**(x) or {}}`, or a parenthesized part of a complex literal in a pattern, as `case (1) + 2j:`. `ordy profile` lists such a file under `unread.not_admitted`, and every command answers over it as over any file with a syntax error. [`ordy check`, `ordy init`, `ordy why`, `ordy reach`, `ordy dependents`, `ordy query`, `ordy impact`, `ordy profile`, `ordy rules migrate`, `ordy rules freeze`, `import ordy`, `ordy.selection`, `ordy.grimp`]
+- A file saved with a half-typed import, as `import shop.a.` or `from .a..b import c`, no longer makes every command fail with `unbuilt_graph` and "the program failed": the file is not admitted, and each command answers as it does for any other file with a syntax error. [`ordy check`, `ordy init`, `ordy why`, `ordy reach`, `ordy dependents`, `ordy query`, `ordy impact`, `ordy profile`, `ordy rules migrate`, `ordy rules freeze`, `import ordy`, `ordy.grimp`]
+
 ## 0.3.0 - 2026-12-27
 
 ### Added
