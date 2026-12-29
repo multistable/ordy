@@ -51,7 +51,7 @@ fn a_file_is_a_test_file_by_its_name_as_pytest_takes_it() {
 ///   the id that pytest runs it by, with the classes around it: a test is of
 ///   the file whose class ran it, not of the file that it is written in;
 /// - `tests/a/test_b.py` is one finding, at its first line;
-/// - a report that is not well formed is refused with the reader's reason.
+/// - a report that is not well formed is refused with the reader's reason: the byte, the tag that it expected and the one that it found.
 #[test]
 fn a_test_file_asked_for_with_no_case_in_the_report_is_a_finding() {
     let xml = r#"<testsuites><testsuite name="pytest"><testcase classname="tests.test_version" name="test_a" file="tests/test_version.py" line="11" /><testcase classname="tests.test_c.TestD.TestE" name="test_b[1]" file="tests/shared.py" line="25"><failure message="m">text</failure></testcase><testcase classname="" name="tests.test_d" file="tests/test_d.py"><error message="collection failure" /></testcase><testcase classname="x" name="no_file" file="tests/test_c.py" /></testsuite></testsuites>"#;
@@ -82,8 +82,8 @@ fn a_test_file_asked_for_with_no_case_in_the_report_is_a_finding() {
             "[pytest] python/tests/a/test_b.py:1: The member holds the test file `tests/a/test_b.py`, and the run ran no test of it. — fix: Run `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH='/r/target/xtask/site/python' ORDY_TEST_PROGRAM='/r/target/xtask/program/debug/ordy' uv run pytest tests/a/test_b.py` in `python` to read what keeps it out, and let its tests run; a test file belongs under `tests/`."
         ]
     );
-    assert!(
-        reported("<testsuites><testcase></testsuites>", &held)
-            .is_err_and(|why| why.starts_with("the report is not well formed at byte "))
+    assert_eq!(
+        reported("<testsuites><testcase></testsuites>", &held),
+        Err("the report is not well formed at byte 22: ill-formed XML: expected `</testcase>`, but `</testsuites>` was found".to_owned())
     );
 }
