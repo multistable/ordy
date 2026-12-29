@@ -16,7 +16,7 @@ workspace = true
 # The parser of a hub's Markdown, for the lints on the hubs: the parser alone,
 # without its program and its HTML.
 pulldown-cmark = { version = "0.13.6", default-features = false }
-quick-xml = "0.42.0"
+quick-xml = "0.43.0"
 # The parser of YAML, without its writer: `cargo xtask semantic` reads the
 # rule files of `.perch/rules/` as perch itself reads them, the lint on a
 # skill's front matter reads it as a harness does, and the tests read the
