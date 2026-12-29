@@ -31,6 +31,7 @@ use quick_xml::events::Event;
 
 use crate::context::Context;
 use crate::finding::{Finding, relative};
+use crate::junit::with_causes;
 use crate::stages::at_file;
 use crate::stages::python::MEMBER;
 use crate::stages::python::floor::On;
@@ -152,8 +153,9 @@ pub fn reported(xml: &str, held: &[String]) -> Result<Cases, String> {
     loop {
         let event = reader.read_event().map_err(|error| {
             format!(
-                "the report is not well formed at byte {}: {error}",
-                reader.error_position()
+                "the report is not well formed at byte {}: {}",
+                reader.error_position(),
+                with_causes(&error)
             )
         })?;
         match event {
@@ -161,7 +163,12 @@ pub fn reported(xml: &str, held: &[String]) -> Result<Cases, String> {
             Event::Start(tag) | Event::Empty(tag) if tag.name().as_ref() == "testcase" => {
                 let given = |name: &str| {
                     tag.try_get_attribute(name)
-                        .map_err(|error| format!("a case's attributes cannot be read: {error}"))
+                        .map_err(|error| {
+                            format!(
+                                "a case's attributes cannot be read: {}",
+                                with_causes(&error)
+                            )
+                        })
                         .map(|value| {
                             value?
                                 .normalized_value(XmlVersion::Implicit1_0)

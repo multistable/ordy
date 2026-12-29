@@ -231,7 +231,7 @@ fn a_run_that_passes_and_cannot_be_counted_is_a_failed_tool_never_a_pass() {
         ),
         (
             &torn,
-            "tool `pytest` failed: The report `/r/target/xtask/pytest/python.xml` cannot be read: the report is not well formed at byte ",
+            "tool `pytest` failed: The report `/r/target/xtask/pytest/python.xml` cannot be read: the report is not well formed at byte 22: ill-formed XML: expected `</testcase>`, but `</testsuites>` was found",
             " — fix: Read `/r/target/xtask/pytest/python.xml` by hand, and run `cargo xtask verify` again.",
         ),
     ] {
