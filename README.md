@@ -1,4 +1,7 @@
-# ordy
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/multistable/ordy/main/docs/name-dark.svg">
+  <img alt="ordy" src="https://raw.githubusercontent.com/multistable/ordy/main/docs/name-light.svg" height="64">
+</picture>
 
 **Keep the complexity of your Python architecture under control.**
 
