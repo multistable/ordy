@@ -1,5 +1,5 @@
 The one copy of the public prose: the specification and the project's policies.
-A member outside the workspace. It holds Markdown and `readme.svg`, which `README.md` shows; only tests holding them to the code read it.
+A member outside the workspace. It holds Markdown, `readme.svg`, and the name as `name-light.svg` and `name-dark.svg`, which `README.md` shows; only tests holding them to the code read it.
 
 ## Rules
 
